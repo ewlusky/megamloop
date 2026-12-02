@@ -36,7 +36,7 @@ enum { ARP_OFF, ARP_HELD, ARP_MAJ, ARP_MIN, ARP_OCT, ARP_FIFTH, ARP_COUNT };
 
 /* ---- control -> audio --------------------------------------------------------------------------------------- */
 enum { C_NOTE_ON = 1, C_NOTE_OFF, C_TRACK, C_SLICE_ON, C_SLICE_OFF, C_INSTR, C_PLAY_ALL, C_STOP_ALL, C_CLEAR_ALL,
-       C_SLICES };
+       C_SLICES, C_CAPTURE };
 enum { TA_CYCLE, TA_UNDO, TA_CLEAR, TA_REV, TA_SPEED, TA_DUB };
 typedef struct { uint8_t cmd, a, b, pad_; float v; uint32_t lo, hi; } lt_cmd;   /* lo/hi: the frame heard (0 = now) */
 void lt_send(int cmd, int a, int b, float v);                /* control flow only (the frame heard: vibe_event_heard) */
@@ -57,7 +57,7 @@ enum { TS_EMPTY, TS_REC, TS_PLAY, TS_DUB };
 typedef struct {
   volatile int32_t state[LT_TRACKS], len[LT_TRACKS], pos[LT_TRACKS], cur[LT_TRACKS], undo[LT_TRACKS], target[LT_TRACKS],
                    master_len, running, beats, slice_on, note, fx_active, rec_frames[LT_TRACKS],
-                   speed[LT_TRACKS], rev[LT_TRACKS];
+                   speed[LT_TRACKS], rev[LT_TRACKS], capturing;
   volatile float peak[LT_TRACKS], out_peak, in_peak, bpm, fx_level;
   volatile uint32_t blocks;
 } lt_state_t;
