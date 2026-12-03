@@ -20,7 +20,7 @@ static float SR;
 /* One-pole factors of our own. The SDK's vd_coef goes through vd_exp2, whose series is 8.6e-5 too low just under a
    whole number - exactly where a factor close to 1 lives - so no decay, release, glide or smoothing could be longer
    than about a quarter of a second (0.7 s asked gave 0.18 s at 48 kHz, 0.10 s at 96 kHz). This 2^x rounds to the
-   nearest whole number and runs the series over -0.5 .. 0.5 with two more terms: right to 3e-7. */
+   nearest whole number and runs the series over -0.5 .. 0.5 with one more term: right to 3e-7. */
 static float lt_exp2(float x)
 {
   if (x < -100.0f) return 0.0f;
