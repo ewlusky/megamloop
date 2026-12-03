@@ -1,0 +1,34 @@
+# Songs. A loop; SAVE held while it runs: kept, and stored once the loops stand and nothing sounds. Then an edit
+# (another sound, the loop thrown away) and HOME held: the song as it was kept; PLAY: it is there. ALGORITHM: song 2;
+# the settings follow two seconds after; SAVE held while everything stands: stored at once.
+#expect out slot 0 saved
+#expect out slot 1 saved
+#expect out settings 0 saved
+#expect sound 10550 10750
+500 btn 13
+1000 keys 0x80
+1300 keys 0
+1500 keys 0x4000
+1800 keys 0
+2000 btn 13
+2500 btndown 9
+3400 btnup 9
+3500 shot
+4000 btn 12
+7500 shot
+8000 enc 6 3
+8200 btndown 9
+8300 btn 13
+8400 btnup 9
+8600 shot
+9000 btndown 8
+9900 btnup 8
+10100 shot
+10500 btn 12
+11500 btn 12
+12000 enc 1 1
+12200 shot
+14800 btndown 9
+15700 btnup 9
+16300 shot
+17500 end

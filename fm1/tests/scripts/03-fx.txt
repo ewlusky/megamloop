@@ -1,0 +1,79 @@
+# The punch-in effects on a loop of eight notes. FX held: the eleven black keys one after the other, two at once,
+# the two sweeps (OCT-, OCT+), white keys (a short press latches, a long one is on while held), FX let go: the
+# latched ones stay. A latched one pressed again; FX tapped (the FX page), tapped again: all latches off. STOP: the
+# echoes ring out.
+#expect sound 1050 3000
+#expect sound 3100 11000
+#expect sound 12500 24000
+#expect silent 31000 31900
+500 btn 13
+1000 keys 0x80
+1200 keys 0
+1250 keys 0x800
+1450 keys 0
+1500 keys 0x4000
+1700 keys 0
+1750 keys 0x80000
+1950 keys 0
+2000 keys 0x80
+2200 keys 0
+2250 keys 0x800
+2450 keys 0
+2500 keys 0x4000
+2700 keys 0
+2750 keys 0x80000
+2950 keys 0
+3000 btn 13
+3500 btndown 2
+3700 shot
+4000 keys 0x2
+4700 keys 0
+4900 keys 0x8
+5600 keys 0
+5800 keys 0x20
+6500 keys 0
+6700 keys 0x100
+7200 shot
+7400 keys 0
+7600 keys 0x400
+8300 keys 0
+8500 keys 0x2000
+9200 keys 0
+9400 keys 0x8000
+10100 keys 0
+10300 keys 0x20000
+11000 keys 0
+11200 keys 0x100000
+12200 keys 0
+12400 keys 0x400000
+13400 keys 0
+13600 keys 0x2000000
+14600 keys 0
+14800 keys 0x8000
+15100 keys 0x8008
+15500 keys 0x8000
+15800 keys 0
+16000 btndown 0
+17400 shot
+17500 btnup 0
+17800 btndown 1
+19200 btnup 1
+19500 keys 0x1
+19600 keys 0
+19900 keys 0x80
+20000 keys 0
+20200 keys 0x40
+20300 shot
+21000 keys 0
+21200 btnup 2
+21600 shot
+22000 btndown 2
+22100 keys 0x1
+22200 keys 0
+22300 btnup 2
+23000 shot
+23500 btn 2
+24000 btn 2
+24500 shot
+25000 btn 12
+32000 end

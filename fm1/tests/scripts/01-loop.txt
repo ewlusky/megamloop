@@ -1,0 +1,32 @@
+# The first loop. REC: READY. The take starts with the first note; four notes; REC ends it: two seconds, 120 BPM.
+# The loop plays by itself, a key plays on top. STOP: it ends (the echo rings out). PLAY: from the top again.
+#expect silent 100 900
+#expect sound 1050 1250
+#expect sound 3050 3250
+#expect sound 5050 5250
+#expect silent 9500 9900
+#expect sound 10050 10250
+#expect silent 13400 13900
+400 shot
+500 btn 13
+800 shot
+1000 keys 0x80
+1200 keys 0
+1500 keys 0x800
+1700 keys 0
+2000 keys 0x4000
+2200 keys 0
+2500 keys 0x80000
+2600 shot
+2700 keys 0
+3000 btn 13
+3300 shot
+4200 keys 0x1000000
+4600 keys 0
+5300 shot
+7000 btn 12
+7300 shot
+10000 btn 12
+10600 shot
+11000 btn 12
+14000 end

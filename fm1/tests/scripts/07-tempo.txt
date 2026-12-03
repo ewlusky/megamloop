@@ -1,0 +1,26 @@
+# The tempo. A loop at 120 BPM; SELECT turns it up to 150, down to 90 and back to 120: the loop keeps its pitch. An
+# effect held meanwhile follows the new beat.
+#expect sound 3100 10900
+#expect silent 13400 13900
+500 btn 13
+1000 keys 0x80
+1200 keys 0
+1500 keys 0x800
+1700 keys 0
+2000 keys 0x4000
+2200 keys 0
+2500 keys 0x80000
+2700 keys 0
+3000 btn 13
+4000 enc 0 30
+4300 shot
+5000 btndown 2
+5100 keys 0x8
+6500 keys 0
+6600 btnup 2
+7000 enc 0 -60
+7300 shot
+10000 enc 0 30
+10300 shot
+11000 btn 12
+14000 end

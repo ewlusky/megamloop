@@ -135,6 +135,10 @@ ALGORITHM is A, PRESETS is B, SELECT is DATA, and its buttons are the transport,
 sound, the effect you are punching and the tempo. Everything works without pads: **REC** loops the selected track, A
 selects it, DATA chooses an effect, F5 punches it, F2 on CHOP plays slices from the FM-1's keys.
 
+There is also an **FM-1 edition** in [`fm1/`](fm1/README.md): LOOPTRON as a firmware of its own that runs inside the
+FM-1, with no computer and no VIBE. It is a separate build (GPL-3.0, on Dinghy) and it keeps its loops as the notes you
+played instead of as audio, because the FM-1 has no audio input and little memory.
+
 ## What it uses of the VIBE
 
 Audio inputs (guitar, mic or line, Hi-Z on the VIBE), the 480 × 320 screen, 16 RGB pads, the four encoders, the pedal

@@ -1,0 +1,105 @@
+# LOOPTRON, FM-1 edition (fm1/): tests it and builds its package on GitHub.
+#   host     the firmware runs on the runner under Dinghy's host harness: scripts press the keys, the log says what
+#            was heard and seen (screens as base64 PNG), then the same and random scripts under the sanitizers
+#   package  the real thing: fm1/out/looptron-fm1-<version>.fwsc, identity FM-1_952, with Dinghy's own package tests
+# Built on Dinghy (github.com/zvenson/dinghy, GPL-3.0-only) at the commit fm1/build.sh pins. The toolchain steps are
+# the ones of Dinghy's own release workflow: JieLi's Linux toolchain from JieLi's server, three files of the JieLi
+# AC79 SDK from gitee.com at a fixed tag. It releases nothing and writes nothing back to the repository.
+name: fm1-build
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['.github/workflows/fm1-build.yml', 'fm1/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python packages
+        run: python3 -m pip install numpy Pillow
+
+      - name: valgrind (counts the instructions a sample takes)
+        run: sudo apt-get install -y --no-install-recommends valgrind || true
+
+      - name: The firmware on this computer, its scripts, the sanitizers
+        run: sh fm1/build.sh host
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python packages
+        run: python3 -m pip install numpy Pillow
+
+      - name: Dinghy, pinned, with LOOPTRON laid over it
+        run: sh fm1/build.sh prepare
+
+      - name: JieLi toolchain (pkgman.jieliapp.com)
+        working-directory: fm1/work/dinghy
+        run: sh tools/get_toolchain.sh
+
+      - name: JieLi AC79 SDK (three files of it are placed in the package)
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+                https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK && break
+            rm -rf ~/fw-AC79_AIoT_SDK
+            sleep 20
+          done
+          test -d ~/fw-AC79_AIoT_SDK
+
+      - name: Build the package
+        run: sh fm1/build.sh package
+
+      - name: Dinghy's package tests on it (the updater's entry, the update loader writing it over another app)
+        working-directory: fm1/work/dinghy
+        run: |
+          set -e
+          export AC79_SDK="$HOME/fw-AC79_AIoT_SDK"
+          P=$(ls build/dinghy-*.fwsc)
+          mkdir -p build/host
+          cc -O1 -Wall -Wno-unused-function -o build/host/ota_test tests/ota_test.c
+          build/host/ota_test "$P"
+          head -c 60000 build/dinghy.bin > build/host/old_app.bin
+          python3 tools/fm1pkg_make.py build/host/old_app.bin build/loader/ota.bin build/host/old.fwsc >/dev/null
+          cc -O1 -Wall -Wno-unused-function -o build/host/ldr_test tests/ldr_test.c
+          build/host/ldr_test build/host/old.fwsc "$P"
+          python3 -c "import sys; sys.path.insert(0, 'tools'); import fm1_install as I; p = I.product_of(open(sys.argv[1], 'rb').read()); print('identity', p); sys.exit(p != 'FM-1_952')" "$P"
+
+      - name: The package and its SHA-256
+        run: |
+          ls -l fm1/out/
+          sha256sum fm1/out/*.fwsc
+
+      # (the package as text in the log, between @@FILE and @@END: for a session that can read logs but not artifacts)
+      - name: The package in the log (base64)
+        run: |
+          for f in fm1/out/*.fwsc; do
+            echo "@@FILE $(basename "$f") $(stat -c %s "$f")"
+            base64 -w 100 "$f"
+            echo "@@END"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: looptron-fm1-fwsc
+          path: fm1/out/*.fwsc
+          if-no-files-found: error
