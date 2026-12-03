@@ -54,13 +54,13 @@ The pages and their knobs:
 
 | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 | --- | --- | --- | --- | --- |
-| LOOP | TRACK 1 level | TRACK 2 | TRACK 3 | TRACK 4 |
+| LOOP | TRK 1 (the level of track 1) | TRK 2 | TRK 3 | TRK 4 |
 | SOUND | WAVE (PULSE 12, 25, 50, TRI, NOISE, METAL, WAVE A, WAVE B, DRUMS) | GLIDE | SWEEP (a fall from that many semitones up) | ECHO |
 | ENV | ATTACK | DECAY | SUSTAIN | RELEASE |
 | ARP | ARP (OFF, HELD, MAJOR, MINOR, OCTAVE, FIFTH) | SPEED | OCTAVE | |
 | VIBRATO | DELAY | DEPTH | RATE | |
 | FX | ECHO (feedback) | TIME | RESO | SWEEP |
-| SETUP | AFTER a take (PLAY, or straight on to DUB) | FX ON (the LOOPS, or ALL: the keys too) | MIDI CH | MIDI OUT |
+| SETUP | AFTER a take (PLAY, or straight on to DUB) | FX ON (the LOOPS, or ALL: the keys too) | MIDI (the channel) | OUT (KEYS: the keys go out as MIDI notes) |
 
 The twelve sounds: HERO LEAD, PULSE LEAD, THIN LEAD, TRI BASS, PULSE BASS, CHORD ARP, OCTAVE ARP, WAVE PAD, WAVE BELL,
 PEW ZAP, NOISE FX, CHIP DRUMS. On CHIP DRUMS every key of the octave is a drum: C kick, C# rim, D snare, D# clap,
@@ -72,7 +72,7 @@ A track holds 500 notes.
 
 MIDI in (USB or the TRS jack): notes play the selected track's sound, with velocity, pitch bend, the mod wheel
 (vibrato) and the sustain pedal. CC 20 to 34 are the knobs of the pages SOUND, ENV, ARP and VIBRATO in order, CC 40 to
-43 the four levels. A program change 1 to 12 calls a sound. With MIDI OUT on, the panel's keys go out as notes.
+43 the four levels. A program change 1 to 12 calls a sound. With OUT set to KEYS, the panel's keys go out as notes.
 
 ## Install
 

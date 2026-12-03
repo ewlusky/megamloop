@@ -190,7 +190,7 @@ typedef struct {
     uint32_t w, mono, arp, arpspd, vinc;
     int32_t amp, ainc, sus, dk, rk, gk, vdly, vdep, sweep, level;
 } lt_sp;
-static const int16_t LT_AMP[W_COUNT] = {9900, 9000, 7560, 13500, 8100, 8100, 9000, 9000, 8100};
+static const int16_t LT_AMP[W_COUNT] = {8000, 8400, 7560, 13500, 8100, 8100, 7200, 7200, 8100};
 static const uint8_t LT_ARP_IV[ARP_COUNT][4] = {{0, 0, 0, 0}, {0, 4, 7, 4}, {0, 4, 7, 12}, {0, 3, 7, 12}, {0, 12, 0, 12}, {0, 7, 12, 7}};
 static const uint8_t LT_ARP_IVN[ARP_COUNT] = {1, 3, 4, 4, 2, 3};
 
@@ -315,9 +315,11 @@ static void lt_r_pulse(lt_voice *v, int32_t *out, uint32_t duty)
 {
     uint32_t ph = v->ph, inc = v->inc, top = 0u - inc, is = inc >> 12, i;
     int32_t g = v->g, gs = v->gs;
+    /* high for `duty` of the turn, low for the rest, and no offset: a narrow pulse stands high and sits low */
+    int32_t lo = -(int32_t)(((uint64_t)65534u * duty) >> 32), hi = 65534 + lo;
     if (!is) is = 1u;
     for (i = 0; i < LT_TICK; i++) {
-        int32_t y = ph < duty ? 32767 : -32767, t;
+        int32_t y = ph < duty ? hi : lo, t;
         uint32_t q = ph - duty;
         /* where it jumps, the two frames around the jump are bent to meet it (polyBLEP): no aliasing whistle */
         if (ph < inc) { t = (int32_t)(((ph >> 12) << 12) / is); y += (2 * t - t * t / 4096 - 4096) * 8; }

@@ -1,6 +1,6 @@
 # MIDI. Notes with velocity, pitch bend, the mod wheel (vibrato), the pedal; controllers turn the knobs of the sound
-# (20 WAVE to WAVE A: a chord), 40 the level of track 1; all notes off; a program change calls a sound. MIDI OUT is
-# on (SETUP): the panel's keys go out as notes.
+# (20 WAVE to WAVE A: a chord), 40 the level of track 1; all notes off; a program change calls a sound. OUT is
+# KEYS (SETUP): the panel's keys go out as notes.
 #expect sound 1050 1450
 #expect sound 2250 3700
 #expect sound 4300 4800

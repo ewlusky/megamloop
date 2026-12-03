@@ -282,7 +282,7 @@ static inline int32_t fx_frame(int32_t x, int32_t line, uint32_t s8, uint32_t e8
             a = fx_eb[(fx_ew - (uint32_t)di) & FX_EM]; b = fx_eb[(fx_ew - (uint32_t)di - 1u) & FX_EM];
             wet = a + (((b - a) * (fx_dl & 255)) >> 8);
             fx_ez += ((wet - fx_ez) * 21668) / 32768;    /* every repeat a little duller */
-            rep = fx_ez - fx_ehp; fx_ehp += rep / 256;
+            rep = fx_ez - (fx_ehp >> 8); fx_ehp += rep;   /* (its state times 256: no offset stays in the loop) */
             fx_eb[fx_ew & FX_EM] = (int16_t)lt_clamp(((fx_epre * fx_send) >> 15) + rep * fx_efb / 32768, -32767, 32767);
             fx_ew++;
             fx_rep0 = fx_rep; fx_rep = rep;

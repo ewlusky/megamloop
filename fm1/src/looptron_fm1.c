@@ -100,17 +100,17 @@ static const char *const FX_NAME[FX_COUNT] = {"LOOP 1/4", "LOOP 1/8", "LOOP 1/16
 
 /* ---- the knobs: seven pages of four */
 enum { PG_LOOP, PG_SOUND, PG_ENV, PG_ARP, PG_VIB, PG_FX, PG_SETUP, PG_N };
-enum { K_NONE, K_PCT, K_WAVE, K_SEMI, K_ARP, K_SPD, K_OCT, K_HZ, K_ETIME, K_SWEEP, K_AFTER, K_FXON, K_CH, K_ONOFF };
+enum { K_NONE, K_PCT, K_WAVE, K_SEMI, K_ARP, K_SPD, K_OCT, K_HZ, K_ETIME, K_SWEEP, K_AFTER, K_FXON, K_CH, K_KOUT };
 enum { G_FXECHO, G_FXTIME, G_FXRESO, G_FXSWEEP, G_AFTER, G_FXON, G_MIDICH, G_MIDIOUT, G_N };
 typedef struct { const char *name; uint8_t min, max, kind; } ui_cell_t;
 static const ui_cell_t CELL[PG_N][4] = {
-    {{"TRACK 1", 0, 100, K_PCT}, {"TRACK 2", 0, 100, K_PCT}, {"TRACK 3", 0, 100, K_PCT}, {"TRACK 4", 0, 100, K_PCT}},
+    {{"TRK 1", 0, 100, K_PCT}, {"TRK 2", 0, 100, K_PCT}, {"TRK 3", 0, 100, K_PCT}, {"TRK 4", 0, 100, K_PCT}},
     {{"WAVE", 0, W_COUNT - 1, K_WAVE}, {"GLIDE", 0, 100, K_PCT}, {"SWEEP", 0, 48, K_SEMI}, {"ECHO", 0, 100, K_PCT}},
     {{"ATTACK", 0, 100, K_PCT}, {"DECAY", 0, 100, K_PCT}, {"SUSTAIN", 0, 100, K_PCT}, {"RELEASE", 0, 100, K_PCT}},
     {{"ARP", 0, ARP_COUNT - 1, K_ARP}, {"SPEED", 1, 8, K_SPD}, {"OCTAVE", 0, 4, K_OCT}, {"", 0, 0, K_NONE}},
     {{"DELAY", 0, 100, K_PCT}, {"DEPTH", 0, 100, K_PCT}, {"RATE", 10, 120, K_HZ}, {"", 0, 0, K_NONE}},
     {{"ECHO", 0, 100, K_PCT}, {"TIME", 0, 3, K_ETIME}, {"RESO", 0, 100, K_PCT}, {"SWEEP", 0, 3, K_SWEEP}},
-    {{"AFTER", 0, 1, K_AFTER}, {"FX ON", 0, 1, K_FXON}, {"MIDI CH", 0, 16, K_CH}, {"MIDIOUT", 0, 1, K_ONOFF}},
+    {{"AFTER", 0, 1, K_AFTER}, {"FX ON", 0, 1, K_FXON}, {"MIDI", 0, 16, K_CH}, {"OUT", 0, 1, K_KOUT}},
 };
 static const char *const PAGE_NAME[PG_N] = {"LOOP", "SOUND", "ENV", "ARP", "VIBRATO", "FX", "SETUP"};
 static const char *const PAGE_HINT[PG_N] = {
@@ -211,8 +211,8 @@ static void ui_value(char *s, uint32_t pg, uint32_t i)   /* what a knob shows (u
     case K_SWEEP: ui_put(s, SWP[v & 3u]); break;
     case K_AFTER: ui_put(s, v ? "DUB" : "PLAY"); break;
     case K_FXON: ui_put(s, v ? "ALL" : "LOOPS"); break;
-    case K_CH: if (v) ui_put_u(s, v); else ui_put(s, "OMNI"); break;
-    case K_ONOFF: ui_put(s, v ? "ON" : "OFF"); break;
+    case K_CH: if (v) { q = ui_put(s, "CH "); ui_put_u(q, v); } else ui_put(s, "OMNI"); break;
+    case K_KOUT: ui_put(s, v ? "KEYS" : "OFF"); break;
     default: break;
     }
 }
@@ -529,7 +529,7 @@ static void ui_draw_fx(void)                     /* the effects that are on (a l
     uint32_t on = ufx_on(), i;
     int32_t x = 4;
     cv_begin(240, 16, C_BLACK);
-    if (ui_btn >> BTN_FX & 1u) cv_text(4, 0, &FONT_S, "BLACK: TIME  WHITE 1-5: TONE", COL_VIO);
+    if (!on && (ui_btn >> BTN_FX & 1u)) cv_text(4, 0, &FONT_S, "BLACK: TIME  WHITE 1-5: TONE", COL_VIO);
     else if (!on) cv_text(4, 0, &FONT_S, "HOLD FX: KEYS = EFFECTS", COL_LINE);
     else
         for (i = 0; i < FX_COUNT; i++)
@@ -878,7 +878,7 @@ static void ui_events(void)                      /* what the interrupt reports *
         case LM_KEPT:
             ui_edited = 1;
             if (!m_was || !lt_st_M) {            /* the first loop: how long, and the tempo it makes */
-                uint32_t ds = lt_st_len[k] * 10u / 44100u;
+                uint32_t ds = (lt_st_len[k] * 10u + 22050u) / 44100u;
                 p = ui_put(s, "LOOP "); p = ui_put_u(p, ds / 10u); *p++ = '.'; *p++ = (char)('0' + ds % 10u);
                 p = ui_put(p, " S  "); p = ui_put_u(p, (ui_base10() + 5u) / 10u); ui_put(p, " BPM");
             } else {
