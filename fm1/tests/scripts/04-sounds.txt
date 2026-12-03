@@ -1,0 +1,136 @@
+# The twelve sounds (PRESETS): on each a phrase of three legato notes and a chord (the arpeggios and the pads make
+# something of it), on the drums the twelve drums. Then the pages: SOUND (another wave), ENV, ARP, VIBRATO, FX,
+# SETUP, LOOP (a level); OCT+ and OCT-.
+#expect sound 600 1800
+#expect sound 11600 12800
+#expect silent 25000 25900
+300 shot
+600 keys 0x80
+850 keys 0x880
+1100 keys 0x4880
+1200 shot
+1500 keys 0x4000
+1700 keys 0
+2000 enc 6 1
+2100 keys 0x80
+2350 keys 0x880
+2600 keys 0x4880
+3000 keys 0x4000
+3200 keys 0
+3500 enc 6 1
+3600 keys 0x80
+3850 keys 0x880
+4100 keys 0x4880
+4500 keys 0x4000
+4700 keys 0
+5000 enc 6 1
+5100 keys 0x80
+5350 keys 0x880
+5600 keys 0x4880
+6000 keys 0x4000
+6200 keys 0
+6500 enc 6 1
+6600 keys 0x80
+6850 keys 0x880
+7100 keys 0x4880
+7500 keys 0x4000
+7700 keys 0
+8000 enc 6 1
+8100 keys 0x80
+8350 keys 0x880
+8600 keys 0x4880
+8700 shot
+9000 keys 0x4000
+9200 keys 0
+9500 enc 6 1
+9600 keys 0x80
+9850 keys 0x880
+10100 keys 0x4880
+10500 keys 0x4000
+10700 keys 0
+11000 enc 6 1
+11100 keys 0x80
+11350 keys 0x880
+11600 keys 0x4880
+11700 shot
+12000 keys 0x4000
+12200 keys 0
+12500 enc 6 1
+12600 keys 0x80
+12850 keys 0x880
+13100 keys 0x4880
+13500 keys 0x4000
+13700 keys 0
+14000 enc 6 1
+14100 keys 0x80
+14350 keys 0x880
+14600 keys 0x4880
+14700 shot
+15000 keys 0x4000
+15200 keys 0
+15500 enc 6 1
+15600 keys 0x80
+15850 keys 0x880
+16100 keys 0x4880
+16500 keys 0x4000
+16700 keys 0
+17000 enc 6 1
+17100 keys 0x80
+17160 keys 0
+17210 keys 0x100
+17270 keys 0
+17320 keys 0x200
+17380 keys 0
+17430 keys 0x400
+17490 keys 0
+17540 keys 0x800
+17600 keys 0
+17650 keys 0x1000
+17710 keys 0
+17760 keys 0x2000
+17820 keys 0
+17870 keys 0x4000
+17930 keys 0
+17980 keys 0x8000
+18040 keys 0
+18090 keys 0x10000
+18150 keys 0
+18200 keys 0x20000
+18260 keys 0
+18310 keys 0x40000
+18370 keys 0
+17900 shot
+18500 btn 11
+18650 enc 2 -3
+18800 shot
+18900 keys 0x80
+19200 keys 0
+19300 btn 11
+19400 enc 2 20
+19500 shot
+19600 btn 10
+19700 enc 2 2
+19800 shot
+19900 keys 0x80
+20400 keys 0
+20500 btn 10
+20600 enc 3 40
+20700 shot
+20800 btn 2
+21000 enc 3 1
+21100 shot
+21200 btn 7
+21300 enc 2 1
+21400 shot
+21500 btn 8
+21600 enc 2 -30
+21700 shot
+21800 btn 1
+21900 keys 0x80
+22100 keys 0
+22200 btn 0
+22250 btn 0
+22300 keys 0x80
+22500 keys 0
+22600 shot
+26500 end

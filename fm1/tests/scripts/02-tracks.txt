@@ -1,0 +1,58 @@
+# Four tracks. Track 1: a loop of two seconds. Track 2 (ENV): its take is stopped at 0.8 s, so it records on to one
+# second (CLOSE): half the first loop. An overdub on it; REC held: undo; again: redo. Its button again: muted, and
+# back. Track 3 (LFO): the drums, stopped a moment early. SAVE + REC: empty again. STOP.
+#expect sound 1050 1250
+#expect sound 5050 5900
+#expect sound 12520 12600
+#expect sound 15000 17900
+#expect silent 20600 20950
+500 btn 13
+1000 keys 0x80
+1300 keys 0
+2000 keys 0x800
+2300 keys 0
+3000 btn 13
+3200 btn 4
+3400 btn 13
+4000 keys 0x1
+4300 keys 0
+4500 keys 0x20
+4800 btn 13
+4900 shot
+4950 keys 0
+5300 shot
+6000 btn 13
+6200 keys 0x1000
+6500 keys 0
+6700 shot
+7000 btn 13
+7300 shot
+8000 btndown 13
+8900 btnup 13
+9100 shot
+9500 btndown 13
+10400 btnup 13
+10600 shot
+11000 btn 4
+11300 shot
+11800 btn 4
+12000 btn 5
+12200 btn 13
+12500 keys 0x80
+12550 keys 0
+13000 keys 0x200
+13050 keys 0
+13500 keys 0x80
+13550 keys 0
+13750 keys 0x80
+13800 keys 0
+14000 keys 0x200
+14050 keys 0
+14450 btn 13
+15000 shot
+16500 btndown 9
+16600 btn 13
+16700 btnup 9
+17000 shot
+18000 btn 12
+21000 end

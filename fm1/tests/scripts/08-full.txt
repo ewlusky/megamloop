@@ -1,0 +1,39 @@
+# Everything at once (what the chip has to carry): four tracks, each a chord of three notes on WAVE PAD with its
+# echo, a chord on the keys on top, a loop effect, crush and the low-pass sweep.
+#expect sound 1100 14900
+#expect silent 18300 18900
+300 enc 6 7
+500 btn 13
+1000 keys 0x4880
+2900 keys 0
+3000 btn 13
+3100 btn 4
+3200 enc 6 4
+3300 btn 13
+3500 keys 0x91
+5400 keys 0
+5500 btn 13
+5600 btn 5
+5700 enc 6 -4
+5800 btn 13
+6000 keys 0x244
+7900 keys 0
+8000 btn 13
+8100 btn 6
+8200 enc 6 2
+8300 btn 13
+8500 keys 0x890
+10400 keys 0
+10500 btn 13
+10800 shot
+11000 keys 0x4880
+11500 btndown 2
+11600 keys 0x4882
+12600 keys 0x4880
+12700 keys 0x48C4
+13600 shot
+13700 keys 0x4880
+13800 btnup 2
+14500 keys 0
+15000 btn 12
+19000 end
