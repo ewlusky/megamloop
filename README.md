@@ -17,8 +17,13 @@ slices you can play from the pads.
    loop (a quarter, a half, one, two, three, four … times as long), so it always lines up.
 3. **Pad 1**: **HERO LEAD**. Hold long notes and hear the vibrato come in late; play legato for the glide.
 4. **Pad 4**: **CHORD ARP**. Hold two or three keys and they arpeggiate.
-5. **Hold pads 5–16** to punch effects into the loops. Let go and it snaps back.
+5. **Hold pads 5–16** to punch effects into the loops. Let go and it snaps back. **Double-tap** one to latch it.
 6. Press a track's pad again to overdub on it. **Hold** it a second to undo (hold again to redo).
+7. Played something good over the loop without recording it? Select an empty track and press **F2 CAPTURE**: LOOPTRON
+   kept it anyway.
+
+No pads? Every step works with the buttons: **SHIFT + F1–F4** are the four tracks, **REC** loops the selected one.
+See [Without pads or keys](#without-pads-or-keys-vibe-box-fm-1).
 
 ## Controls
 
@@ -29,17 +34,18 @@ Pads 1–4 are the four tracks, like the big buttons of a loop station. Pads 5�
 | **Pad 1–4** | the track: empty → **REC** → **PLAY** → **DUB** → **PLAY** … (pressing also selects it) |
 | Pad 1–4 held 1 s | **undo** the last layer (again: redo). During the first take: throw the take away |
 | **SHIFT + pad 1–4** | mute / unmute (the track keeps its place). SHIFT + held 1 s: clear the track |
-| **Pads 5–16** | punch-in effects while held, several at once (see below) |
+| **Pads 5–16** | punch-in effects while held, several at once (see below). **Double-tap**: latch it (double-tap again: let go) |
 | **Keys** | the chip voice of the selected track. Each track has its own sound |
 | **A** · **B** | select the track · choose its sound (loads a preset) |
-| **REC** | rec / play / dub the selected track (the same as its pad) |
+| **REC** | rec / play / dub the selected track (the same as its pad). Held 1 s: undo. **SHIFT + REC**: mute / unmute |
+| **SHIFT + F1–F4** | the four tracks, exactly like pads 1–4 (tap, hold 1 s to undo) |
 | **PLAY** | all loops from the top (and unmute all) |
 | **STOP** | stop everything (SHIFT + STOP twice: clear every loop) |
 | **Encoders 1–4** | the four values on the page (on LOOP: track levels; SHIFT: pans) |
 | **DATA** | choose the effect for **F5 PUNCH** (on CHOP: choose a slice) |
 | **DATA push / ENTER** | latch the chosen effect on / off (on CHOP: play the chosen slice) |
-| **F1–F4** | UNDO/REDO · CLEAR · REVERSE · SPEED (1× → 2× → ½×) of the selected track |
-| **F5 PUNCH** | the chosen effect while held |
+| **F1–F4** | UNDO/REDO · CLEAR · REVERSE · SPEED (1× → 2× → ½×) of the selected track. On an empty track F2 is **CAPTURE** |
+| **F5 PUNCH** | the chosen effect while held (double-tap: latch) |
 | **F6 / MENU** | SETUP |
 | **K1–K6** | pages LOOP · SOUND · ENV · ARP · FX · CHOP (press again: back to LOOP) |
 | **◀ ▶** | previous / next track |
@@ -47,6 +53,7 @@ Pads 1–4 are the four tracks, like the big buttons of a loop station. Pads 5�
 | **PEDAL** (switch) | tap: rec / play / dub the selected track · hold 1 s: undo |
 | **PEDAL** (expression) | effect depth |
 | **Touch** | tap a tab to open it, a track lane to select it, an effect to choose it, the waveform on CHOP to play a slice |
+| **Stage** | the four reels and the twelve effects, big (see [The stage](#the-stage)) |
 
 ### Pages
 
@@ -90,6 +97,11 @@ Every value is a parameter of its track, so the DAW can automate it and the plug
   the host says you heard when you pressed (SDK 5 `vibe_event_heard`), so a late press does not cut the first note.
   Overdubs are shifted by the output (and input) latency the host reports, so they land where you played them.
 - The tail of a take wraps round to the loop's start, so a ringing last note is not cut off.
+- **CAPTURE: the take you didn't record.** LOOPTRON listens all the time. While loops play, select an empty track: F2
+  turns red and says **CAPTURE**. Press it and the track gets what you just played over the last loop length (as long
+  as the longest loop), lined up with the others, as if you had pressed REC before you started. No more "that was the
+  good one and I wasn't recording".
+- **Unity level.** A loop plays back as loud as you played it (track level 80 %, centre), the way a loop pedal does.
 - **Feedback** (FX page, per track) is how much of the loop stays each time you overdub: below 100 % older layers fade
   like on a tape loop.
 - **Tape age** (per track) adds wow, flutter, a darker top and a little hiss to that track's playback.
@@ -99,7 +111,8 @@ Every value is a parameter of its track, so the DAW can automate it and the plug
 
 ## Punch-in effects
 
-Hold a pad (5–16), F5, or the F keys of the FX page. They work on the loops, so you can play on clean over a stutter
+Hold a pad (5–16), F5, the F keys of the FX page, or a tile on the stage. **Double-tap** any of them to latch the effect
+(the tile says LATCH); double-tap again to let it go. They work on the loops, so you can play on clean over a stutter
 (SETUP → FX on: ALL puts your live playing through them too). **Depth** (FX page, or an expression pedal) shapes each.
 
 | Pad | Effect | Pad | Effect | Pad | Effect |
@@ -110,6 +123,29 @@ Hold a pad (5–16), F5, or the F keys of the FX page. They work on the loops, s
 | 8 | RISE (a stutter that climbs) | 12 | WOBBLE (warped tape) | 16 | ECHO throw (the tail rings on) |
 
 The beat comes from the first loop: LOOPTRON finds the tempo between 80 and 160 BPM that fits it.
+
+## Without pads or keys (VIBE Box, FM-1)
+
+The VIBE Box has no pads and no keys, and the FM-1 under VIBE FM Link has keys but no pads. LOOPTRON plays completely
+without them:
+
+| You want | Without pads |
+|---|---|
+| rec / play / dub a track | **SHIFT + F1–F4** (track 1–4), or **REC** for the selected track, or the pedal |
+| undo / redo | hold REC (or SHIFT + F*n*) for a second, or **F1** |
+| mute | **SHIFT + REC** |
+| select a track | **A**, ◀ ▶, or tap its lane |
+| punch an effect | **DATA** chooses it, **F5** punches it (double-tap: latch), or the five F keys on the FX page |
+| play the chip voice | the FM-1's keys, MIDI, or **SHIFT + K1–K6** (the VIBE's play keys, in its key and scale) |
+| play slices | F2 on CHOP, then the keys from C3, or DATA + DATA push |
+
+## The stage
+
+Where the host can show a **stage** (SDK 23: the plugin and the web player), LOOPTRON draws a 960 × 540 picture beside
+the device: four big tape reels that turn with their loops, the beats of the first loop, and the twelve punch-in effects
+as tiles. Click or touch a reel to rec / play / dub it (hold for undo, SHIFT for mute); hold a tile to punch its effect,
+double-tap to latch. Each element says which control it stands for (PAD 1 / SHIFT+F1, PAD 5 …). The stage is never
+needed: the display and the controls do everything, and it sounds the same without it.
 
 ## CHOP: auto-cut slices
 
@@ -139,12 +175,29 @@ There is also an **FM-1 edition** in [`fm1/`](fm1/README.md): LOOPTRON as a firm
 FM-1, with no computer and no VIBE. It is a separate build (GPL-3.0, on Dinghy) and it keeps its loops as the notes you
 played instead of as audio, because the FM-1 has no audio input and little memory.
 
+## What it does with the VIBE's own hardware
+
+The things below are why LOOPTRON is a VIBE firmware and not an FM-1 firmware:
+
+| The VIBE's | What LOOPTRON does with it |
+|---|---|
+| Audio inputs (Hi-Z, mic, line) | records a guitar, a mic or another synth into the loops, like a loop pedal |
+| Memory | about 40 MB of tape: four tracks of up to 41 s with undo, and a ring that always listens (CAPTURE) |
+| 480 × 320 colour touch screen | turning tape rings, waveforms with the cut points, tappable tabs, lanes and effects |
+| The stage (SDK 23) | four big reels and twelve effect tiles beside the device |
+| 16 RGB pads | the four loop buttons and twelve punch-in effects, lit by state |
+| GATE OUT, CV OUT | a pulse on every beat of the loop, the note you play as 1 V/oct |
+| Card and USB stick | WAV export of the mix |
+| Pedal jack | a footswitch for rec / play / dub / undo, an expression pedal for effect depth |
+
+And with an FM-1 under VIBE FM Link, the FM-1 is the controller and its screen shows LOOPTRON's own picture.
+
 ## What it uses of the VIBE
 
 Audio inputs (guitar, mic or line, Hi-Z on the VIBE), the 480 × 320 screen, 16 RGB pads, the four encoders, the pedal
 jack (switch and expression), GATE OUT and CV OUT, the DAW's transport (PLAY starts the loops from the top, STOP stops
 them), latency-compensated recording (SDK 5), the mixer convention (SDK 11: `mix_1..4_level / pan / mute`,
-`mix_select`), media export (SDK 13), touch (SDK 18/29), FOCUS (SDK 10), the FM-1's screen through Link (SDK 24/25),
+`mix_select`), media export (SDK 13), touch (SDK 18/29), FOCUS (SDK 10), the stage (SDK 23), the FM-1's screen through Link (SDK 24/25),
 two flows (SDK 5), and about 40 MB of loop memory.
 
 ## Build
@@ -160,6 +213,8 @@ VIBE FM plugin window.
 
 ## What was tested, and what was not
 
+- 1.1: scripted runs of CAPTURE (the captured loop lines up with what was played, 0 frames off), SHIFT + F1–F4,
+  REC held for undo, SHIFT + REC mute, double-tap latch, the stage's reels and tiles.
 - `vibe-check` passes. Scripted runs with `tools/wasmtest.mjs` at 44.1, 48 and 96 kHz: recording from the audio input
   (a plucked test riff), takes with a late "heard" press, overdub, undo and redo, reverse, speed, stop and play, the
   pedal, auto-cut and slice playing, punch-in effects. It loads and plays in the SDK's emulator in Chromium.

@@ -178,9 +178,23 @@ static const char *const SOFT_SETUP[6] = { "UNDO", "CLEAR", "EXPORT", "SAVE", "P
 static const char *const *soft(void) { return page == PG_FX ? SOFT_FX : page == PG_CHOP ? SOFT_CHOP : page == PG_SETUP ? SOFT_SETUP : SOFT_MAIN; }
 
 /* ================================================================ the punch-in effects (control side) ============ */
-static uint32_t fx_pads, fx_keys, fx_latch;      /* held by pads, by F keys / DATA, latched by DATA push */
-static void fx_publish(void) { lt_fx_mask = fx_pads | fx_keys | fx_latch; }
+static uint32_t fx_pads, fx_keys, fx_latch, fx_stage;   /* held by pads, by F keys, on the stage; latched (double tap, DATA push) */
+static void fx_publish(void) { lt_fx_mask = fx_pads | fx_keys | fx_latch | fx_stage; }
 static int fx_pick(void) { return (int)(pget(P_FXPICK) + 0.5f); }
+/* a double tap on an effect (pad, F key, stage) latches it, like a pocket operator's held punch; again: it lets go */
+static uint64_t fx_t_dn[LT_FX], fx_t_up[LT_FX];
+static void fx_tap(int i, int down)
+{
+  if (i < 0 || i >= LT_FX) return;
+  uint64_t now = vibe_frames(), win = (uint64_t)(SR * 0.3f);
+  if (down) {
+    if (fx_t_up[i] && now - fx_t_up[i] < win && fx_t_up[i] - fx_t_dn[i] < win) {
+      fx_latch ^= 1u << i; say((fx_latch >> i) & 1 ? "LATCHED - DOUBLE TAP TO DROP" : "LATCH OFF");
+      fx_t_up[i] = 0; fx_publish();
+    }
+    fx_t_dn[i] = now;
+  } else fx_t_up[i] = now;
+}
 
 /* ================================================================ the auto-cut (CHOP) ============================ */
 static float envh[LT_MAXF / 256 + 2], odf[LT_MAXF / 256 + 2];
@@ -311,6 +325,9 @@ static void export_step(void)                    /* from draw and events: a few 
 }
 
 /* ================================================================ init =========================================== */
+#define STW 960
+#define STH 540
+static uint16_t stage_px[STW * STH];
 void vibe_on_init(float sample_rate)
 {
   SR = sample_rate;
@@ -337,6 +354,7 @@ void vibe_on_init(float sample_rate)
   vibe_notes(VIBE_NOTES);
   vf_mode(VF_ON_HOLD); vf_clicks(1);
   lt_engine_init(sample_rate);
+  vibe_stage(stage_px, STW, STH, BG, 0);         /* the stage: where a host shows one (never needed to play) */
   load_state();
   lt_sel = sel = 0;
   vibe_param_set(P_SELECT, 1);
@@ -369,7 +387,8 @@ static void set_input(void)
 
 /* pads, the pedal: held a second = take it back (UNDO), with SHIFT = CLEAR */
 typedef struct { int down, fired, shift, defer, has; uint64_t t0, heard; } holdk;
-static holdk hold_pad[4], hold_pedal;
+static holdk hold_pad[4], hold_pedal, hold_rec;
+static int rec_t, rec_shift;
 static void hold_check(holdk *h, int t, int released)
 {
   if (!h->down || h->fired) return;
@@ -395,14 +414,37 @@ static void hold_press(holdk *h, int t, int sh)
 static int clear_all_arm;
 static int heldkeys[128];
 
+/* a track's loop button (pad 1-4, SHIFT + F1-F4, the stage's reel): tap = rec / play / dub, held 1 s = undo */
+static void track_press(int t, int down, int sh)
+{
+  if (down) {
+    hold_press(&hold_pad[t], t, sh);
+    if (sh) vibe_param_set(PM_MUTE(t), pget(PM_MUTE(t)) > 0.5f ? 0 : 1);
+    else { select_track(t); if (!hold_pad[t].defer) track_cycle(t); }
+  } else hold_check(&hold_pad[t], t, 1);
+}
+
+/* CAPTURE: the selected track is empty and loops are playing – keep the last loop you played, no REC needed */
+static int can_capture(void) { return lt_st.state[sel] == TS_EMPTY && lt_st.master_len && lt_st.running && !((lt_st.capturing >> sel) & 1); }
+static void capture(void) { lt_send(C_CAPTURE, sel, 0, 0); say("CAPTURED WHAT YOU JUST PLAYED"); }
+
+static const char *soft_cap(int k)
+{
+  if (k == 1 && page != PG_FX && page != PG_CHOP && page != PG_SETUP && can_capture()) return "CAPTURE";
+  return soft()[k];
+}
+
+static int fshift[6], fk_bit[6];
 static void soft_key(int k, int down)
 {
-  if (page == PG_FX) {
-    if (k < 5) { if (down) fx_keys |= 1u << SOFT_FX_ID[k]; else fx_keys &= ~(1u << SOFT_FX_ID[k]); }
-    else { if (down) fx_keys |= 1u << fx_pick(); else fx_keys = 0; }
-    fx_publish(); return;
+  if (down) fshift[k] = shift && k < 4;
+  if (fshift[k]) { track_press(k, down, 0); if (!down) fshift[k] = 0; return; }   /* SHIFT + F1-F4: the four loop buttons */
+  if (page == PG_FX || k == 4) {                  /* effects while held (a double tap latches) */
+    if (down) fk_bit[k] = page == PG_FX && k < 5 ? SOFT_FX_ID[k] : fx_pick();
+    int i = fk_bit[k];
+    if (down) fx_keys |= 1u << i; else fx_keys &= ~(1u << i);
+    fx_tap(i, down); fx_publish(); return;
   }
-  if (k == 4) { if (down) fx_keys |= 1u << fx_pick(); else fx_keys = 0; fx_publish(); return; }
   if (!down) return;
   if (page == PG_CHOP) {
     switch (k) {
@@ -426,7 +468,7 @@ static void soft_key(int k, int down)
   }
   switch (k) {
   case 0: lt_send(C_TRACK, sel, TA_UNDO, 0); say(lt_st.state[sel] == TS_REC ? "TAKE CANCELLED" : "UNDO / REDO"); break;
-  case 1: lt_send(C_TRACK, sel, TA_CLEAR, 0); say("TRACK CLEARED"); break;
+  case 1: if (can_capture()) capture(); else { lt_send(C_TRACK, sel, TA_CLEAR, 0); say("TRACK CLEARED"); } break;
   case 2: lt_send(C_TRACK, sel, TA_REV, 0); break;
   case 3: lt_send(C_TRACK, sel, TA_SPEED, 0); break;
   case 5: page = PG_SETUP; break;
@@ -463,6 +505,7 @@ void apply_sound(int t, int s)
   if (t == sel) lt_send(C_INSTR, t, 0, 0);
 }
 
+static void stage_event(const vibe_event *e);
 void vibe_on_event(const vibe_event *e)
 {
   int id, r = vf_event(e, &id);
@@ -486,15 +529,10 @@ void vibe_on_event(const vibe_event *e)
     int p = e->id;
     if (p >= 16) break;
     if (page == PG_CHOP) { if (e->down) { slice_sel = p; lt_send(C_SLICE_ON, p, 0, e->value); } break; }
-    if (p < 4) {
-      if (e->down) {
-        hold_press(&hold_pad[p], p, shift);
-        if (shift) { vibe_param_set(PM_MUTE(p), pget(PM_MUTE(p)) > 0.5f ? 0 : 1); }
-        else { select_track(p); if (!hold_pad[p].defer) track_cycle(p); }
-      } else hold_check(&hold_pad[p], p, 1);
-    } else {
+    if (p < 4) track_press(p, e->down, e->down ? shift : hold_pad[p].shift);
+    else {
       if (e->down) fx_pads |= 1u << (p - 4); else fx_pads &= ~(1u << (p - 4));
-      fx_publish();
+      fx_tap(p - 4, e->down); fx_publish();
     }
     break; }
   case VIBE_EV_PEDAL:
@@ -511,7 +549,11 @@ void vibe_on_event(const vibe_event *e)
     else if (e->id == VE_DATA) {
       static float acc; acc += v; int k = (int)acc; if (!k) break; acc -= k;
       if (page == PG_CHOP) { if (slice_n) slice_sel = (slice_sel + k + slice_n * 4) % slice_n; }
-      else { pset(P_FXPICK, (float)((fx_pick() + k + LT_FX * 4) % LT_FX)); if (fx_latch) { fx_latch = 1u << fx_pick(); fx_publish(); } }
+      else {
+        uint32_t old = 1u << fx_pick();
+        pset(P_FXPICK, (float)((fx_pick() + k + LT_FX * 4) % LT_FX));
+        if (fx_latch & old) { fx_latch = (fx_latch & ~old) | (1u << fx_pick()); fx_publish(); }   /* a latched pick walks along */
+      }
     }
     break; }
   case VIBE_EV_PARAM:
@@ -523,6 +565,7 @@ void vibe_on_event(const vibe_event *e)
     break;
   case VIBE_EV_SAVE: save_state(); break;
   case VIBE_EV_MEDIA: export_step(); break;
+  case VIBE_EV_STAGE: stage_event(e); break;
   case VIBE_EV_TOUCH:
     if (e->id == VIBE_TOUCH_DOWN && !help) tap(VIBE_TOUCH_X(e), VIBE_TOUCH_Y(e));
     break;
@@ -530,6 +573,14 @@ void vibe_on_event(const vibe_event *e)
     int b = e->id;
     if (b == VB_SHIFT) { shift = e->down; if (!e->down) { for (int i = 0; i < 4; i++) hold_pad[i].shift = hold_pad[i].shift; } break; }
     if (b >= VB_F1 && b <= VB_F6) { soft_key(b - VB_F1, e->down); break; }
+    if (b == VB_REC) {                            /* REC: tap = rec / play / dub, held 1 s = undo, SHIFT + REC = mute */
+      if (e->down && shift) { int m = pget(PM_MUTE(sel)) > 0.5f; vibe_param_set(PM_MUTE(sel), m ? 0 : 1); say(m ? "UNMUTED" : "MUTED"); rec_shift = 1; break; }
+      if (!e->down && rec_shift) { rec_shift = 0; break; }
+      if (e->down) {
+        rec_t = sel; hold_press(&hold_rec, sel, 0); if (!hold_rec.defer) track_cycle(sel);
+      } else hold_check(&hold_rec, rec_t, 1);
+      break;
+    }
     if (!e->down) break;
     if (b == VB_HOME) { help = !help; break; }
     if (b == VB_RETURN) { if (help) help = 0; else open_page(PG_LOOP); break; }
@@ -537,7 +588,6 @@ void vibe_on_event(const vibe_event *e)
     if (b == VB_MENU) { open_page(page == PG_SETUP ? PG_LOOP : PG_SETUP); break; }
     if (b == VB_LEFT) { select_track((sel + LT_TRACKS - 1) % LT_TRACKS); break; }
     if (b == VB_RIGHT) { select_track((sel + 1) % LT_TRACKS); break; }
-    if (b == VB_REC) { track_cycle(sel); break; }
     if (b == VB_PLAY) { for (int t = 0; t < LT_TRACKS; t++) vibe_param_set(PM_MUTE(t), 0); lt_send(C_PLAY_ALL, 0, 0, 0); break; }
     if (b == VB_STOP) {
       if (shift) { if (clear_all_arm > 0) { lt_send(C_CLEAR_ALL, 0, 0, 0); say("ALL LOOPS CLEARED"); clear_all_arm = 0; } else { clear_all_arm = 120; say("SHIFT+STOP AGAIN: CLEAR ALL"); } }
@@ -546,7 +596,7 @@ void vibe_on_event(const vibe_event *e)
     }
     if (b == VB_DATA_PUSH || b == VB_ENTER) {
       if (page == PG_CHOP) { if (slice_n) lt_send(C_SLICE_ON, slice_sel, 0, 0.9f); else chop_track(sel); }
-      else { uint32_t m = 1u << fx_pick(); fx_latch = fx_latch == m ? 0 : m; fx_publish(); say(fx_latch ? "FX LATCHED (PRESS AGAIN TO DROP)" : "FX OFF"); }
+      else { uint32_t m = 1u << fx_pick(); fx_latch ^= m; fx_publish(); say(fx_latch & m ? "FX LATCHED (PRESS AGAIN TO DROP)" : "FX OFF"); }
       break;
     }
     break; }
@@ -709,6 +759,7 @@ static void draw_fx(void)
     if (i == pick) vg_frame(x, y, 109, 38, 2, TEXT);
     char pb[4]; pb[0] = 0; char u[8]; cat(pb, vg_itoa(i + 5, u), 4);
     vg_text(pb, x + 6, y + 3, VG_SMALL, on ? 0x000000 : DIM, VG_LEFT);
+    if ((fx_latch >> i) & 1) vg_text("LATCH", x + 103, y + 3, VG_SMALL, on ? 0x000000 : YELLOW, VG_RIGHT);
     vg_text(LT_FX_NAME[i], x + 55, y + 16, VG_BOLD, on ? 0x000000 : TEXT, VG_CENTER);
   }
 }
@@ -793,11 +844,12 @@ static void draw_link(void)
 
 static const char *const HELP_LOOP[] = {
   "PADS 1-4", "rec · play · dub a track (hold 1 s: undo)", "SHIFT + PADS 1-4", "mute (hold 1 s: clear)",
-  "PADS 5-16", "punch-in effects while held", "KEYS", "the chip voice of the selected track",
-  "REC", "rec / play / dub the selected track", "PLAY · STOP", "all loops from the top · stop",
+  "PADS 5-16", "punch-in effects (double tap: latch)", "KEYS", "the chip voice of the selected track",
+  "REC", "rec/play/dub (hold: undo · SHIFT: mute)", "PLAY · STOP", "all loops from the top · stop",
   "SHIFT + STOP twice", "clear every loop", "A · B", "select the track · its sound",
   "ENCODERS 1-4", "track levels (SHIFT: pan)", "DATA", "choose the effect for F5 / DATA push",
-  "F5 · DATA PUSH", "punch it (hold) · latch it", "F1 F2 F3 F4", "undo/redo · clear · reverse · speed",
+  "F5 · DATA PUSH", "punch it (hold) · latch it", "F1 F2 F3 F4", "undo · clear or CAPTURE · rev · speed",
+  "SHIFT + F1-F4", "the four tracks, without pads",
   "PEDAL", "tap rec/play/dub · hold undo", "K1-K6 · MENU", "pages · setup (input, export, save)" };
 static const char *const HELP_CHOP[] = {
   "F1 CHOP", "cut the selected track at its hits", "F4 EVEN", "cut it into an even grid",
@@ -817,6 +869,7 @@ void vibe_on_draw(uint16_t *fb)
   if (clear_all_arm > 0) clear_all_arm--;
   for (int i = 0; i < 4; i++) hold_check(&hold_pad[i], i, 0);
   hold_check(&hold_pedal, sel, 0);
+  hold_check(&hold_rec, rec_t, 0);
   if (ex_h > 0) export_step();
 
   /* lights */
@@ -826,7 +879,7 @@ void vibe_on_draw(uint16_t *fb)
     else vibe_led_pad(i, FXCOL[i - 4], ((lt_st.fx_active >> (i - 4)) & 1) ? 1.0f : 0.18f);
   }
   const char *const *sk = soft();
-  for (int k = 0; k < 6; k++) { vibe_label(VB_F1 + k, sk[k]); vibe_label(VB_K1 + k, PAGE_NAME[k]); vibe_led_button(VB_K1 + k, PAGE_COL[k], k == page ? 1.0f : 0.15f); }
+  for (int k = 0; k < 6; k++) { vibe_label(VB_F1 + k, soft_cap(k)); vibe_label(VB_K1 + k, PAGE_NAME[k]); vibe_led_button(VB_K1 + k, PAGE_COL[k], k == page ? 1.0f : 0.15f); }
   int anyrec = 0, anydub = 0; for (int i = 0; i < 4; i++) { anyrec |= lt_st.state[i] == TS_REC; anydub |= lt_st.state[i] == TS_DUB; }
   vibe_led_button(VB_REC, anyrec ? RED : ORANGE, anyrec || anydub ? 1.0f : 0.1f);
   vibe_led_button(VB_PLAY, GREEN, lt_st.running && lt_st.master_len ? 1.0f : 0.1f);
@@ -908,10 +961,95 @@ void vibe_on_draw(uint16_t *fb)
     if ((k == 4 && page != PG_FX) || (k == 5 && page == PG_FX)) {   /* the effect it punches, above its name */
       vg_text(LT_FX_NAME[fx_pick()], x + 40, 286, VG_SMALL, on ? 0x000000 : PINK, VG_CENTER);
       vg_text("PUNCH", x + 40, 300, VG_BOLD, on ? 0x000000 : TEXT, VG_CENTER);
+    } else if (k == 1 && soft_cap(1)[0] == 'C' && soft_cap(1)[1] == 'A') {   /* CAPTURE: it lights while it can keep what you played */
+      vg_round(x + 3, 285, 74, 31, 5, 0x7A2030);
+      vg_text("CAPTURE", x + 40, 293, VG_BOLD, TEXT, VG_CENTER);
     } else vg_text(sk[k], x + 40, 293, VG_BOLD, on ? 0x000000 : TEXT, VG_CENTER);
     vf_key(VB_F1 + k, x + 3, 285, 74, 31);
   }
   vf_end(YELLOW);
+}
+
+/* ================================================================ the stage (SDK 23) ============================= */
+/* A bigger picture beside the device where a host can show it (the plugin, the web player): the four reels and the
+   twelve punch-in effects, big enough to play with fingers or a mouse. Every element is one base control and says
+   which: a reel = its pad 1-4 (or SHIFT + F1-F4), a tile = its pad 5-16, the sound name = B. Nothing works only here. */
+static int st_ptr[10], st_shift[10];             /* what each pointer holds: 1..4 a reel, 5..16 an effect */
+static void st_reel_xy(int t, int *cx, int *cy) { *cx = 120 + t * 240; *cy = 205; }
+static int st_hit(int x, int y)
+{
+  for (int t = 0; t < LT_TRACKS; t++) { int cx, cy; st_reel_xy(t, &cx, &cy); int dx = x - cx, dy = y - cy; if (dx * dx + dy * dy < 112 * 112) return 1 + t; }
+  if (y >= 345 && y < 535) { int c = (x - 12) / 156, r = (y - 345) / 95; if (x >= 12 && c >= 0 && c < 6 && r >= 0 && r < 2) return 5 + r * 6 + c; }
+  return 0;
+}
+static void stage_event(const vibe_event *e)
+{
+  int pt = e->midi[0] < 10 ? e->midi[0] : 9, x = VIBE_STAGE_X(e), y = VIBE_STAGE_Y(e);
+  if (e->id == VIBE_STAGE_DOWN) {
+    int h = st_hit(x, y), sh = (e->midi[1] & VIBE_STAGE_MOD_SHIFT) || shift;
+    st_ptr[pt] = h; st_shift[pt] = sh;
+    if (h >= 1 && h <= 4) track_press(h - 1, 1, sh);
+    else if (h >= 5) { int i = h - 5; fx_stage |= 1u << i; fx_tap(i, 1); fx_publish(); }
+    else if (y < 60 && x > 300 && x < 700) { int s = (int)(pget(PT(sel, TK_SOUND)) + 0.5f); apply_sound(sel, (s + 1) % LT_SOUNDS); }
+  } else if (e->id == VIBE_STAGE_UP) {
+    int h = st_ptr[pt]; st_ptr[pt] = 0;
+    if (h >= 1 && h <= 4) track_press(h - 1, 0, st_shift[pt]);
+    else if (h >= 5) { int i = h - 5; fx_stage &= ~(1u << i); fx_tap(i, 0); fx_publish(); }
+  }
+}
+void vibe_on_stage(uint16_t *fbs, int w, int h)
+{
+  (void)fbs; (void)w; (void)h;
+  char b[48], u[12];
+  vg_clear(BG);
+  vg_text("LOOP", 20, 8, VG_BIG | VG_X2, CYAN, VG_LEFT);
+  vg_text("TRON", 20 + vg_text_width("LOOP", VG_BIG | VG_X2), 8, VG_BIG | VG_X2, TEXT, VG_LEFT);
+  if (toast_t > 0) vg_text(toast, 520, 16, VG_MED | VG_X2, YELLOW, VG_CENTER);
+  else {
+    b[0] = 'T'; b[1] = (char)('1' + sel); b[2] = 0; cat(b, "  ", 48); cat(b, lt_sound_name((int)(pget(PT(sel, TK_SOUND)) + 0.5f)), 48);
+    vg_text(b, 520, 8, VG_BIG | VG_X2, TCOL[sel], VG_CENTER);
+  }
+  if (lt_st.master_len) { vg_text(vg_itoa((int)(lt_st.bpm + 0.5f), u), 880, 8, VG_BIG | VG_X2, lt_st.running ? TEXT : DIM, VG_RIGHT); vg_text("BPM", 944, 26, VG_BOLD, DIM, VG_RIGHT); }
+  else vg_text("FREE", 944, 16, VG_MED | VG_X2, DIM, VG_RIGHT);
+  /* the beats of the first loop, the one playing lit */
+  int nb = lt_st.beats, M = lt_st.master_len;
+  if (nb > 0 && M > 0 && nb <= 32) {
+    int ref = -1; for (int t = 0; t < LT_TRACKS; t++) if (lt_st.len[t] == M && lt_st.state[t] >= TS_PLAY) { ref = t; break; }
+    int cur = ref >= 0 ? (int)((float)lt_st.pos[ref] / M * nb) : -1; if (ref >= 0 && lt_st.rev[ref]) cur = nb - 1 - cur;
+    int dw = 900 / nb;
+    for (int i = 0; i < nb; i++) vg_round(30 + i * dw, 76, dw - 6, 10, 3, i == cur && lt_st.running ? TEXT : (i % 4 == 0 ? LINE : PANEL));
+  }
+  /* the reels */
+  for (int t = 0; t < LT_TRACKS; t++) {
+    int cx, cy; st_reel_xy(t, &cx, &cy);
+    uint32_t c = state_col(t);
+    if (t == sel) vg_round(cx - 115, 96, 230, 236, 14, PANEL2);
+    if (lt_st.state[t] == TS_REC && ((lt_st.blocks >> 6) & 1)) vg_circle(cx, cy, 78, 0x40101A);
+    else vg_circle(cx, cy, 78, PANEL);
+    ring((float)cx, (float)cy, 92, track_frac(t), c, LINE, lt_st.state[t] == TS_EMPTY ? 3 : 14);
+    /* the spokes of a turning reel */
+    float f = track_frac(t) * 4.0f;
+    if (lt_st.state[t] != TS_EMPTY) for (int k = 0; k < 3; k++) { float a = f + k / 3.0f; vg_line(cx + 30 * vd_sin(a), cy - 30 * vd_sin(a + 0.25f), cx + 62 * vd_sin(a), cy - 62 * vd_sin(a + 0.25f), 4, LINE); }
+    vg_text(vg_itoa(t + 1, u), cx, cy - 40, VG_HUGE, t == sel ? TCOL[t] : TEXT, VG_CENTER);
+    vg_text(state_name(t), cx, cy + 22, VG_BOLD, c, VG_CENTER);
+    int m = (int)(lt_st.peak[t] * 180); if (m > 180) m = 180;
+    vg_rect(cx + 104, 120, 6, 180, LINE); vg_rect(cx + 104, 300 - m, 6, m, m > 160 ? RED : TCOL[t]);
+    vg_text(lt_sound_name((int)(pget(PT(t, TK_SOUND)) + 0.5f)), cx, 304, VG_BOLD, t == sel ? TEXT : DIM, VG_CENTER);
+    b[0] = 0; cat(b, "PAD ", 48); cat(b, vg_itoa(t + 1, u), 48); cat(b, " / SHIFT+F", 48); cat(b, vg_itoa(t + 1, u), 48);
+    vg_text(b, cx, 322, VG_SMALL, DIM, VG_CENTER);
+  }
+  /* the punch-in effects */
+  uint32_t fm = (uint32_t)lt_st.fx_active;
+  for (int i = 0; i < LT_FX; i++) {
+    int c = i % 6, r = i / 6, x = 12 + c * 156, y = 345 + r * 95, on = (fm >> i) & 1, lat = (fx_latch >> i) & 1;
+    vg_round(x, y, 150, 88, 10, on ? FXCOL[i] : PANEL);
+    if (i == fx_pick()) vg_frame(x, y, 150, 88, 3, TEXT);
+    b[0] = 0; cat(b, "PAD ", 48); cat(b, vg_itoa(i + 5, u), 48);
+    vg_text(b, x + 10, y + 6, VG_SMALL, on ? 0x000000 : DIM, VG_LEFT);
+    if (lat) vg_text("LATCH", x + 140, y + 6, VG_SMALL, on ? 0x000000 : YELLOW, VG_RIGHT);
+    int font = vg_text_width(LT_FX_NAME[i], VG_BOLD | VG_X2) < 140 ? VG_BOLD | VG_X2 : VG_BIG;
+    vg_text(LT_FX_NAME[i], x + 75, y + 36, font, on ? 0x000000 : TEXT, VG_CENTER);
+  }
 }
 
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames) { lt_engine_audio(in, out_l, out_r, frames); }

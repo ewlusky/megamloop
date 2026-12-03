@@ -284,6 +284,8 @@ typedef struct {
   int64_t start;
   float peak, lp, wph, fph;
   int speed, rev;                                /* speed 0 half, 1 normal, 2 double */
+  int cap_n;                                     /* retro capture: frames copied so far (state stays EMPTY till done) */
+  int64_t cap_r, cap_c;                          /* … the first ring frame to copy, and the loop clock it was heard at */
 } track;
 static track T[LT_TRACKS];
 static int64_t clk;                              /* the loop clock: runs while playing */
@@ -291,6 +293,10 @@ static int64_t tl;                               /* the timeline: frames since t
 static int running, M;                           /* M = the master length (the first loop) */
 #define PRN 65536
 static float pr_syn[PRN], pr_in[PRN];            /* the last frames of what is played live: rec starts where it was heard */
+/* retro capture: everything played live goes on this ring all the time, latency-compensated like a take, so a loop you
+   just played can still become a track after the fact (no REC pressed first) */
+#define RN (1 << 21)
+static int16_t retro[RN];
 static vd_noise hiss;
 
 static inline int imod(int64_t x, int m) { int r = (int)(x % m); return r < 0 ? r + m : r; }
@@ -347,7 +353,7 @@ static int any_loop(void) { for (int t = 0; t < LT_TRACKS; t++) if (T[t].state !
 static void track_clear(int t)
 {
   track *k = &T[t];
-  k->state = TS_EMPTY; k->len = 0; k->target = 0; k->has_undo = 0; k->saving = 0; k->speed = 1; k->rev = 0;
+  k->state = TS_EMPTY; k->len = 0; k->target = 0; k->has_undo = 0; k->saving = 0; k->speed = 1; k->rev = 0; k->cap_n = -1;
   if (!any_loop()) { M = 0; }
 }
 
@@ -433,6 +439,29 @@ static void track_cycle(int t, int64_t heard_tl)
     break;
   case TS_DUB: k->state = TS_PLAY; break;
   }
+}
+
+/* CAPTURE: an empty track takes the last loop-length of what was played live (as long as the longest loop) */
+static void capture_begin(int t)
+{
+  track *k = &T[t];
+  if (k->state != TS_EMPTY || k->cap_n >= 0 || !running || !M) return;
+  int L = 0;
+  for (int i = 0; i < LT_TRACKS; i++) if (T[i].state == TS_PLAY || T[i].state == TS_DUB) if (T[i].len > L) L = T[i].len;
+  if (L <= 0) return;
+  while (L > LT_MAXF - 1 || L > RN - (1 << 18)) L /= 2;
+  int64_t r_end = tl - lat_i;                     /* the ring is complete up to here (the late writes of latency land later) */
+  k->cap_r = r_end - L; k->cap_c = clk - lat_i - L; k->cap_n = 0;
+  k->len = L; k->start = clk; k->cur = 0; k->target = 0; k->has_undo = 0; k->saving = 0; k->speed = 1; k->rev = 0;
+}
+static void capture_step(int t)                  /* a piece per block, the oldest first (the ring overwrites the oldest) */
+{
+  track *k = &T[t];
+  int16_t *b = lt_buf[t][0];
+  int end = k->cap_n + 65536; if (end > k->len) end = k->len;
+  for (int n = k->cap_n; n < end; n++) b[imod(k->cap_c + n - k->start, k->len)] = retro[(k->cap_r + n) & (RN - 1)];
+  k->cap_n = end;
+  if (end >= k->len) { k->cap_n = -1; k->state = TS_PLAY; }
 }
 
 static void track_undo(int t)
@@ -589,7 +618,7 @@ void lt_engine_init(float sr)
     wave_b[i] = (float)(int)((b * 0.5f + 0.5f) * 15.0f + 0.5f) / 7.5f - 1.0f;
   }
   for (int i = 0; i < NV; i++) { V[i].lfsr = 1 + i; V[i].drum = -1; }
-  for (int t = 0; t < LT_TRACKS; t++) { T[t].speed = 1; }
+  for (int t = 0; t < LT_TRACKS; t++) { T[t].speed = 1; T[t].cap_n = -1; }
   beat_len = SR * 0.5f;
   hiss.s = 0x1234567;
   vd_svf_set(&lpc, 18000, 0.7f, SR);
@@ -631,6 +660,7 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
     case C_PLAY_ALL: play_all(); break;
     case C_STOP_ALL: stop_all(); synth_all_off(); break;
     case C_CLEAR_ALL: for (int t = 0; t < LT_TRACKS; t++) track_clear(t); running = 0; clk = 0; break;
+    case C_CAPTURE: capture_begin(c->a & 3); break;
     case C_INSTR: synth_all_off(); break;
     default: break;
     }
@@ -638,6 +668,8 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
   VIBE_RELEASE(); qr = w;
 
   /* ---- per block -------------------------------------------------------------------------------------------- */
+  int capt = 0;
+  for (int t = 0; t < LT_TRACKS; t++) if (T[t].cap_n >= 0) { capture_step(t); capt |= 1 << t; }
   if (M > 0) {
     int b = 1; float bpm = 60.0f * SR / M;
     while (bpm < 80.0f && b < 64) { b *= 2; bpm *= 2; }
@@ -674,6 +706,12 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
     if (lt_input_on) { if (in1) inp += in1[n]; if (in2) inp += in2[n]; }
     if (vd_absf(inp) > ipk) ipk = vd_absf(inp);
     pr_syn[(tl + n) & (PRN - 1)] = syn; pr_in[(tl + n) & (PRN - 1)] = inp;
+    {
+      int64_t f = tl + n;
+      retro[f & (RN - 1)] = 0;                    /* (its own sound arrives lat_s / lat_i later, as in a take) */
+      int16_t *rs = &retro[(f - lat_s) & (RN - 1)]; *rs = to16(s16(*rs) + syn);
+      if (inp != 0) { int16_t *ri = &retro[(f - lat_i) & (RN - 1)]; *ri = to16(s16(*ri) + inp); }
+    }
     float live = syn + inp * monitor;
 
     /* the loops */
@@ -724,7 +762,7 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
       }
       float g = smooth_lvl[t];
       float pl = 0.5f - 0.5f * smooth_pan[t], pr = 0.5f + 0.5f * smooth_pan[t];
-      ll += x * g * pl * 1.4f; lr += x * g * pr * 1.4f;
+      ll += x * g * pl * 2.5f; lr += x * g * pr * 2.5f;   /* level 0.8 in the middle = as loud as it was played */
       if (vd_absf(x * g) > pk[t]) pk[t] = vd_absf(x * g);
     }
     if (running) clk++;
@@ -805,6 +843,7 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
     lt_st.rec_frames[t] = k->state == TS_REC ? (int)(clk - k->start) : 0;
     lt_st.peak[t] = pk[t] > lt_st.peak[t] ? pk[t] : lt_st.peak[t] * 0.9f;
   }
+  lt_st.capturing = capt;
   lt_st.master_len = M; lt_st.running = running; lt_st.fx_active = (int)mask;
   lt_st.out_peak = opk > lt_st.out_peak ? opk : lt_st.out_peak * 0.9f;
   lt_st.in_peak = ipk > lt_st.in_peak ? ipk : lt_st.in_peak * 0.9f;
