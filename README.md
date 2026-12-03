@@ -213,6 +213,10 @@ VIBE FM plugin window.
 
 ## What was tested, and what was not
 
+- 1.1.1: decay, release, glide and the drums' tails now last as long as their values say, at every sample rate. The
+  SDK's `vd_coef` cut every time over about a quarter of a second short (a 0.70 s crash rang 0.18 s at 48 kHz and
+  0.10 s at 96 kHz); LOOPTRON now computes these factors itself. Measured after the fix at 44.1, 48 and 96 kHz: crash
+  0.70 s, open hat 0.25 s, high tom 0.20 s, the bell's decay 0.28 s, each as asked.
 - 1.1: scripted runs of CAPTURE (the captured loop lines up with what was played, 0 frames off), SHIFT + F1–F4,
   REC held for undo, SHIFT + REC mute, double-tap latch, the stage's reels and tiles.
 - `vibe-check` passes. Scripted runs with `tools/wasmtest.mjs` at 44.1, 48 and 96 kHz: recording from the audio input

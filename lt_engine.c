@@ -17,6 +17,22 @@ volatile float lt_bend, lt_modw;
 
 static float SR;
 
+/* One-pole factors of our own. The SDK's vd_coef goes through vd_exp2, whose series is 8.6e-5 too low just under a
+   whole number - exactly where a factor close to 1 lives - so no decay, release, glide or smoothing could be longer
+   than about a quarter of a second (0.7 s asked gave 0.18 s at 48 kHz, 0.10 s at 96 kHz). This 2^x rounds to the
+   nearest whole number and runs the series over -0.5 .. 0.5 with two more terms: right to 3e-7. */
+static float lt_exp2(float x)
+{
+  if (x < -100.0f) return 0.0f;
+  if (x > 100.0f) x = 100.0f;
+  int i = (int)(x + 100.5f) - 100;
+  float f = x - (float)i;
+  float p = 1.0f + f * (0.69314718f + f * (0.24022651f + f * (0.05550411f + f * (0.00961813f + f * (0.00133336f + f * 0.00015404f)))));
+  union { float f; uint32_t u; } e; e.u = (uint32_t)(i + 127) << 23;
+  return p * e.f;
+}
+static float lt_coef(float seconds, float sr) { return seconds <= 0 ? 0.0f : lt_exp2(-1.442695f / (seconds * sr)); }   /* 1/e of the way in `seconds` */
+
 /* ================================================================ tables ========================================= */
 const char *const LT_FX_NAME[LT_FX] = { "REPEAT 1", "REPEAT 1/2", "REPEAT 1/4", "RISE", "REVERSE", "TAPE STOP", "HALF",
   "WOBBLE", "CRUSH", "LOWPASS", "GATE", "ECHO" };
@@ -125,7 +141,7 @@ static void drum_start(int note, float vel)
   v->drum = note % 12; v->stage = 1; v->gate = 0; v->vel = vel; v->t = 0; v->age = ++vage; v->note = note;
   v->tone_p0 = d->p0 + oct * 3; v->tone_p1 = d->p1 + oct * 3; v->tone_sweep = d->sweep;
   v->tone_env = d->tone; v->noise_env = d->noise;
-  v->dt_tone = d->tdec > 0 ? vd_coef(d->tdec, SR) : 0; v->dt_noise = d->ndec > 0 ? vd_coef(d->ndec, SR) : 0;
+  v->dt_tone = d->tdec > 0 ? lt_coef(d->tdec, SR) : 0; v->dt_noise = d->ndec > 0 ? lt_coef(d->ndec, SR) : 0;
   v->phase = 0; if (!v->lfsr) v->lfsr = 0x4321;
 }
 
@@ -194,9 +210,9 @@ static float synth_tick(float *cv_note)
   float out = 0;
   int w = (int)tk[TK_WAVE];
   float atk = tk[TK_ATK], sus = tk[TK_SUS];
-  float dcoef = vd_coef(tk[TK_DEC] * 0.35f + 0.001f, SR), rcoef = vd_coef(tk[TK_REL] * 0.35f + 0.001f, SR);
+  float dcoef = lt_coef(tk[TK_DEC] * 0.35f + 0.001f, SR), rcoef = lt_coef(tk[TK_REL] * 0.35f + 0.001f, SR);
   float ainc = atk > 0.0005f ? 1.0f / (atk * SR) : 1.0f;
-  float gcoef = tk[TK_GLIDE] > 0.001f ? vd_coef(tk[TK_GLIDE] * 0.5f, SR) : 0.0f;
+  float gcoef = tk[TK_GLIDE] > 0.001f ? lt_coef(tk[TK_GLIDE] * 0.5f, SR) : 0.0f;
   float vdly = tk[TK_VDLY], vdep = tk[TK_VDEP] + modw * 0.8f, vrate = tk[TK_VRATE] / SR;
   float sweep = tk[TK_SWEEP];
   int arp = (int)tk[TK_ARP];
@@ -692,11 +708,11 @@ void lt_engine_audio(const float *in, float *out_l, float *out_r, int frames)
   const float *in2 = vibe_input(1);
   const float *in1 = in ? in : vibe_input(0);
   float pk[LT_TRACKS] = { 0 }, opk = 0, ipk = 0, cvn = -1;
-  float sm = vd_coef(0.02f, SR);
+  float sm = lt_coef(0.02f, SR);
   float lpk = 0;
   int lp_on = (mask >> 9) & 1;
   float lp_target = lp_on ? 200.0f + (1.0f - depth) * 1400.0f : 18000.0f;
-  float lpcoef = vd_coef(lp_on ? 0.35f : 0.08f, SR);
+  float lpcoef = lt_coef(lp_on ? 0.35f : 0.08f, SR);
   int crush_on = (mask >> 8) & 1, gate_fx = (mask >> 10) & 1, echo_on = (mask >> 11) & 1, wob_on = (mask >> 7) & 1;
 
   for (int n = 0; n < frames; n++) {
