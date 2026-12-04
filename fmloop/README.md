@@ -237,7 +237,8 @@ touch anything. Two copies are kept in turn, so that switching off in the middle
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, the setup page's
-row. While no reader listens nothing is sent.
+row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+which only that page shows. While no reader listens nothing is sent.
 
 ## MIDI
 
@@ -254,6 +255,24 @@ no MIDI yet and does not follow MIDI clock.
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
 | Processor load | under half a block, so a late block never happens | in the FM-1 emulator: 28 % with the whole band, fifteen voices and effects on; no late block. On hardware: not yet |
 | Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
+
+### What the FM-1 says about itself
+
+FMLOOP keeps its own measurements, and gives them to a computer that asks over USB-MIDI. Send the SysEx message
+`F0 7D 4C 47 F7` (fm1-base's development readout); the answer is a line of text a message, and FMLOOP's own lines
+come last:
+
+```
+fmloop 1.0.1 load 28 peak 31             the load in percent of a block's time, now and the most since the last readout
+block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
+gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
+voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
+song saves 2 fails 0 run 2 lat 14        the song's writes to the flash, the transport, the LATENCY setting
+```
+
+The averages and the extremes start again with each readout, so "play something, then ask" measures that something.
+The same message works on any firmware built on fm1-base; the lines above are FMLOOP's (`app_log` in `app/app.c`).
+The numbers in this example are made up to show the form; the measured ones are in the table above.
 
 ## Building and testing
 
