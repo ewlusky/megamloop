@@ -4,7 +4,8 @@
  *
  * mode     PLAY (the main page), FX (while FX is held), SETUP (the GLO page)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
- * gesture  TAP, HOLD (a second), TURN, PRESS (keys), DTAP (two quick presses)
+ * gesture  TAP, HOLD (held down: 0.6 s for REC and ARP, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
+ *          DTAP (two quick presses)
  * part     ANY, or DRUMS / BASS / CHORDS / LEAD when the job depends on the chosen part
  * job      the job's own name: no two controls may share one inside a mode
  *
@@ -16,22 +17,24 @@ CTL(PLAY, SEL,    TAP,  ANY,    PART_DRUMS,   "DRUMS",    "choose the drums; cho
 CTL(PLAY, ENV,    TAP,  ANY,    PART_BASS,    "BASS",     "choose the bass; chosen already: mute or unmute it")
 CTL(PLAY, LFO,    TAP,  ANY,    PART_CHORDS,  "CHORDS",   "choose the chords; chosen already: mute or unmute them")
 CTL(PLAY, EDIT,   TAP,  ANY,    PART_LEAD,    "LEAD",     "choose the lead; chosen already: mute or unmute it")
-CTL(PLAY, SEL,    HOLD, ANY,    CLEAR_DRUMS,  "CLEAR",    "wipe the drums' loop (REC held brings it back)")
-CTL(PLAY, ENV,    HOLD, ANY,    CLEAR_BASS,   "CLEAR",    "wipe the bass loop")
-CTL(PLAY, LFO,    HOLD, ANY,    CLEAR_CHORDS, "CLEAR",    "wipe the chords' loop")
-CTL(PLAY, EDIT,   HOLD, ANY,    CLEAR_LEAD,   "CLEAR",    "wipe the lead's loop")
+CTL(PLAY, SEL,    HOLD, ANY,    CLEAR_DRUMS,  "WIPE",     "wipe the drums' loop (REC held brings it back)")
+CTL(PLAY, ENV,    HOLD, ANY,    CLEAR_BASS,   "WIPE",     "wipe the bass loop")
+CTL(PLAY, LFO,    HOLD, ANY,    CLEAR_CHORDS, "WIPE",     "wipe the chords' loop")
+CTL(PLAY, EDIT,   HOLD, ANY,    CLEAR_LEAD,   "WIPE",     "wipe the lead's loop")
 CTL(PLAY, REC,    TAP,  ANY,    RECORD,       "REC",      "record on the chosen part, or stop recording; from a stop it counts one bar in first")
-CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "UNDO",     "take back the last take of the chosen part; again: bring it back")
+CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back")
 CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
 CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
-CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "how the chosen part plays by itself: beats, bass lines, strums and arpeggios")
-CTL(PLAY, SEQ,    TAP,  ANY,    CLICK,        "CLICK",    "the metronome on or off")
+CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios")
+CTL(PLAY, ARP,    HOLD, ANY,    STYLE_OFF,    "STYLE OFF", "the chosen part stops playing by itself")
+CTL(PLAY, SEQ,    TAP,  ANY,    CLICK,        "CLICK",    "the metronome on or off (the count before a recording always clicks)")
 CTL(PLAY, GLO,    TAP,  ANY,    SETUP_OPEN,   "SETUP",    "open the setup page")
-CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything latched lets go: effects, chord changes, rolls; the octaves go home")
+CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything latched lets go: effects, chord changes; the octaves go home")
+CTL(PLAY, HOME,   HOLD, ANY,    NEW_SONG,     "NEW SONG", "held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back)")
 CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the keys are effects, the four knobs are the four levels")
 CTL(PLAY, OCTDN,  TAP,  ANY,    OCT_DOWN,     "OCT-",     "the chosen part an octave lower")
 CTL(PLAY, OCTUP,  TAP,  ANY,    OCT_UP,       "OCT+",     "the chosen part an octave higher")
-CTL(PLAY, SELECT, TURN, ANY,    TEMPO,        "TEMPO",    "the tempo, 40 to 240")
+CTL(PLAY, SELECT, TURN, ANY,    TEMPO,        "TEMPO",    "the tempo, 40 to 240 beats a minute")
 CTL(PLAY, ALGO,   TURN, ANY,    PROGRESSION,  "CHORDS",   "the chord progression that plays by itself; FREE: none")
 CTL(PLAY, PRESET, TURN, ANY,    SOUND,        "SOUND",    "the chosen part's sound")
 CTL(PLAY, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")

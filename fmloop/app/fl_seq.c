@@ -105,7 +105,7 @@ static uint32_t bdown, bfired, sel_new;
 static uint32_t b_ms[FL_NB];
 static int8_t chord_key = -1, roll_key = -1;
 static uint16_t roll_period, pads;
-static uint8_t last_drum, drum_t[FL_NDRUM];
+static uint8_t drum_t[FL_NDRUM];
 static int8_t prog_playing = -1;
 static uint8_t prog_was;
 static uint16_t fx_now;
@@ -666,7 +666,7 @@ static void step(void)
     if (roll_period && dt > 0) {         /* a roll: on the song's grid while it runs, and written into the loop like any drum */
         k = crossed(base, base + dt, roll_period, 0);
         if (k >= 0) {
-            uint32_t m = pads ? pads : 1u << last_drum;
+            uint32_t m = pads ? pads : 1u << FL.last_drum;
             int d;
             for (d = 0; d < FL_NDRUM; d++)
                 if (m >> d & 1u) {
@@ -736,7 +736,7 @@ static void key_down(int k, uint32_t ms, int32_t heard)
             h->role = R_DRUM;
             h->note = (uint8_t)wi;
             pads |= (uint16_t)(1u << wi);
-            last_drum = (uint8_t)wi;
+            FL.last_drum = (uint8_t)wi;
             drum_hit(wi, 1.0f);
             take_note(FL_DRUMS, wi, 127, 0, heard);
         } else {
@@ -1177,7 +1177,7 @@ static void holds(uint32_t now, int32_t heard)
             bfired |= 1u << b;
             FL.tr[FL.part].style = 0;
             say(FL_MSG_STYLE);
-        } else if (b == FL_B_HOME && t >= 1500u) {
+        } else if (b == FL_B_HOME && t >= 2000u) {
             bfired |= 1u << b;
             new_song();
         }
@@ -1405,6 +1405,7 @@ int fl_seq_notes(int part)
         n += !(T->ev[i].flags & FL_EV_HIDE);
     return n;
 }
+int32_t fl_seq_heard(void) { return FL.tick - lat_ticks / 2; }
 int fl_seq_countin(void) { return FL.run == 1 && FL.tick < 0 ? (int)((-FL.tick + FL_PPQ - 1) / FL_PPQ) : 0; }
 const char *fl_seq_style_name(int part)
 {
@@ -1617,7 +1618,6 @@ void fl_seq_init(void)
     bdown = bfired = sel_new = 0;
     chord_key = roll_key = -1;
     roll_period = pads = 0;
-    last_drum = 0;
     prog_playing = -1;
     prog_was = 0;
     fx_now = 0;

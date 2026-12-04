@@ -1,0 +1,740 @@
+/* FMLOOP's picture. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky).
+ *
+ *   HEAD    0..21    play / record, the four beats, the tempo, the key, the progression
+ *   STAGE   22..121  the four creatures, the chord that sounds, the count-in, what was just done
+ *   LANES   122..185 the four loops as notes, a playhead through each where the sound is
+ *   KNOBS   186..239 the chosen part's sound and what its four knobs do
+ * While FX is held LANES shows the sixteen effects and KNOBS the four levels; the setup page takes STAGE and LANES. */
+#include "fl_view.h"
+#include "fl_seq.h"
+#include "fl_art.h"
+#include "fl_ctl_gen.h"
+
+const fl_band FL_BANDS[FL_NBAND] = {{0, 22}, {22, 100}, {122, 64}, {186, 54}};
+#define W FL_VIEW_W
+static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
+
+/* ---------------------------------------------------------------- drawing --- */
+static uint16_t *B;
+static int BH;
+
+static void fill(int x, int y, int w, int h, uint16_t c)
+{
+    int i, j;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > W) w = W - x;
+    if (y + h > BH) h = BH - y;
+    for (j = 0; j < h; j++) {
+        uint16_t *p = B + (y + j) * W + x;
+        for (i = 0; i < w; i++)
+            p[i] = c;
+    }
+}
+static int text_w(const char *s, int sc)
+{
+    int n = 0;
+    while (s[n])
+        n++;
+    return n ? n * 6 * sc - sc : 0;
+}
+static void glyph(int x, int y, int ch, uint16_t c, int sc)
+{
+    const uint8_t *g = FL_FONT[ch < 0 || ch > 126 ? '?' : ch];
+    int r, k;
+    for (r = 0; r < 7; r++)
+        for (k = 0; k < 5; k++)
+            if (g[r] >> (4 - k) & 1)
+                fill(x + k * sc, y + r * sc, sc, sc, c);
+}
+static int text(int x, int y, const char *s, uint16_t c, int sc)
+{
+    for (; *s; s++, x += 6 * sc)
+        glyph(x, y, (unsigned char)*s, c, sc);
+    return x;
+}
+static void text_mid(int cx, int y, const char *s, uint16_t c, int sc) { text(cx - text_w(s, sc) / 2, y, s, c, sc); }
+static void text_right(int xr, int y, const char *s, uint16_t c, int sc) { text(xr - text_w(s, sc), y, s, c, sc); }
+/* a box with its corners cut */
+static void pill(int x, int y, int w, int h, uint16_t c)
+{
+    fill(x + 2, y, w - 4, h, c);
+    fill(x + 1, y + 1, w - 2, h - 2, c);
+    fill(x, y + 2, w, h - 4, c);
+}
+enum { MOOD_SING = 1, MOOD_SHUT = 2, MOOD_EGG = 4, MOOD_GREY = 8 };
+static void sprite(int x, int y, const uint8_t *s, int sc, int part, int mood)
+{
+    int w = s[0], h = s[1], i, j;
+    const uint16_t *pc = FL_PARTCOL[part];
+    const uint8_t *p = s + 2;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++) {
+            uint16_t c;
+            switch (*p++) {
+            case FL_PX_NONE: continue;
+            case FL_PX_INK: c = FL_COL_INK; break;
+            case FL_PX_BODY: c = pc[0]; break;
+            case FL_PX_SHADE: c = (mood & MOOD_EGG) ? FL_COL_SHELL2 : pc[1]; break;
+            case FL_PX_LIGHT: c = (mood & MOOD_EGG) ? FL_COL_SHELL : pc[2]; break;
+            case FL_PX_EYE: c = (mood & MOOD_SHUT) ? pc[0] : FL_COL_WHITE; break;
+            case FL_PX_PUPIL: c = FL_COL_INK; break;
+            case FL_PX_MOUTH: c = (mood & MOOD_SING) ? FL_COL_MOUTH : pc[0]; break;
+            case FL_PX_LIP: c = (mood & MOOD_SING) ? FL_COL_MOUTH : FL_COL_INK; break;
+            case FL_PX_WHITE: c = FL_COL_WHITE; break;
+            case FL_PX_ACC1: c = pc[3]; break;
+            case FL_PX_ACC2: c = pc[4]; break;
+            case FL_PX_TEETH: c = (mood & MOOD_SING) ? FL_COL_WHITE : pc[0]; break;
+            default: c = (mood & MOOD_SING) ? pc[3] : pc[0]; break;      /* FL_PX_BEAK */
+            }
+            if ((mood & MOOD_GREY) && c != FL_COL_INK)
+                c = ((i + j) & 1) ? c : pc[1];           /* asleep: dimmed by a checker of its shade */
+            fill(x + i * sc, y + j * sc, sc, sc, c);
+        }
+}
+
+/* ------------------------------------------------------- what moves, kept --- */
+#define NSPARK 28
+typedef struct {
+    int16_t x, y, vx, vy;               /* 12.4 fixed point, in the stage */
+    uint8_t life, ch;
+    uint16_t col;
+} fl_spark;
+static fl_spark sp[NSPARK];
+static uint32_t now, frame, seed = 7;
+static uint8_t was_stage[FL_NPART], hatch[FL_NPART], was_mute[FL_NPART];
+static uint16_t was_notes[FL_NPART];
+static float lvl[FL_NPART];
+static uint8_t pop;                     /* frames since the chord changed: its name jumps */
+static char was_chord[10];
+static uint8_t was_msg;
+static uint32_t was_msg_ms;
+static uint8_t beat_glow, beats;
+static int cpu_pct, xruns;
+/* how each creature looks this frame, worked out once so that the drawing and "has it changed" agree */
+typedef struct { uint8_t st, jump, mood; int8_t dx; } fl_look;
+static fl_look look[FL_NPART];
+static uint32_t shown[FL_NBAND];
+
+static uint32_t rnd(void) { seed = seed * 1664525u + 1013904223u; return seed >> 8; }
+static void spark(int x, int y, int vx, int vy, int life, int ch, uint16_t col)
+{
+    int i, best = 0;
+    for (i = 0; i < NSPARK; i++) {
+        if (!sp[i].life) {
+            best = i;
+            break;
+        }
+        if (sp[i].life < sp[best].life)
+            best = i;
+    }
+    sp[best].x = (int16_t)(x << 4);
+    sp[best].y = (int16_t)(y << 4);
+    sp[best].vx = (int16_t)vx;
+    sp[best].vy = (int16_t)vy;
+    sp[best].life = (uint8_t)life;
+    sp[best].ch = (uint8_t)ch;
+    sp[best].col = col;
+}
+static void burst(int p, int n, int ch, uint16_t col)
+{
+    int i, cx = 30 + 60 * p;
+    for (i = 0; i < n; i++)
+        spark(cx + (int)(rnd() % 21) - 10, 60 + (int)(rnd() % 14), (int)(rnd() % 49) - 24, -(int)(rnd() % 40) - 14,
+              22 + (int)(rnd() % 14), ch, col);
+}
+/* the part plays by itself: its creature is out of the egg whether or not it has a loop */
+static int plays(int p) { return p == FL_CHORDS ? fl_prog_get(FL.prog)->n != 0 : FL.tr[p].style != 0; }
+void fl_view_stats(int c, int x)
+{
+    cpu_pct = c;
+    xruns = x;
+}
+void fl_view_init(void)
+{
+    int i;
+    for (i = 0; i < NSPARK; i++)
+        sp[i].life = 0;
+    for (i = 0; i < FL_NPART; i++) {
+        was_stage[i] = 0;
+        hatch[i] = 0;
+        was_mute[i] = 0;
+        was_notes[i] = 0;
+        lvl[i] = 0.0f;
+        look[i].st = 0;
+        look[i].jump = 0;
+        look[i].mood = MOOD_EGG;
+        look[i].dx = 0;
+    }
+    for (i = 0; i < FL_NBAND; i++)
+        shown[i] = 0xFFFFFFFFu;
+    was_chord[0] = 0;
+    was_msg = 0;
+    was_msg_ms = 0;
+    pop = 99;
+    frame = 0;
+    beat_glow = beats = 0;
+}
+void fl_view_tick(uint32_t ms)
+{
+    int p, i;
+    now = ms;
+    frame++;
+    for (p = 0; p < FL_NPART; p++) {
+        int st = fl_seq_stage(p), n = fl_seq_notes(p), mute = FL.tr[p].mute, jump, mood = 0, dx = 0;
+        float pk = fl_eng_peak(p);
+        if (!st && plays(p))
+            st = 1;
+        lvl[p] = pk > lvl[p] ? pk : lvl[p] * 0.82f;
+        if (st != was_stage[p]) {
+            if (!was_stage[p] && st) {           /* it hatches */
+                hatch[p] = 22;
+                burst(p, 10, FL_ICON_SPARK, FL_COL_GOLD);
+            } else if (st > was_stage[p])        /* it grows */
+                burst(p, 8, FL_ICON_STAR, FL_PARTCOL[p][3]);
+            else                                 /* it shrinks, or is an egg again */
+                burst(p, 8, FL_ICON_BIT, FL_COL_DIM);
+            was_stage[p] = (uint8_t)st;
+        }
+        if (n > was_notes[p] && FL.tr[p].rec)    /* a note went into the loop: one rises from the creature */
+            spark(30 + 60 * p + (int)(rnd() % 13) - 6, 56, (int)(rnd() % 17) - 8, -22, 26, FL_ICON_NOTE, FL_PARTCOL[p][0]);
+        was_notes[p] = (uint16_t)n;
+        if (mute && st && frame % 40 == (uint32_t)p * 9)
+            spark(30 + 60 * p + 8, 58, 4, -9, 44, FL_ICON_ZED, FL_COL_DIM);
+        was_mute[p] = (uint8_t)mute;
+        if (hatch[p])
+            hatch[p]--;
+        jump = mute ? 0 : (int)(lvl[p] * 34.0f);
+        if (jump > 7)
+            jump = 7;
+        if (!st || hatch[p] > 12) {              /* an egg: it stirs when its part sounds, it shakes before it hatches */
+            mood = MOOD_EGG;
+            jump = 0;
+            dx = hatch[p] > 12 ? ((frame & 1) ? 2 : -2) : lvl[p] > 0.05f ? ((frame >> 2 & 1) ? 1 : -1) : 0;
+        } else {
+            if (lvl[p] > 0.06f && !mute)
+                mood |= MOOD_SING;
+            if (mute || (ms + (uint32_t)p * 730u) % 3100u < 130u)
+                mood |= MOOD_SHUT;
+            if (mute)
+                mood |= MOOD_GREY;
+            if (hatch[p])
+                jump = hatch[p] > 6 ? 12 - hatch[p] : hatch[p];      /* it jumps out */
+        }
+        look[p].st = (uint8_t)st;
+        look[p].jump = (uint8_t)jump;
+        look[p].mood = (uint8_t)mood;
+        look[p].dx = (int8_t)dx;
+    }
+    if (FL.msg != was_msg || FL.msg_ms != was_msg_ms) {
+        was_msg = FL.msg;
+        was_msg_ms = FL.msg_ms;
+        if (FL.msg == FL_MSG_KEPT)
+            burst(FL.msg_part, 12, FL_ICON_NOTE, FL_COL_GOLD);
+        else if (FL.msg == FL_MSG_LOOP)
+            burst(FL.msg_part, 6, FL_ICON_HEART, FL_COL_RED);
+    }
+    for (i = 0; i < 10 && FL.chord.name[i] == was_chord[i]; i++)
+        if (!was_chord[i])
+            break;
+    if (i < 10 && FL.chord.name[i] != was_chord[i]) {
+        for (i = 0; i < 10; i++)
+            was_chord[i] = FL.chord.name[i];
+        pop = 0;
+    } else if (pop < 99)
+        pop++;
+    if (FL.beat_flash) {
+        beat_glow = FL.beat_flash == 2 ? 8 : 5;
+        beats++;
+        FL.beat_flash = 0;
+    } else if (beat_glow)
+        beat_glow--;
+    for (i = 0; i < NSPARK; i++)
+        if (sp[i].life) {
+            sp[i].x = (int16_t)(sp[i].x + sp[i].vx);
+            sp[i].y = (int16_t)(sp[i].y + sp[i].vy);
+            if (sp[i].ch != FL_ICON_NOTE && sp[i].ch != FL_ICON_ZED)
+                sp[i].vy = (int16_t)(sp[i].vy + 3);      /* what bursts falls again; notes and sleep rise */
+            sp[i].life--;
+        }
+}
+
+/* ------------------------------------------------------------------ bands --- */
+static char *put(char *d, const char *s)
+{
+    while (*s)
+        *d++ = *s++;
+    *d = 0;
+    return d;
+}
+static char *putn(char *d, int v)
+{
+    char t[8];
+    int n = 0;
+    if (v < 0) {
+        *d++ = '-';
+        v = -v;
+    }
+    do {
+        t[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (n)
+        *d++ = t[--n];
+    *d = 0;
+    return d;
+}
+static int msg_live(void) { return FL.msg && now - FL.msg_ms < 1100u; }
+
+static void draw_head(void)
+{
+    char buf[24];
+    int i, beat = FL.run && FL.tick >= 0 ? (int)(FL.tick / FL_PPQ) & 3 : -1, cnt = fl_seq_countin();
+    const fl_prog *pr = fl_prog_get(FL.prog);
+    fill(0, 0, W, BH, FL_COL_BG2);
+    fill(0, BH - 1, W, 1, FL_COL_LINE);
+    if (FL.rec && FL.run != 1)
+        glyph(4, 4, FL_ICON_DOT, (now >> 8 & 1) || !FL.closing ? FL_COL_RED : FL_COL_LINE, 2);
+    else if (FL.run == 1) {
+        buf[0] = (char)('0' + cnt);
+        buf[1] = 0;
+        text(5, 4, buf, FL_COL_RED, 2);
+    } else if (FL.run)
+        glyph(5, 4, FL_ICON_PLAY, FL_COL_GREEN, 2);
+    else
+        glyph(4, 4, FL_ICON_STOP, FL_COL_DIM, 2);
+    if (FL.run == 1)
+        beat = (4 - cnt) & 3;
+    for (i = 0; i < 4; i++)
+        fill(22 + i * 9, 7, 7, 7, i == beat ? (i == 0 ? FL_COL_GOLD : FL_COL_TEXT) : FL_COL_LINE);
+    putn(buf, FL.tempo);
+    i = text(64, 4, buf, FL_COL_TEXT, 2);
+    text(i + 1, 11, "BPM", FL.click ? FL_COL_DIM : FL_COL_LINE, 1);
+    put(put(put(buf, fl_key_name(FL.key)), " "), fl_scale_name(FL.scale));
+    text_right(W - 4, 2, buf, FL_COL_DIM, 1);
+    text_right(W - 4, 12, pr->name, pr->n ? FL_COL_GOLD : FL_COL_LINE, 1);
+}
+
+static void draw_setup_rows(void)
+{
+    char buf[16];
+    int r;
+    fill(0, 0, W, BH, FL_COL_BG);
+    text(8, 4, "SETUP", FL_COL_GOLD, 1);
+    text_right(W - 8, 4, "SELECT: ROW   PRESETS: CHANGE", FL_COL_DIM, 1);
+    for (r = 0; r < FL_NSET; r++) {
+        int y = 16 + r * 12, on = r == FL.setup_row;
+        if (on)
+            pill(4, y - 2, W - 8, 11, FL_COL_GROUND);
+        text(10, y, fl_seq_set_name(r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
+        text_right(W - 10, y, fl_seq_set_value(r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
+    }
+}
+
+static void draw_stage(void)
+{
+    static const uint8_t STAR[14][2] = {{12, 8}, {40, 30}, {66, 12}, {95, 40}, {110, 6}, {133, 26}, {160, 10}, {185, 36},
+                                        {206, 14}, {228, 28}, {22, 50}, {78, 58}, {146, 52}, {214, 56}};
+    char buf[24];
+    int p, i, cnt = fl_seq_countin(), fx_on = (FL.fx_held | FL.fx_latch) != 0;
+    if (FL.setup) {
+        draw_setup_rows();
+        return;
+    }
+    fill(0, 0, W, BH, FL_COL_BG);
+    for (i = 0; i < 14; i++) {           /* the sky: some of its stars light on each beat */
+        int lit = beat_glow && (i + beats) % 3 == 0, big = lit && beat_glow > 3;
+        fill(STAR[i][0], STAR[i][1], 1 + big, 1 + big, lit ? FL_COL_TEXT : FL_COL_STAR);
+    }
+    if (fx_on)                           /* an effect is on: the picture tears */
+        for (i = 0; i < 4; i++) {
+            int y = (int)(rnd() % 80u), x = (int)(rnd() % 200u);
+            fill(x, y, 30 + (int)(rnd() % 60u), 1 + (i & 1), i == 3 ? FL_COL_STAR : FL_COL_GROUND);
+        }
+    fill(0, 84, W, 16, FL_COL_GROUND);
+    fill(0, 84, W, 1, FL.rec ? FL_COL_RED : beat_glow > 2 ? FL_COL_DIM : FL_COL_LINE);
+    for (p = 0; p < FL_NPART; p++) {
+        int cx = 30 + 60 * p + (fx_on ? (int)(rnd() % 3u) - 1 : 0), sel = p == FL.part, mute = FL.tr[p].mute;
+        if (sel)                         /* the chosen one stands in a light: red while what it plays is kept */
+            pill(cx - 28, 78, 56, 6, FL.rec ? FL_COL_REDDIM : FL_COL_LINE);
+        if (look[p].mood & MOOD_EGG)
+            sprite(cx - 12 + look[p].dx, 84 - 28, hatch[p] > 12 ? FL_SPR_EGG_CRACK : FL_SPR_EGG, 2, p, MOOD_EGG);
+        else {
+            const uint8_t *s = FL_CREATURE[p][look[p].st - 1];
+            sprite(cx - s[0], 84 - 2 * s[1] - look[p].jump, s, 2, p, look[p].mood);
+        }
+        text_mid(cx, 89, PART_NAME[p], sel ? FL_PARTCOL[p][0] : mute ? FL_COL_LINE : FL_COL_DIM, 1);
+        if (FL.rec && sel && (FL.run != 1 || (now >> 7 & 1)))
+            fill(cx - 27, 90, 5, 5, FL_COL_RED);
+        if (plays(p) && !mute)           /* it plays by itself: a small note beside its name */
+            glyph(cx + 22, 89, FL_ICON_NOTE, FL_COL_GOLD, 1);
+    }
+    for (i = 0; i < NSPARK; i++)
+        if (sp[i].life)
+            glyph((sp[i].x >> 4) - 2, (sp[i].y >> 4) - 3, sp[i].ch, sp[i].life < 6 ? FL_COL_DIM : sp[i].col, 1);
+
+    /* above them: the count, or the chord that sounds with those that follow, and what was just done */
+    if (cnt) {
+        buf[0] = (char)('0' + cnt);
+        buf[1] = 0;
+        text_mid(120 + 3, 8 + 3, buf, FL_COL_INK, 6);
+        text_mid(120, 8 - (beat_glow > 4 ? 3 : 0), buf, FL_COL_GOLD, 6);
+    } else {
+        const char *m = msg_live() ? fl_seq_msg_text(buf) : 0;
+        int nx = 5, ly = 5;
+        if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it) */
+            pill(3, 2, text_w(m, 1) + 8, 13, FL_COL_GOLD);
+            text(7, 5, m, FL_COL_INK, 1);
+            ly = 19;
+        } else if (m)
+            ly = 30;
+        /* what stays on until HOME is pressed, named: the chord changes, then the effects */
+        if (FL.mods_latch) {
+            for (i = 0; i < FL_NMOD; i++)
+                if (FL.mods_latch >> i & 1)
+                    nx = text(nx, ly, fl_mod_name(i), FL_COL_GOLD, 1) + 5;
+            ly += 11;
+            nx = 5;
+        }
+        for (i = 0; i < FL_NFX; i++)
+            if (FL.fx_latch >> i & 1) {
+                if (nx + text_w(fl_eng_fx_name(i), 1) > 110) {
+                    ly += 10;
+                    nx = 5;
+                }
+                nx = text(nx, ly, fl_eng_fx_name(i), FL_COL_RED, 1) + 5;
+            }
+        if (FL.chord_on) {
+            const fl_prog *pr = fl_prog_get(FL.prog);
+            int w = text_w(FL.chord.name, 3) + 14, x = 150 - w / 2, y = pop < 3 ? 0 : 2, tail = 150;
+            if (x + w > 236)
+                x = 236 - w;
+            if (x < 4)
+                x = 4;
+            pill(x - 2, y, w + 4, 27, FL_COL_BG);
+            pill(x, y, w, 27, FL_COL_TEXT);
+            if (tail > x + w - 9)
+                tail = x + w - 9;
+            fill(tail - 3, y + 27, 6, 2, FL_COL_TEXT);
+            fill(tail - 1, y + 29, 3, 2, FL_COL_TEXT);
+            text(x + 7, y + 3, FL.chord.name, FL_COL_INK, 3);
+            nx = x + w + 6;
+            if (pr->n && FL.prog_step >= 0)      /* what comes next */
+                for (i = 1; i <= 3; i++) {
+                    fl_chord c;
+                    const fl_pstep *s = &pr->s[(FL.prog_step + i) % pr->n];
+                    fl_chord_build(&c, FL.key, FL.scale, s->deg, s->mods);
+                    if (nx + text_w(c.name, 1) > 238)
+                        break;
+                    nx = text(nx, y + 10, c.name, i == 1 ? FL_COL_TEXT : FL_COL_DIM, 1) + 5;
+                }
+        } else if (m) {
+            int sc = text_w(m, 2) < 220 ? 2 : 1, w = text_w(m, sc) + 14;
+            pill(120 - w / 2, 3, w, 7 * sc + 8, FL_COL_GOLD);
+            text_mid(120, 7, m, FL_COL_INK, sc);
+        } else if (!FL.run && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars) {
+            text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
+            text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+        }
+    }
+}
+
+static void draw_fx_grid(void)
+{
+    int i;
+    fill(0, 0, W, BH, FL_COL_BG);
+    for (i = 0; i < FL_NFX; i++) {
+        int x = (i & 3) * 60, y = (i >> 2) * 16, on = (FL.fx_held | FL.fx_latch) >> i & 1, lat = FL.fx_latch >> i & 1;
+        if (on)
+            pill(x + 1, y + 1, 58, 14, lat ? FL_COL_GOLD : FL_COL_TEXT);
+        text_mid(x + 30, y + 5, fl_eng_fx_name(i), on ? FL_COL_INK : FL_COL_DIM, 1);
+    }
+}
+/* the drums by height in their lane: kicks lowest, then snares, toms, hats, cymbals, the game sounds on top */
+static const uint8_t DROW[16] = {0, 0, 1, 1, 1, 3, 3, 3, 2, 2, 2, 4, 4, 5, 5, 5};
+/* how long what lane p shows is, in ticks: its loop, or once through what it plays by itself; 0 when it shows neither */
+static int32_t lane_len(int p)
+{
+    const fl_track *T = &FL.tr[p];
+    if (T->bars)
+        return (int32_t)T->bars * FL_BAR;
+    if (T->rec == 2 && FL.run == 2) {            /* a first take: the lane grows a bar at a time */
+        int32_t bars = (FL.tick - T->origin) / FL_BAR + 1;
+        return bars >= 1 && bars <= FL_MAXBARS ? bars * FL_BAR : 0;
+    }
+    if (!plays(p) || p == FL_LEAD)
+        return 0;
+    return p == FL_CHORDS ? fl_prog_ticks(fl_prog_get(FL.prog)) : FL_BAR;
+}
+/* a part with no loop that plays by itself: what it plays, once through, in its darker colour */
+static void lane_plays(int p, int y0, int32_t len)
+{
+    uint16_t c = FL.tr[p].mute ? FL_COL_LINE : FL_PARTCOL[p][1];
+    int i, r;
+    if (p == FL_DRUMS) {
+        const fl_beat *bt = fl_beat_get(FL.tr[p].style);
+        for (r = 0; r < 5 && bt->row[r].drum >= 0; r++)
+            for (i = 0; i < 16; i++)
+                if (bt->row[r].steps[i] != '.')
+                    fill(6 + i * 232 / 16, y0 + 13 - 2 * DROW[bt->row[r].drum & 15], bt->row[r].steps[i] == 'o' ? 2 : 4, 2, c);
+    } else if (p == FL_BASS) {
+        const fl_line *ln = fl_line_get(FL.tr[p].style);
+        for (i = 0; i < 16; i++) {
+            char ch = ln->steps[i];
+            int w = (int)((int32_t)ln->gate * 232 / FL_BAR), x = 6 + i * 232 / 16;
+            if (ch == '.' || !ch)
+                continue;
+            if (w < 4)
+                w = 4;
+            if (x + w > 238)
+                w = 238 - x;
+            fill(x, y0 + 12 - (ch == 'R' ? 0 : ch == 'T' ? 3 : ch == 'F' ? 5 : ch == 'S' ? 8 : 10), w, 2, c);
+        }
+    } else {
+        const fl_prog *pr = fl_prog_get(FL.prog);
+        int32_t acc = 0;
+        for (i = 0; i < pr->n; i++) {
+            int32_t sl = (int32_t)pr->s[i].beats * FL_PPQ;
+            int x0 = 6 + (int)(acc * 232 / len), x1 = 6 + (int)((acc + sl) * 232 / len), on = i == FL.prog_step, k, room;
+            fl_chord ch;
+            fl_chord_build(&ch, FL.key, FL.scale, pr->s[i].deg, pr->s[i].mods);
+            pill(x0 + 1, y0 + 2, x1 - x0 - 1, 13, on ? (FL.tr[p].mute ? FL_COL_DIM : FL_PARTCOL[p][0]) : FL_COL_GROUND);
+            room = (x1 - x0 - 4) / 6;            /* as much of its name as its box holds */
+            for (k = 0; ch.name[k] && k < room; k++)
+                glyph(x0 + 4 + k * 6, y0 + 5, (unsigned char)ch.name[k], on ? FL_COL_INK : FL_COL_DIM, 1);
+            acc += sl;
+        }
+    }
+}
+static void draw_lanes(void)
+{
+    int p, i;
+    if (FL.fx_layer) {
+        draw_fx_grid();
+        return;
+    }
+    if (FL.setup) {
+        char buf[40], *d;
+        fill(0, 0, W, BH, FL_COL_BG);
+        fill(0, 0, W, 1, FL_COL_LINE);
+        d = put(buf, "LOAD ");
+        d = putn(d, cpu_pct);
+        d = put(d, "%   VOICES ");
+        d = putn(d, fl_eng_voices());
+        text(8, 8, buf, FL_COL_TEXT, 1);
+        d = put(buf, "LATE BLOCKS ");
+        putn(d, xruns);
+        text(8, 22, buf, xruns ? FL_COL_RED : FL_COL_DIM, 1);
+        text(8, 40, "GLO OR HOME: BACK", FL_COL_DIM, 1);
+        text(8, 52, "THE KEYS GO ON PLAYING", FL_COL_LINE, 1);
+        return;
+    }
+    fill(0, 0, W, BH, FL_COL_BG);
+    for (p = 0; p < FL_NPART; p++) {
+        const fl_track *T = &FL.tr[p];
+        int y0 = p * 16, sel = p == FL.part, lo = 127, hi = 0, bars;
+        int32_t len = lane_len(p), pos = fl_seq_heard();
+        uint16_t col = T->mute ? FL_COL_LINE : FL_PARTCOL[p][0];
+        if (sel)
+            fill(0, y0, W, 16, FL_COL_BG2);
+        fill(0, y0, W, 1, FL_COL_GROUND);
+        fill(0, y0 + 1, 3, 15, T->mute ? FL_COL_LINE : FL_PARTCOL[p][sel ? 0 : 1]);
+        if (!len) {
+            if (plays(p))
+                text(9, y0 + 5, fl_seq_style_name(p), FL_COL_DIM, 1);
+            else if (sel && FL.rec)
+                text(9, y0 + 5, FL.run == 1 ? "GET READY" : "PLAY: THE LOOP STARTS WITH YOU", FL_COL_RED, 1);
+            else
+                for (i = 0; i < 12; i++)
+                    fill(12 + i * 19, y0 + 8, 6, 1, FL_COL_GROUND);
+            continue;
+        }
+        if (!T->bars && T->rec != 2)
+            lane_plays(p, y0, len);
+        else {
+            bars = (int)(len / FL_BAR);
+            for (i = 1; i < bars; i++)
+                fill(6 + i * 232 / bars, y0 + 1, 1, 15, FL_COL_GROUND);
+            if (p == FL_BASS || p == FL_LEAD) {
+                for (i = 0; i < T->n; i++)
+                    if (!(T->ev[i].flags & FL_EV_HIDE)) {
+                        if (T->ev[i].note < lo) lo = T->ev[i].note;
+                        if (T->ev[i].note > hi) hi = T->ev[i].note;
+                    }
+                if (hi - lo < 11)
+                    hi = lo + 11;
+            } else {
+                lo = 0;
+                hi = 15;
+            }
+            for (i = 0; i < T->n; i++) {
+                const fl_ev *e = &T->ev[i];
+                int x, w, y;
+                if (e->flags & FL_EV_HIDE)
+                    continue;
+                x = 6 + (int)((int32_t)e->at * 232 / len);
+                w = p == FL_DRUMS ? 2 : (int)((int32_t)(e->len ? e->len : 120) * 232 / len);
+                if (w < 2) w = 2;
+                if (x + w > 238) w = 238 - x;
+                y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
+                fill(x, y, w, 2, T->rec && e->take == T->take && !T->fresh ? FL_COL_WHITE : col);
+            }
+        }
+        if (FL.run == 2) {               /* the playhead: where the sound is */
+            pos = ((pos % len) + len) % len;
+            fill(6 + (int)(pos * 232 / len), y0 + 1, 1, 15, sel ? FL_COL_WHITE : FL_COL_DIM);
+        }
+        if (T->full)
+            text_right(236, y0 + 5, "FULL", FL_COL_RED, 1);
+    }
+}
+
+static void draw_knobs(void)
+{
+    char buf[40], *d;
+    int p = FL.part, i;
+    fill(0, 0, W, BH, FL_COL_BG2);
+    fill(0, 0, W, 1, FL_COL_LINE);
+    if (FL.fx_layer) {
+        text(6, 4, "EFFECTS", FL_COL_GOLD, 1);
+        text_right(W - 6, 4, "KEYS: EFFECTS  TWICE: STAYS", FL_COL_DIM, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60;
+            text_mid(x + 30, 17, FL_FXKNOB_LABEL[i], FL_PARTCOL[i][0], 1);
+            fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+            fill(x + 6, 29, FL.level[i] * 48 / 32, 7, FL_PARTCOL[i][0]);
+        }
+        text_mid(120, 42, "THE FOUR KNOBS: THE FOUR LEVELS", FL_COL_DIM, 1);
+        return;
+    }
+    d = put(buf, PART_NAME[p]);
+    i = text(6, 4, buf, FL_PARTCOL[p][0], 1);
+    text(i + 6, 4, fl_eng_patch_name(p, fl_eng_patch_now(p)), FL_COL_TEXT, 1);
+    if (FL.tr[p].style || p == FL_CHORDS) {
+        glyph(W - 6 - text_w(fl_seq_style_name(p), 1) - 8, 4, FL_ICON_NOTE, FL_COL_GOLD, 1);
+        text_right(W - 6, 4, fl_seq_style_name(p), FL_COL_GOLD, 1);
+    }
+    for (i = 0; i < 4; i++) {
+        int x = i * 60, v = (int)(fl_eng_knob_now(p, i) * 48.0f + 0.5f);
+        text_mid(x + 30, 17, FL_KNOB_LABEL[p][i], FL_COL_DIM, 1);
+        fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+        fill(x + 6, 29, v, 7, FL_PARTCOL[p][0]);
+        fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);
+    }
+    /* the line under the knobs: what the chosen part's keys do */
+    if (p == FL_CHORDS) {
+        int x = 6;
+        for (i = 0; i < FL_NMOD; i++) {
+            int on = (FL.mods_held | FL.mods_latch) >> i & 1, w = text_w(fl_mod_name(i), 1) + 6;
+            if (on)
+                pill(x, 41, w, 11, FL.mods_latch >> i & 1 ? FL_COL_GOLD : FL_COL_TEXT);
+            text(x + 3, 43, fl_mod_name(i), on ? FL_COL_INK : FL_COL_DIM, 1);
+            x += w + 4;
+        }
+        text_right(W - 6, 43, "BLACK KEYS", FL_COL_LINE, 1);
+    } else if (p == FL_DRUMS) {
+        d = put(buf, "PAD ");
+        put(d, fl_eng_drum_name(FL.last_drum));
+        text(6, 43, buf, FL_COL_DIM, 1);
+        text_right(W - 6, 43, "BLACK KEYS ROLL IT", FL_COL_LINE, 1);
+    } else {
+        int o = FL.tr[p].oct - (p == FL_BASS ? -2 : 1);
+        d = put(buf, "OCTAVE ");
+        if (o > 0)
+            *d++ = '+';
+        putn(d, o);
+        text(6, 43, buf, o ? FL_COL_TEXT : FL_COL_DIM, 1);
+        text_right(W - 6, 43, FL.in_key ? "LIT KEYS FIT THE CHORD" : "PIANO KEYS", FL_COL_LINE, 1);
+    }
+}
+
+/* what a band shows, boiled down to a number: when it changes the band is drawn again */
+static uint32_t mix(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
+static uint32_t sum_of(int band)
+{
+    uint32_t h = 2166136261u;
+    int p, i;
+    switch (band) {
+    case FL_BAND_HEAD:
+        h = mix(h, FL.run); h = mix(h, FL.rec); h = mix(h, FL.closing ? now >> 8 : 0);
+        h = mix(h, FL.run ? (uint32_t)(FL.tick + 4 * FL_BAR) / FL_PPQ : 0);
+        h = mix(h, FL.tempo); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.prog); h = mix(h, FL.click);
+        break;
+    case FL_BAND_STAGE:
+        if (FL.setup) {
+            h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant);
+            h = mix(h, FL.countin); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
+            break;
+        }
+        if (FL.fx_held | FL.fx_latch)
+            return frame;                /* the picture tears: every frame differs */
+        for (i = 0; i < NSPARK; i++)
+            if (sp[i].life)
+                return frame;            /* something flies */
+        h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.rec && FL.run == 1 ? now >> 7 : 0);
+        h = mix(h, (uint32_t)fl_seq_countin()); h = mix(h, beat_glow); h = mix(h, beat_glow ? beats : 0);
+        h = mix(h, FL.chord_on); h = mix(h, pop < 4 ? pop : 4); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
+        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale);
+        for (i = 0; i < 10 && FL.chord.name[i]; i++)
+            h = mix(h, (uint8_t)FL.chord.name[i]);
+        if (msg_live()) {
+            char buf[24];
+            const char *m = fl_seq_msg_text(buf);
+            while (*m)
+                h = mix(h, (uint8_t)*m++);
+        }
+        for (p = 0; p < FL_NPART; p++) {
+            h = mix(h, look[p].st); h = mix(h, look[p].jump); h = mix(h, look[p].mood); h = mix(h, (uint32_t)look[p].dx);
+            h = mix(h, hatch[p] > 12); h = mix(h, FL.tr[p].mute); h = mix(h, (uint32_t)plays(p)); h = mix(h, FL.tr[p].bars != 0);
+        }
+        break;
+    case FL_BAND_LANES:
+        h = mix(h, FL.fx_layer); h = mix(h, FL.setup);
+        if (FL.fx_layer) {
+            h = mix(h, FL.fx_held); h = mix(h, FL.fx_latch);
+            break;
+        }
+        if (FL.setup) {
+            h = mix(h, (uint32_t)cpu_pct); h = mix(h, (uint32_t)xruns); h = mix(h, (uint32_t)fl_eng_voices());
+            break;
+        }
+        h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
+        h = mix(h, FL.key); h = mix(h, FL.scale);
+        for (p = 0; p < FL_NPART; p++) {
+            const fl_track *T = &FL.tr[p];
+            int32_t len = lane_len(p), pos = fl_seq_heard();
+            h = mix(h, T->n); h = mix(h, T->bars); h = mix(h, T->mute); h = mix(h, T->style); h = mix(h, T->rec);
+            h = mix(h, T->takes); h = mix(h, T->undo); h = mix(h, T->full); h = mix(h, T->fresh); h = mix(h, (uint32_t)len);
+            if (FL.run == 2 && len)
+                h = mix(h, (uint32_t)((((pos % len) + len) % len) * 232 / len));
+            for (i = 0; i < T->n; i += 7)        /* (lengths arrive after the note: a few are enough to notice) */
+                h = mix(h, T->ev[i].len);
+            if (T->n)
+                h = mix(h, T->ev[T->n - 1].len);
+        }
+        break;
+    default:
+        h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
+        h = mix(h, FL.tr[FL.part].style); h = mix(h, (uint32_t)FL.tr[FL.part].oct); h = mix(h, FL.mods_held);
+        h = mix(h, FL.mods_latch); h = mix(h, FL.last_drum); h = mix(h, FL.in_key);
+        for (i = 0; i < 4; i++) {
+            h = mix(h, (uint32_t)(fl_eng_knob_now(FL.part, i) * 48.0f + 0.5f));
+            h = mix(h, FL.level[i]);
+        }
+        break;
+    }
+    return h;
+}
+int fl_view_dirty(int band) { return sum_of(band) != shown[band]; }
+void fl_view_draw(int band, uint16_t *px)
+{
+    B = px;
+    BH = FL_BANDS[band].h;
+    shown[band] = sum_of(band);
+    switch (band) {
+    case FL_BAND_HEAD: draw_head(); break;
+    case FL_BAND_STAGE: draw_stage(); break;
+    case FL_BAND_LANES: draw_lanes(); break;
+    default: draw_knobs(); break;
+    }
+}

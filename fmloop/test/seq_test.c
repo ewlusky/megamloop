@@ -389,7 +389,7 @@ static void t_prog(void)
     is("round again", FL.chord.name, "C");
     hold(FL_B_ARP, 700);
     ok(FL.tr[FL_BASS].style == 0, "ARP held: the bass line off", FL.tr[FL_BASS].style, 0);
-    hold(FL_B_HOME, 1600);
+    hold(FL_B_HOME, 2100);
     ok(FL.prog == 0 && FL.tr[FL_DRUMS].style == 0, "HOME held: a new song", FL.prog, 0);
     tap(FL_B_PLAY);
     ok(FL.run == 0, "stopped", FL.run, 0);

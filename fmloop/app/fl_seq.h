@@ -94,6 +94,7 @@ typedef struct {
     uint32_t now_ms;
     uint32_t keys_down;
     uint16_t drum_lit;                  /* the drums that have just sounded */
+    uint8_t last_drum;                  /* the pad played last (a roll rolls it) */
     /* the lights: keys at three levels, buttons at two */
     uint32_t led_key, led_key_mid, led_key_dim;
     uint32_t led_btn, led_btn_dim;
@@ -112,6 +113,7 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
 int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */
 int fl_seq_notes(int part);             /* notes that sound */
 int fl_seq_countin(void);               /* beats left of the count-in, 0 when not counting */
+int32_t fl_seq_heard(void);             /* the song's place that is in the air now, ticks: where a playhead belongs */
 const char *fl_seq_style_name(int part);
 const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);

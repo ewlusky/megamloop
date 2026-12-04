@@ -83,13 +83,57 @@ def table(rows):
     return "\n".join(out)
 
 
+def header(rows):
+    """app/fl_ctl_gen.h: the names the screen prints above the four knobs, taken from the map"""
+    def lab(mode, ctl, part):
+        got = [r for r in rows if r["mode"] == mode and r["ctl"] == ctl and r["part"] in (part, "ANY")]
+        return got[0]["label"] if got else ""
+    o = ["/* The knobs' names on the screen: made by tools/controls.py from fl_ctl.def. Do not edit. */", "#pragma once"]
+    o.append("static const char *const FL_KNOB_LABEL[4][4] = {")
+    for p in PARTS:
+        o.append("    {" + ", ".join('"%s"' % lab("PLAY", k, p) for k in ("K1", "K2", "K3", "K4")) + "},")
+    o.append("};")
+    o.append("static const char *const FL_FXKNOB_LABEL[4] = {" + ", ".join('"%s"' % lab("FX", k, "ANY") for k in ("K1", "K2", "K3", "K4")) + "};")
+    return "\n".join(o) + "\n"
+
+
+def selftest(rows):
+    """the check must catch each kind of fault: break the map four ways and see that it complains"""
+    wrong = 0
+    def must_fail(name, broken):
+        nonlocal wrong
+        if not check(broken):
+            print(f"FAIL selftest: {name} went unnoticed")
+            wrong += 1
+    k1 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K1" and r["part"] == "LEAD")
+    k2 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K2" and r["part"] == "LEAD")
+    must_fail("two knobs with one job", [dict(r, job=k1["job"]) if r is k2 else r for r in rows])
+    must_fail("two knobs with one name", [dict(r, label=k1["label"]) if r is k2 else r for r in rows])
+    must_fail("one control with two jobs", rows + [dict(k1, job="EXTRA")])
+    must_fail("a button with no job", [r for r in rows if r["ctl"] != "SEQ"])
+    must_fail("a knob with no job on a part", [r for r in rows if r is not k2])
+    return wrong
+
+
 if __name__ == "__main__":
     rows = load()
-    if len(sys.argv) > 1 and sys.argv[1] == "table":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
+    if cmd == "table":
         print(table(rows))
         sys.exit(0)
+    gen = HERE.parent / "app" / "fl_ctl_gen.h"
+    if cmd == "header":
+        gen.write_text(header(rows))
+        print(f"{gen.name} written")
+        sys.exit(0)
     bad = check(rows)
+    if not gen.exists() or gen.read_text() != header(rows):
+        bad.append("app/fl_ctl_gen.h is not what the map says: run tools/controls.py header")
+    readme = HERE.parent / "README.md"
+    if readme.exists() and table(rows).strip() not in readme.read_text():
+        bad.append("README.md's control table is not what the map says: paste the output of tools/controls.py table")
     for b in bad:
         print("FAIL " + b)
-    print(f"controls: {len(rows)} jobs, {len(bad)} faults")
-    sys.exit(1 if bad else 0)
+    wrong = selftest(rows)
+    print(f"controls: {len(rows)} jobs, {len(bad)} faults; the check itself caught {5 - wrong} of 5 planted faults")
+    sys.exit(1 if bad or wrong else 0)
