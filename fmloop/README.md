@@ -355,7 +355,7 @@ no MIDI yet and does not follow MIDI clock.
 | Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 on a PC: one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 366 KB used, 109 KB free (the build's own report, version 1.1) |
 
 ### What the FM-1 says about itself
 
