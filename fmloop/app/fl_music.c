@@ -1,0 +1,252 @@
+/* FMLOOP's harmony and the band's lists. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky). */
+#include "fl_music.h"
+
+static const uint8_t SCALES[FL_NSCALE][7] = {
+    {0, 2, 4, 5, 7, 9, 11},             /* MAJOR */
+    {0, 2, 3, 5, 7, 8, 10},             /* MINOR */
+    {0, 2, 3, 5, 7, 9, 10},             /* DORIAN */
+    {0, 1, 3, 5, 7, 8, 10},             /* PHRYGIAN */
+    {0, 2, 4, 6, 7, 9, 11},             /* LYDIAN */
+    {0, 2, 4, 5, 7, 9, 10},             /* MIXOLYDIAN */
+    {0, 2, 3, 5, 7, 8, 11},             /* HARMONIC (minor with the raised seventh) */
+};
+static const char *const SCALE_NAME[FL_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "HARMONIC"};
+/* from a scale's first note up to the major scale with the same notes (which decides sharps or flats in the names) */
+static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3};
+static const char *const SHARP[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char *const FLAT[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
+static const char *const KEYN[12] = {"C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+static const char *const MODN[FL_NMOD] = {"FLIP", "7TH", "SUS", "ADD9", "FLAT"};
+
+const char *fl_scale_name(int s) { return SCALE_NAME[s < 0 || s >= FL_NSCALE ? 0 : s]; }
+const char *fl_key_name(int k) { return KEYN[((k % 12) + 12) % 12]; }
+const char *fl_mod_name(int b) { return MODN[b < 0 || b >= FL_NMOD ? 0 : b]; }
+
+uint16_t fl_scale_pcs(int key, int scale)
+{
+    uint16_t m = 0;
+    int i;
+    for (i = 0; i < 7; i++)
+        m |= (uint16_t)(1u << ((key + SCALES[scale][i]) % 12));
+    return m;
+}
+
+static char *put(char *d, const char *s)
+{
+    while (*s)
+        *d++ = *s++;
+    *d = 0;
+    return d;
+}
+
+void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
+{
+    const uint8_t *s = SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale];
+    int d = ((degree % 7) + 7) % 7, root, third, fifth, sev, i, sharp, major_tonic;
+    char *nm = c->name;
+    const char *q;
+    key = ((key % 12) + 12) % 12;
+    root = key + s[d];
+    third = (s[(d + 2) % 7] + 12 - s[d]) % 12;
+    fifth = (s[(d + 4) % 7] + 12 - s[d]) % 12;
+    sev = (s[(d + 6) % 7] + 12 - s[d]) % 12;
+    if (mods & FL_M_FLAT) {              /* a half step down and major: bVI, bVII, bIII, bII */
+        root += 11;
+        third = 4;
+        fifth = 7;
+        sev = 11;
+    }
+    if (mods & FL_M_FLIP) {
+        third = third == 4 ? 3 : 4;
+        fifth = 7;
+        sev = 10;                        /* a flipped chord's seventh is the small one: E7, Fm7 */
+    }
+    if (mods & FL_M_SUS)
+        third = 5;
+    root %= 12;
+    c->root = (uint8_t)root;
+    c->n = 3;
+    c->iv[0] = 0;
+    c->iv[1] = (uint8_t)third;
+    c->iv[2] = (uint8_t)fifth;
+    if (mods & FL_M_7TH)
+        c->iv[c->n++] = (uint8_t)sev;
+    if (mods & FL_M_ADD9)
+        c->iv[c->n++] = 14;
+    c->pcs = 0;
+    for (i = 0; i < c->n; i++)
+        c->pcs |= (uint16_t)(1u << ((root + c->iv[i]) % 12));
+
+    /* its name: sharps in the sharp keys, flats in the others and for every borrowed chord */
+    major_tonic = (key + TO_MAJOR[scale < 0 || scale >= FL_NSCALE ? 0 : scale]) % 12;
+    sharp = major_tonic == 7 || major_tonic == 2 || major_tonic == 9 || major_tonic == 4 || major_tonic == 11 ||
+            major_tonic == 6;
+    nm = put(nm, (sharp && !(mods & FL_M_FLAT)) ? SHARP[root] : FLAT[root]);
+    {
+        int minor = third == 3, dim = third == 3 && fifth == 6, aug = third == 4 && fifth == 8, sus = third == 5;
+        int has7 = (mods & FL_M_7TH) != 0, has9 = (mods & FL_M_ADD9) != 0;
+        if (has7 && has9)
+            q = sus ? "9sus" : dim ? "m9b5" : minor ? (sev == 11 ? "mM9" : "m9") : sev == 11 ? "maj9" : "9";
+        else if (has7)
+            q = sus ? "7sus" : dim ? (sev == 9 ? "dim7" : "m7b5") : minor ? (sev == 11 ? "mM7" : "m7") :
+                aug ? "aug7" : sev == 11 ? "maj7" : "7";
+        else if (has9)
+            q = sus ? "sus9" : dim ? "dim9" : minor ? "madd9" : "add9";
+        else
+            q = sus ? "sus" : dim ? "dim" : minor ? "m" : aug ? "aug" : "";
+        put(nm, q);
+    }
+}
+
+int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes)
+{
+    int i, j, n = 0, b;
+    /* the bass: the root in the octave that starts a twelfth and a half below the centre */
+    b = centre - 19;
+    b += ((c->root - b) % 12 + 12) % 12;
+    notes[n++] = (uint8_t)(b < 0 ? 0 : b > 127 ? 127 : b);
+    for (i = 0; i < c->n; i++) {
+        int lo = c->iv[i] >= 12 ? centre + 1 : centre - 5;      /* a ninth sits on top; the rest close around the centre */
+        int p = lo + (((c->root + c->iv[i]) - lo) % 12 + 12) % 12;
+        notes[n++] = (uint8_t)(p < 0 ? 0 : p > 127 ? 127 : p);
+    }
+    for (i = 2; i < n; i++) {            /* the upper notes in rising order (a strum runs up them) */
+        uint8_t v = notes[i];
+        for (j = i; j > 1 && notes[j - 1] > v; j--)
+            notes[j] = notes[j - 1];
+        notes[j] = v;
+    }
+    return n;
+}
+
+void fl_guide(const fl_chord *c, int key, int scale, uint16_t *root, uint16_t *tones, uint16_t *safe)
+{
+    uint16_t sc = fl_scale_pcs(((key % 12) + 12) % 12, scale), rub;
+    if (!c) {
+        *root = (uint16_t)(1u << (((key % 12) + 12) % 12));
+        *tones = 0;
+        *safe = (uint16_t)(sc & ~*root);
+        return;
+    }
+    rub = (uint16_t)(((c->pcs << 1) | (c->pcs >> 11)) & 0xFFFu);     /* a half step above a chord note: it rubs */
+    *root = (uint16_t)(1u << c->root);
+    *tones = (uint16_t)(c->pcs & ~*root);
+    *safe = (uint16_t)(sc & ~c->pcs & ~rub);
+}
+
+int fl_map_note(int note, int key, int scale, int in_key)
+{
+    static const int8_t WHITE[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
+    int oct, pc, up = 0, out;
+    if (!in_key)
+        return note < 0 ? 0 : note > 127 ? 127 : note;
+    key = ((key % 12) + 12) % 12;
+    if (key > 6)                         /* the nearer way round: A is three below C, not nine above */
+        key -= 12;
+    oct = note / 12;
+    pc = note % 12;
+    if (WHITE[pc] < 0) {                 /* a black key: the white key under it, a half step up */
+        pc--;
+        up = 1;
+    }
+    out = oct * 12 + key + SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale][WHITE[pc]] + up;
+    return out < 0 ? 0 : out > 127 ? 127 : out;
+}
+
+/* ------------------------------------------------------------ progressions --- */
+/* degrees: 0 = I .. 6 = VII, as the white keys C D E F G A B play them in a major key */
+#define I_ 0
+#define II 1
+#define III 2
+#define IV 3
+#define V_ 4
+#define VI 5
+#define VII 6
+#define FL FL_M_FLIP
+#define S7 FL_M_7TH
+#define SU FL_M_SUS
+#define A9 FL_M_ADD9
+#define FT FL_M_FLAT
+static const fl_prog PROGS[] = {
+    {"FREE", 0, {{0, 0, 0}}},
+    /* the plain ones */
+    {"POP FOUR", 4, {{I_, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {IV, 0, 4}}},
+    {"SAD FOUR", 4, {{VI, 0, 4}, {IV, 0, 4}, {I_, 0, 4}, {V_, 0, 4}}},
+    {"FIFTIES", 4, {{I_, 0, 4}, {VI, 0, 4}, {IV, 0, 4}, {V_, 0, 4}}},
+    {"CANON", 8, {{I_, 0, 2}, {V_, 0, 2}, {VI, 0, 2}, {III, 0, 2}, {IV, 0, 2}, {I_, 0, 2}, {IV, 0, 2}, {V_, 0, 2}}},
+    {"ROYAL ROAD", 4, {{IV, S7, 4}, {V_, S7, 4}, {III, S7, 4}, {VI, S7, 4}}},
+    {"CIRCLE", 4, {{VI, S7, 4}, {II, S7, 4}, {V_, S7, 4}, {I_, S7, 4}}},
+    {"TWO FIVE", 4, {{II, S7, 4}, {V_, S7, 4}, {I_, S7, 4}, {VI, S7, 4}}},
+    {"TWELVE BAR", 12, {{I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, S7 | FL, 4}, {IV, 0, 4}, {IV, 0, 4}, {I_, 0, 4}, {I_, 0, 4},
+                        {V_, S7, 4}, {IV, 0, 4}, {I_, 0, 4}, {V_, S7, 4}}},
+    /* the old consoles */
+    {"BOSS FIGHT", 4, {{VI, 0, 4}, {IV, 0, 4}, {V_, 0, 4}, {VI, 0, 4}}},
+    {"FORTRESS", 4, {{VI, 0, 4}, {V_, 0, 4}, {IV, 0, 4}, {V_, 0, 4}}},
+    {"VICTORY", 4, {{VI, FT, 4}, {VII, FT, 4}, {I_, 0, 4}, {I_, SU, 4}}},
+    {"ANDALUSIA", 4, {{VI, 0, 4}, {V_, 0, 4}, {IV, 0, 4}, {III, FL, 4}}},
+    /* in the manner of Radiohead */
+    {"CREEPER", 4, {{I_, 0, 4}, {III, FL, 4}, {IV, 0, 4}, {IV, FL, 4}}},
+    {"NO ALARMS", 4, {{I_, 0, 4}, {I_, 0, 4}, {IV, FL, 4}, {IV, FL, 4}}},
+    {"KARMA", 8, {{II, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {I_, 0, 4}, {II, 0, 4}, {VII, FT, 4}, {VI, 0, 4}, {I_, 0, 4}}},
+    {"RIGHT PLACE", 4, {{I_, 0, 4}, {II, FT, 4}, {III, FT, 4}, {III, FT, 4}}},
+    {"EXIT", 4, {{VI, 0, 4}, {III, FL, 4}, {I_, 0, 4}, {II, FL, 4}}},
+    {"FISHES", 4, {{II, S7, 4}, {III, S7, 4}, {V_, 0, 4}, {IV, S7, 4}}},
+    {"FADE OUT", 4, {{VI, 0, 4}, {VI, SU, 4}, {III, 0, 4}, {I_, 0, 4}}},
+    {"JUST SO", 4, {{I_, 0, 4}, {III, FT, 4}, {II, FL, 4}, {IV, 0, 4}}},
+    {"PYRAMID", 4, {{I_, 0, 4}, {II, FT | S7, 4}, {III, FT, 4}, {II, FT | S7, 4}}},
+    {"HIGH DRY", 4, {{II, S7, 4}, {IV, A9, 4}, {I_, 0, 4}, {I_, 0, 4}}},
+    {"LUCKY", 4, {{VI, 0, 4}, {II, 0, 4}, {I_, 0, 4}, {III, 0, 4}}},
+    /* film and further out */
+    {"STARSHIP", 4, {{I_, 0, 4}, {VI, FT, 4}, {I_, 0, 4}, {III, FT, 4}}},
+    {"LYDIAN LIFT", 4, {{I_, A9, 4}, {II, FL, 4}, {I_, A9, 4}, {II, FL, 4}}},
+    {"DORIAN VAMP", 4, {{VI, S7, 4}, {II, FL, 4}, {VI, S7, 4}, {II, FL | S7, 4}}},
+    {"ROCK STEPS", 4, {{I_, 0, 4}, {VII, FT, 4}, {VI, FT, 4}, {VII, FT, 4}}},
+    {"DREAM", 4, {{I_, S7, 4}, {IV, S7, 4}, {I_, S7, 4}, {IV, FL | S7, 4}}},
+    {"ICE CAVE", 4, {{VI, A9, 4}, {IV, S7, 4}, {VI, FT | S7, 4}, {III, FL, 4}}},
+};
+int fl_nprog(void) { return (int)(sizeof PROGS / sizeof PROGS[0]); }
+const fl_prog *fl_prog_get(int i) { return &PROGS[i < 0 || i >= fl_nprog() ? 0 : i]; }
+int fl_prog_ticks(const fl_prog *p)
+{
+    int i, t = 0;
+    for (i = 0; i < p->n; i++)
+        t += p->s[i].beats * 960;
+    return t;
+}
+
+/* ------------------------------------------------------------------ beats --- */
+/* drums by their place in the kit: 0 kick, 1 second kick, 2 snare, 3 clap, 4 rim, 5 hat, 6 open hat, 7 shaker,
+ * 8..10 toms, 11 crash, 12 cowbell, 13 zap, 14 coin, 15 blast */
+static const fl_beat BEATS[] = {
+    {"OFF", 0, {{-1, 0}}},
+    {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}}},
+    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
+    {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
+    {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}}},
+    {"HALF TIME", 0, {{0, "X.........x....."}, {2, "........X......."}, {5, "x.x.x.x.x.x.xox."}, {-1, 0}}},
+    {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}}},
+    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}},
+    {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}}},
+    {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}}},
+};
+int fl_nbeat(void) { return (int)(sizeof BEATS / sizeof BEATS[0]); }
+const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 : i]; }
+
+static const fl_line LINES[] = {
+    {"OFF", 0, "................"},
+    {"ROOTS", 3600, "R..............."},
+    {"EIGHTHS", 380, "R.R.R.R.R.R.R.R."},
+    {"OCTAVES", 380, "R.O.R.O.R.O.R.O."},
+    {"OFFBEAT", 360, "..R...R...R...R."},
+    {"WALK", 860, "R...T...F...S..."},
+    {"PUSH", 620, "R.....R.....F..."},
+    {"GALLOP", 200, "R.RRR.RRR.RRR.RR"},
+    {"CHIP ARP", 200, "ROFOROFOROFOROFO"},
+};
+int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
+const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }
+
+static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "ARP", "UP DOWN", "PULSE", "PUSH"};
+const char *fl_cstyle_name(int i) { return CSTYLE[i < 0 || i >= FL_NCSTYLE ? 0 : i]; }
+static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "FAST ARP", "TWINKLE"};
+const char *fl_lstyle_name(int i) { return LSTYLE[i < 0 || i >= FL_NLSTYLE ? 0 : i]; }

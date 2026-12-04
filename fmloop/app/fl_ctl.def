@@ -1,0 +1,79 @@
+/* FMLOOP's control map: the one list of what every control does. SPDX-License-Identifier: MIT
+ *
+ *   CTL(mode, control, gesture, part, job, "label", "what it does")
+ *
+ * mode     PLAY (the main page), FX (while FX is held), SETUP (the GLO page)
+ * control  a button, an encoder, the pot or a key group, as printed on the FM-1
+ * gesture  TAP, HOLD (a second), TURN, PRESS (keys), DTAP (two quick presses)
+ * part     ANY, or DRUMS / BASS / CHORDS / LEAD when the job depends on the chosen part
+ * job      the job's own name: no two controls may share one inside a mode
+ *
+ * The screen's knob labels, the manual's table (tools/controls.py) and the check that fails the build when two
+ * controls do the same job, or one control has two jobs for the same gesture, all read this file. */
+
+/* ---- PLAY: the main page ------------------------------------------------------------------------------- */
+CTL(PLAY, SEL,    TAP,  ANY,    PART_DRUMS,   "DRUMS",    "choose the drums; chosen already: mute or unmute them")
+CTL(PLAY, ENV,    TAP,  ANY,    PART_BASS,    "BASS",     "choose the bass; chosen already: mute or unmute it")
+CTL(PLAY, LFO,    TAP,  ANY,    PART_CHORDS,  "CHORDS",   "choose the chords; chosen already: mute or unmute them")
+CTL(PLAY, EDIT,   TAP,  ANY,    PART_LEAD,    "LEAD",     "choose the lead; chosen already: mute or unmute it")
+CTL(PLAY, SEL,    HOLD, ANY,    CLEAR_DRUMS,  "CLEAR",    "wipe the drums' loop (REC held brings it back)")
+CTL(PLAY, ENV,    HOLD, ANY,    CLEAR_BASS,   "CLEAR",    "wipe the bass loop")
+CTL(PLAY, LFO,    HOLD, ANY,    CLEAR_CHORDS, "CLEAR",    "wipe the chords' loop")
+CTL(PLAY, EDIT,   HOLD, ANY,    CLEAR_LEAD,   "CLEAR",    "wipe the lead's loop")
+CTL(PLAY, REC,    TAP,  ANY,    RECORD,       "REC",      "record on the chosen part, or stop recording; from a stop it counts one bar in first")
+CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "UNDO",     "take back the last take of the chosen part; again: bring it back")
+CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
+CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "how the chosen part plays by itself: beats, bass lines, strums and arpeggios")
+CTL(PLAY, SEQ,    TAP,  ANY,    CLICK,        "CLICK",    "the metronome on or off")
+CTL(PLAY, GLO,    TAP,  ANY,    SETUP_OPEN,   "SETUP",    "open the setup page")
+CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything latched lets go: effects, chord changes, rolls; the octaves go home")
+CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the keys are effects, the four knobs are the four levels")
+CTL(PLAY, OCTDN,  TAP,  ANY,    OCT_DOWN,     "OCT-",     "the chosen part an octave lower")
+CTL(PLAY, OCTUP,  TAP,  ANY,    OCT_UP,       "OCT+",     "the chosen part an octave higher")
+CTL(PLAY, SELECT, TURN, ANY,    TEMPO,        "TEMPO",    "the tempo, 40 to 240")
+CTL(PLAY, ALGO,   TURN, ANY,    PROGRESSION,  "CHORDS",   "the chord progression that plays by itself; FREE: none")
+CTL(PLAY, PRESET, TURN, ANY,    SOUND,        "SOUND",    "the chosen part's sound")
+CTL(PLAY, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
+CTL(PLAY, K1,     TURN, DRUMS,  D_TONE,       "TONE",     "dark to bright")
+CTL(PLAY, K2,     TURN, DRUMS,  D_LENGTH,     "LENGTH",   "tight to ringing")
+CTL(PLAY, K3,     TURN, DRUMS,  D_PITCH,      "PITCH",    "the kit tuned down or up")
+CTL(PLAY, K4,     TURN, DRUMS,  D_SPACE,      "ROOM",     "the room around the kit")
+CTL(PLAY, K1,     TURN, BASS,   B_TONE,       "TONE",     "dark to bright")
+CTL(PLAY, K2,     TURN, BASS,   B_LENGTH,     "LENGTH",   "plucked to held")
+CTL(PLAY, K3,     TURN, BASS,   B_GLIDE,      "GLIDE",    "how slowly a note slides to the next")
+CTL(PLAY, K4,     TURN, BASS,   B_DRIVE,      "DRIVE",    "clean to growling")
+CTL(PLAY, K1,     TURN, CHORDS, C_TONE,       "TONE",     "dark to bright")
+CTL(PLAY, K2,     TURN, CHORDS, C_LENGTH,     "LENGTH",   "stabs to slow pads")
+CTL(PLAY, K3,     TURN, CHORDS, C_MOTION,     "MOTION",   "still to swirling")
+CTL(PLAY, K4,     TURN, CHORDS, C_SPACE,      "SPACE",    "the reverb")
+CTL(PLAY, K1,     TURN, LEAD,   L_TONE,       "TONE",     "thin to full")
+CTL(PLAY, K2,     TURN, LEAD,   L_VIBRATO,    "VIBRATO",  "how deep the late vibrato goes")
+CTL(PLAY, K3,     TURN, LEAD,   L_GLIDE,      "GLIDE",    "how slowly a note slides to the next")
+CTL(PLAY, K4,     TURN, LEAD,   L_ECHO,       "ECHO",     "the echo, in time with the tempo")
+CTL(PLAY, WHITE,  PRESS, DRUMS, D_PADS,       "PADS",     "the sixteen drums")
+CTL(PLAY, BLACK,  PRESS, DRUMS, D_ROLLS,      "ROLLS",    "held: the last drum rolls, a different speed on each black key")
+CTL(PLAY, WHITE,  PRESS, BASS,  B_NOTES,      "NOTES",    "play the bass")
+CTL(PLAY, BLACK,  PRESS, BASS,  B_SHARPS,     "NOTES",    "the notes between")
+CTL(PLAY, WHITE,  PRESS, CHORDS, C_CHORDS,    "CHORDS",   "each white key is a chord of the key you are in")
+CTL(PLAY, BLACK,  PRESS, CHORDS, C_CHANGE,    "CHANGE",   "held: changes the chord (FLIP, 7TH, SUS, ADD9, FLAT)")
+CTL(PLAY, BLACK,  DTAP, CHORDS, C_LATCH,      "LATCH",    "a chord change stays on until tapped again")
+CTL(PLAY, WHITE,  PRESS, LEAD,  L_NOTES,      "NOTES",    "play the lead")
+CTL(PLAY, BLACK,  PRESS, LEAD,  L_SHARPS,     "NOTES",    "the notes between")
+
+/* ---- FX: while FX is held ------------------------------------------------------------------------------ */
+CTL(FX,   WHITE,  PRESS, ANY,   FX_PUNCH,     "EFFECT",   "an effect for as long as the key is down")
+CTL(FX,   WHITE,  DTAP, ANY,    FX_LATCH,     "LATCH",    "the effect stays on until tapped again (HOME lets all go)")
+CTL(FX,   K1,     TURN, ANY,    LEVEL_DRUMS,  "DRUMS",    "the drums' level")
+CTL(FX,   K2,     TURN, ANY,    LEVEL_BASS,   "BASS",     "the bass level")
+CTL(FX,   K3,     TURN, ANY,    LEVEL_CHORDS, "CHORDS",   "the chords' level")
+CTL(FX,   K4,     TURN, ANY,    LEVEL_LEAD,   "LEAD",     "the lead's level")
+CTL(FX,   MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
+
+/* ---- SETUP: the GLO page (the keys go on playing) ------------------------------------------------------- */
+CTL(SETUP, SELECT, TURN, ANY,   SETUP_ROW,    "ROW",      "which setting")
+CTL(SETUP, PRESET, TURN, ANY,   SETUP_VALUE,  "VALUE",    "change it")
+CTL(SETUP, GLO,    TAP,  ANY,   SETUP_CLOSE,  "BACK",     "back to the main page")
+CTL(SETUP, HOME,   TAP,  ANY,   SETUP_HOME,   "BACK",     "back to the main page")
+CTL(SETUP, PLAY,   TAP,  ANY,   TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(SETUP, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")

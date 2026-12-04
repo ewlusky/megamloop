@@ -1,0 +1,123 @@
+/* FMLOOP's player: the clock and its click, the four loops, the chord keys, the band that can play by itself, the
+ * buttons' and knobs' jobs, the key lights. Hardware-free: it is given key presses, button presses and turns with
+ * the millisecond they happened, and renders sound through fl_engine. SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Evan (ewlusky).
+ *
+ * Who calls what on the FM-1:
+ *   the 1 kHz timer interrupt   fl_seq_key, fl_seq_button      (one queue: presses keep their order)
+ *   the main loop               fl_seq_turn, and reads FL to draw
+ *   the audio interrupt         fl_seq_render                  (everything that changes the music happens here)
+ */
+#pragma once
+#include <stdint.h>
+#include "fl_engine.h"
+#include "fl_music.h"
+
+#define FL_PPQ 960                      /* ticks a beat */
+#define FL_BAR (4 * FL_PPQ)
+#define FL_MAXBARS 16
+#define FL_NOTES 512                    /* notes a loop can hold */
+#define FL_NKEY 27                      /* the FM-1's keys, F3 (MIDI 53) to G5 */
+#define FL_KEY0 53
+
+enum { FL_B_FX, FL_B_SEL, FL_B_ENV, FL_B_LFO, FL_B_EDIT, FL_B_GLO, FL_B_HOME, FL_B_SAVE, FL_B_ARP, FL_B_SEQ,
+       FL_B_PLAY, FL_B_REC, FL_B_OCTDN, FL_B_OCTUP, FL_NB };
+enum { FL_E_SELECT, FL_E_ALGO, FL_E_PRESET, FL_E_K1, FL_E_K2, FL_E_K3, FL_E_K4, FL_NE };
+
+/* a note of a loop: eight bytes. On DRUMS note is the drum; on CHORDS it is the white key and flags hold what the
+ * black keys did to the chord; on BASS and LEAD it is the key as played, mapped to the song's key when it sounds */
+typedef struct {
+    uint16_t at, len;                   /* ticks from the loop's start; how long */
+    uint8_t note, vel, take, flags;
+} fl_ev;
+#define FL_EV_MODS 0x1Fu
+#define FL_EV_SKIP 0x40u                /* just played by hand a moment ahead of here: not again this pass */
+#define FL_EV_HIDE 0x80u                /* taken back (REC held brings it back) */
+
+typedef struct {
+    fl_ev ev[FL_NOTES];
+    uint16_t n;                         /* notes held, the hidden ones too */
+    uint16_t next;                      /* the next one the playhead meets */
+    uint8_t bars;                       /* the loop's length; 0: no loop yet */
+    uint8_t takes;                      /* layers that sound */
+    uint8_t mute;
+    uint8_t style;                      /* how the part plays by itself; 0: it does not (CHORDS: block chords) */
+    uint8_t rec;                        /* 0 no, 1 waiting for the first note, 2 recording a first take, 3 adding a layer */
+    uint8_t fresh;                      /* the next recorded note starts a new take */
+    uint8_t take;                       /* the newest take's number */
+    uint8_t undo;                       /* REC held: 0 nothing, 1 takes the newest take back, 2 brings it back, 3 brings a wiped loop back */
+    uint8_t bars_was;                   /* the length before it was wiped */
+    uint8_t full;
+    int8_t oct;                         /* the keys' octave shift */
+    int32_t origin;                     /* a first take: the tick its first bar began at */
+    int32_t done;                       /* how far the playhead has gone through the loop, ticks */
+} fl_track;
+
+enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG_WIPED, FL_MSG_BACK, FL_MSG_FULL,
+       FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT, FL_MSG_CLICK,
+       FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP };
+enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_LAT, FL_NSET };
+
+typedef struct {
+    /* ---- the song (what is saved) ---- */
+    uint16_t tempo;                     /* beats a minute, 40..240 */
+    uint8_t key, scale;                 /* 0..11, 0..FL_NSCALE-1 */
+    uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
+    uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
+    uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
+    uint8_t click, click_lvl;           /* on; 0..10 */
+    uint8_t lat_ms;                     /* key to ear, for where a recorded note lands */
+    uint8_t prog;                       /* the progression, 0 FREE */
+    uint8_t level[FL_NPART];            /* 0..32 */
+    fl_track tr[FL_NPART];
+    /* ---- now ---- */
+    uint8_t part;                       /* the chosen part */
+    uint8_t run;                        /* 0 stopped, 1 counting in, 2 playing */
+    uint8_t rec;                        /* the REC switch */
+    uint8_t closing;                    /* REC was pressed early: it goes off by itself when the loop comes round */
+    int32_t tick;                       /* the place in the song (negative while counting in) */
+    uint8_t beat_flash;                 /* 1 on a beat, 2 on a bar's first: the view takes it and puts 0 back */
+    /* the chord that sounds */
+    fl_chord chord;
+    uint8_t chord_on;                   /* one has sounded since the start */
+    uint8_t chord_deg, chord_mods, chord_live;
+    uint8_t mods_held, mods_latch;
+    int8_t prog_step;                   /* the progression's step that plays, -1 none */
+    /* effects */
+    uint16_t fx_held, fx_latch;
+    /* the page */
+    uint8_t setup;                      /* the setup page is open */
+    uint8_t setup_row;
+    uint8_t fx_layer;                   /* FX is held */
+    uint8_t msg, msg_part;              /* a word to show for a moment, and when it was said */
+    uint32_t msg_ms;
+    uint32_t now_ms;
+    uint32_t keys_down;
+    uint16_t drum_lit;                  /* the drums that have just sounded */
+    /* the lights: keys at three levels, buttons at two */
+    uint32_t led_key, led_key_mid, led_key_dim;
+    uint32_t led_btn, led_btn_dim;
+    uint8_t led_play;                   /* 0 off, 1 green, 2 red (recording) */
+} fl_seq_t;
+extern fl_seq_t FL;
+
+void fl_seq_init(void);
+void fl_seq_key(int key, int down, uint32_t ms);
+void fl_seq_button(int button, int down, uint32_t ms);
+void fl_seq_turn(int enc, int clicks);
+/* n stereo frames (a multiple of 32), interleaved, 24-bit; gain 0..1; now_ms: the clock the presses were stamped with */
+void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
+
+/* for the picture and the tests */
+int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */
+int fl_seq_notes(int part);             /* notes that sound */
+int fl_seq_countin(void);               /* beats left of the count-in, 0 when not counting */
+const char *fl_seq_style_name(int part);
+const char *fl_seq_set_name(int row);
+const char *fl_seq_set_value(int row, char *buf);
+const char *fl_seq_msg_text(char *buf);
+int fl_seq_white(int key);              /* a key's place among the white keys 0..15, or -1 */
+/* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
+int fl_seq_save(uint8_t *buf, int max);
+int fl_seq_load(const uint8_t *buf, int n);
+#define FL_SONG_MAX (64 + FL_NPART * (16 + FL_NOTES * 8))
