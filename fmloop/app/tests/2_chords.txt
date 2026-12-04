@@ -1,0 +1,100 @@
+# FMLOOP in the host simulator: the chord part. A white key is a chord of the key, a black key held changes it, two
+# taps make the change stay, HOME lets go; the lights show what fits; a progression and the band play by themselves.
+wait 700
+master 4096
+tap LFO
+expect part 2
+expect chord -1
+# the C key: C major, three notes
+peakreset
+key w4 down
+wait 150
+expect chord 0
+expect chordn 3
+expect peak_db_min -30
+expect litkeys >0
+shot 01-chord.png
+key w4 up
+wait 100
+# the D key: D minor
+key w5 down
+wait 100
+expect chord 2
+expect chordn 3
+key w5 up
+wait 100
+# a black key held with it: 7TH makes four notes
+key 10 down
+wait 20
+expect mods 2
+key w4 down
+wait 100
+expect chord 0
+expect chordn 4
+key w4 up
+key 10 up
+wait 100
+expect mods 0
+# FLAT: the chord a half step lower (B major for the C key)
+key 5 down
+key w4 down
+wait 100
+expect chord 11
+key w4 up
+key 5 up
+wait 100
+# two taps on SUS: it stays; the next chord is a sus chord; HOME lets it go
+tapkey 13
+tapkey 13
+expect modlatch 4
+key w4 down
+wait 200
+shot 02-latched.png
+leds
+key w4 up
+wait 50
+tap HOME
+expect modlatch 0
+# the lead over that chord: its root bright, its other notes at the middle level, the rest of the scale dim
+tap EDIT
+expect part 3
+expect litkeys >0
+expect midkeys >0
+expect dimkeys >0
+leds
+# a progression: ALGORITHM picks POP FOUR (C G Am F), PLAY starts it; two bars later the chord is G
+turn ALGO 1
+expect prog 1
+tap PLAY
+expect run 2
+wait 400
+expect chord 0
+shot 03-progression.png
+wait 2000
+expect chord 7
+wait 2000
+expect chord 9
+# the band: the drums get a beat, the bass a line that follows the chords
+tap SEL
+tap ARP
+expect style0 1
+tap ENV
+tap ARP
+expect style1 1
+wait 2100
+expect chord 5
+expect voices >0
+shot 04-band.png
+# ARP held: the bass stops playing by itself
+press ARP
+wait 700
+release ARP
+expect style1 0
+# HOME held two seconds: a new song, the band and the progression off
+press HOME
+wait 2200
+release HOME
+expect style0 0
+expect prog 0
+tap PLAY
+expect run 0

@@ -1,0 +1,113 @@
+# FMLOOP in the host simulator: the one gesture. REC from a stop counts a bar in, a drum loop closes on the bar
+# line, a layer goes on top, REC held takes it back and brings it back, a part sleeps, a wipe is undone.
+wait 700
+master 4096
+expect run 0
+expect part 3
+expect bars0 0
+expect click 1
+shot 01-start.png
+# the drums; REC from a stop: one bar is counted in (2 s at 120), the click sounds
+tap SEL
+expect part 0
+peakreset
+tap REC
+expect rec 1
+expect run 1
+expect countin >0
+wait 900
+expect peak_db_min -30
+shot 02-count.png
+wait 1100
+expect run 2
+expect countin 0
+# two bars: kick, snare, kick, snare
+tapkey w0
+wait 380
+tapkey w2
+wait 410
+tapkey w0
+wait 410
+tapkey w2
+wait 410
+tapkey w0
+wait 410
+tapkey w2
+wait 410
+tapkey w0
+wait 410
+tapkey w2
+shot 03-first-take.png
+wait 300
+# REC a little before the bar line: the take goes on to the line, then the loop plays by itself
+tap REC
+wait 200
+expect rec 0
+expect bars0 2
+expect notes0 8
+expect stage0 1
+expect takes0 1
+shot 04-hatched.png
+leds
+# a layer: REC on, four hats, REC off
+tap REC
+expect rec 1
+tapkey w5
+wait 160
+tapkey w5
+wait 160
+tapkey w5
+wait 160
+tapkey w5
+wait 160
+tap REC
+expect rec 0
+expect notes0 12
+expect takes0 2
+expect bars0 2
+# REC held: the layer is taken back; held again: it is back
+press REC
+wait 700
+release REC
+expect notes0 8
+expect takes0 1
+expect rec 0
+press REC
+wait 700
+release REC
+expect notes0 12
+# the chosen part's own button: asleep, awake
+tap SEL
+expect mute0 1
+wait 400
+shot 05-asleep.png
+tap SEL
+expect mute0 0
+# its button held: wiped; REC held brings the loop back
+press SEL
+wait 900
+release SEL
+expect bars0 0
+expect stage0 0
+expect mute0 0
+press REC
+wait 700
+release REC
+expect bars0 2
+expect notes0 12
+# KEEP: play without REC, then SAVE keeps the last pass as a layer
+tapkey w8
+wait 200
+tapkey w9
+wait 200
+tap SAVE
+expect notes0 14
+expect takes0 3
+wait 300
+shot 06-kept.png
+# PLAY stops; the loop stays
+tap PLAY
+expect run 0
+expect bars0 2
+wait 1500
+expect voices 0

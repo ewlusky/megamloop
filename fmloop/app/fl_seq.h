@@ -55,7 +55,8 @@ typedef struct {
 
 enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG_WIPED, FL_MSG_BACK, FL_MSG_FULL,
        FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT, FL_MSG_CLICK,
-       FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP };
+       FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED };
+enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
 enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_LAT, FL_NSET };
 
 typedef struct {
@@ -98,7 +99,7 @@ typedef struct {
     /* the lights: keys at three levels, buttons at two */
     uint32_t led_key, led_key_mid, led_key_dim;
     uint32_t led_btn, led_btn_dim;
-    uint8_t led_play;                   /* 0 off, 1 green, 2 red (recording) */
+    uint8_t led_play;                   /* PLAY's two lights: FL_LED_* */
 } fl_seq_t;
 extern fl_seq_t FL;
 
@@ -106,6 +107,8 @@ void fl_seq_init(void);
 void fl_seq_key(int key, int down, uint32_t ms);
 void fl_seq_button(int button, int down, uint32_t ms);
 void fl_seq_turn(int enc, int clicks);
+void fl_seq_latency(int ms);            /* key to ear on this machine, 0..40 ms (the setup page's LATENCY; 12 by default) */
+void fl_seq_say(int msg);               /* a word on the screen for a moment (FL_MSG_*): the app's own, as FL_MSG_SAVED */
 /* n stereo frames (a multiple of 32), interleaved, 24-bit; gain 0..1; now_ms: the clock the presses were stamped with */
 void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
 

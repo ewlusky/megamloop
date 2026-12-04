@@ -57,7 +57,7 @@ whole sound editor: what a knob does is printed above it on the screen, and no t
 
 | What | Budget | How it is met |
 | --- | --- | --- |
-| Key to sound | under 13 ms, the same for every key | keys read in the 1 kHz timer interrupt, not between screen frames; a note starts with the next audio block (5.8 ms) |
+| Key to sound | under 15 ms, within 2 ms the same for every key | keys read in the 1 kHz timer interrupt, not between screen frames; a note is in the next audio block (5.8 ms) and that block is heard one block later. The timing model gives 11.9 to 13.8 ms |
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | each key press carries its millisecond; the looper takes the output delay off before it stores the note |
 | Loop length | exact, in whole bars | positions are counted in ticks of the tempo clock (960 a beat), never in elapsed time |
 | Screen | never delays sound | drawing happens in the main loop; the audio and the keys interrupt it |

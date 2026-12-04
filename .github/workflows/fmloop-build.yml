@@ -1,0 +1,127 @@
+# FMLOOP for the FM-1 (fmloop/): checks it, tests it and builds its package on GitHub.
+#   check    no fm1-base: the control map's one-job check, the generated files, and the host tests of the sound, the
+#            player, the app against a stand-in FM-1, and the simulator's scripts
+#   host     the app in fm1-base's host simulator on the runner: the scripts in fmloop/app/tests press the buttons and
+#            the keys, the log says what was checked, the screenshots are in the log as base64 PNG
+#   package  the real thing: fmloop/out/fmloop-fm1-<version>.fwsc, identity FM-1_952
+# Built with fm1-base (github.com/charlesvestal/fm1-base, MPL-2.0) at the commit fmloop/build.sh pins, and the
+# felucca-bsp commit that fm1-base pins. The toolchain is fetched by fm1-base's own tools/setup_toolchain.sh, every
+# download checked against the hashes in its tools/toolchain.lock: JieLi's Linux toolchain from JieLi's server, three
+# files of the JieLi AC79 SDK from gitee.com at a fixed commit, uv and the Python packages of its uv.lock.
+# It releases nothing and writes nothing back to the repository.
+name: fmloop-build
+
+on:
+  push:
+    branches: ['main', 'claude/**']
+    paths: ['.github/workflows/fmloop-build.yml', 'fmloop/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: The control map, the generated files, the host tests
+        run: sh fmloop/build.sh check
+
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: fm1-base and felucca-bsp, pinned
+        run: sh fmloop/build.sh prepare
+
+      - uses: actions/cache@v4
+        with:
+          path: fmloop/work/fm1-base/.toolchain/downloads
+          key: fm1-host-${{ runner.os }}-${{ hashFiles('fmloop/work/fm1-base/tools/toolchain.lock') }}
+
+      - name: Python for the build tool (pinned, hash-checked)
+        run: |
+          sudo apt-get install -y -qq libfribidi0
+          fmloop/work/fm1-base/tools/setup_toolchain.sh --only uv,python
+
+      - name: The app in the host simulator, its scripts
+        run: sh fmloop/build.sh host
+
+      # (as text in the log, between @@FILE and @@END: for a session that can read logs but not artifacts)
+      - name: The screenshots and the screen reader's words in the log (base64)
+        if: always()
+        run: |
+          for f in fmloop/out/host/*/*.png fmloop/app/web/words/*.json fmloop/firmware.json; do
+            [ -f "$f" ] || continue
+            echo "@@FILE ${f#fmloop/out/host/} $(stat -c %s "$f")"
+            base64 -w 120 "$f"
+            echo "@@END"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fmloop-fm1-host
+          path: |
+            fmloop/out/host/
+            fmloop/app/web/words/
+          if-no-files-found: warn
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: fm1-base and felucca-bsp, pinned
+        run: sh fmloop/build.sh prepare
+
+      - uses: actions/cache@v4
+        with:
+          path: fmloop/work/fm1-base/.toolchain/downloads
+          key: fm1-package-${{ runner.os }}-${{ hashFiles('fmloop/work/fm1-base/tools/toolchain.lock') }}
+
+      - name: Toolchain, SDK files and Python (pinned, hash-checked)
+        run: |
+          sudo apt-get install -y -qq libfribidi0
+          fmloop/work/fm1-base/tools/setup_toolchain.sh --only uv,python,jieli,ac79-sdk
+
+      - name: Build the package
+        run: sh fmloop/build.sh package
+
+      - name: The package and its SHA-256
+        run: |
+          ls -l fmloop/out/
+          sha256sum fmloop/out/*.fwsc
+          cat fmloop/firmware.json || cat fmloop/app/build/firmware.json || true
+
+      - name: The package in the log (base64)
+        run: |
+          for f in fmloop/out/*.fwsc; do
+            echo "@@FILE $(basename "$f") $(stat -c %s "$f")"
+            base64 -w 120 "$f"
+            echo "@@END"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fmloop-fm1-fwsc
+          path: |
+            fmloop/out/*.fwsc
+            fmloop/firmware.json
+          if-no-files-found: error

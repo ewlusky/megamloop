@@ -116,6 +116,13 @@ static void say(int m)
     FL.msg_part = FL.part;
     FL.msg_ms = FL.now_ms;
 }
+void fl_seq_say(int msg) { say(msg); }
+static void tempo_apply(void);
+void fl_seq_latency(int ms)
+{
+    FL.lat_ms = (uint8_t)(ms < 0 ? 0 : ms > 40 ? 40 : ms);
+    tempo_apply();
+}
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int32_t gate(int32_t ticks)
 {
@@ -1299,7 +1306,7 @@ static void lights(void)
     for (p = 0; p < FL_NPART; p++) {
         if (p == part)
             bb |= 1u << (FL_B_SEL + p);
-        else if ((FL.tr[p].bars || FL.tr[p].style) && !FL.tr[p].mute)
+        else if ((FL.tr[p].bars || FL.tr[p].style || (p == FL_CHORDS && fl_prog_get(FL.prog)->n)) && !FL.tr[p].mute)
             bd |= 1u << (FL_B_SEL + p);
     }
     if (FL.rec && (FL.run != 1 || (FL.now_ms >> 7 & 1u)) && (!FL.closing || (FL.now_ms >> 6 & 1u)))
@@ -1338,7 +1345,12 @@ static void lights(void)
         bd |= 1u << FL_B_OCTUP;
     FL.led_btn = bb;
     FL.led_btn_dim = bd;
-    FL.led_play = (uint8_t)(FL.run == 0 ? 0 : FL.rec ? 2 : 1);
+    /* PLAY: green in time with the beat while the song runs, red while what is played is kept (the beat shows through
+     * as both), red on each beat of the count; a dim green at rest */
+    k = (int)(((FL.tick % FL_PPQ) + FL_PPQ) % FL_PPQ) < FL_PPQ / 4;
+    FL.led_play = (uint8_t)(FL.run == 0 ? FL_LED_GREEN_DIM
+                            : FL.run == 1 ? (k ? FL_LED_RED : 0)
+                            : FL.rec ? FL_LED_RED | (k ? FL_LED_GREEN : 0) : k ? FL_LED_GREEN : FL_LED_GREEN_DIM);
 }
 
 /* ------------------------------------------------------------------ render --- */
@@ -1490,7 +1502,8 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_MUTE: return FL.tr[p].mute ? "ASLEEP" : "AWAKE";
     case FL_MSG_LATCH: return "STAYS ON";
     case FL_MSG_NOUNDO: return "NOTHING THERE";
-    case FL_MSG_LOOP: d = putn(buf, FL.tr[p].bars); put(d, FL.tr[p].bars == 1 ? " BAR LOOP" : " BAR LOOP"); return buf;
+    case FL_MSG_LOOP: d = putn(buf, FL.tr[p].bars); put(d, " BAR LOOP"); return buf;
+    case FL_MSG_SAVED: return "SONG SAVED";
     default: return "";
     }
 }

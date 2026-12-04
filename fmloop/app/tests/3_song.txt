@@ -1,0 +1,95 @@
+# FMLOOP in the host simulator: a lead loop, the effects behind FX, the levels, the setup page, and the song kept
+# in the flash through a restart.
+wait 700
+master 4096
+expect part 3
+tap REC
+expect run 1
+wait 2050
+expect run 2
+tapkey w4
+wait 400
+tapkey w6
+wait 400
+tapkey w8
+wait 400
+tapkey w7
+wait 300
+tap REC
+wait 600
+expect rec 0
+expect bars3 1
+expect notes3 4
+expect stage3 1
+# FX held: a white key is an effect while it is down
+press FX
+key w3 down
+wait 100
+expect fx 8
+shot 01-effects.png
+key w3 up
+wait 50
+expect fx 0
+# two taps: it stays, also after FX is let go; HOME lets it go
+tapkey w9
+tapkey w9
+expect fxlatch 512
+release FX
+wait 300
+expect fxlatch 512
+shot 02-effect-stays.png
+tap HOME
+expect fxlatch 0
+# FX held: the four knobs are the four levels
+press FX
+turn K1 -4
+expect level0 18
+release FX
+# a knob of the chosen part (ECHO, on LEAD)
+expect knob3 7
+turn K4 4
+expect knob3 11
+# the sound
+expect sound3 0
+turn PRESET 2
+expect sound3 2
+# the tempo
+turn SELECT 10
+expect tempo 130
+# the setup page: SELECT picks the row, PRESETS changes it; the tempo is not touched there
+tap GLO
+expect setup 1
+turn SELECT 1
+turn PRESET 1
+expect scale 1
+expect tempo 130
+wait 100
+shot 03-setup.png
+tap GLO
+expect setup 0
+# stop; a few seconds of quiet later the song is in the flash
+tap PLAY
+expect run 0
+expect saves 0
+wait 9000
+expect saves 1
+expect savefails 0
+shot 04-saved.png
+# off and on: the loop, the tempo, the scale, the sound and the level are back
+reboot
+wait 700
+expect bars3 1
+expect notes3 4
+expect tempo 130
+expect scale 1
+expect sound3 2
+expect level0 18
+expect stage3 1
+shot 05-after-restart.png
+# and it plays
+peakreset
+tap PLAY
+wait 1500
+expect peak_db_min -30
+tap PLAY
+expect run 0

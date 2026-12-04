@@ -1,0 +1,33 @@
+/* FMLOOP for the FM-1: the app's half of the contract with the fm1-base platform.
+ * SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky). */
+#pragma once
+#include <stdint.h>
+#include "plat.h"
+
+#define APP_NAME "FMLOOP"
+#define APP_SPLASH_RGB RGB(255, 209, 102)
+#define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
+#define APP_TICK                         /* 1 kHz, in the timer interrupt: the keys and the buttons are read there, each
+                                          * press with its millisecond, so drawing never delays or smears a note */
+void app_tick(void);
+#define APP_OVERLOAD                     /* a block that took over 90 % of its time: counted, shown on the setup page */
+void app_overload(void);
+
+/* the store: only the panel calibration (the platform's). The song is kept in the data area by the app itself */
+enum { OBJ_PANEL, OBJ_NOBJ };
+#define APP_STORE_MAP {0xDC000u}
+
+/* the contract: the platform calls these */
+void app_init(void);
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);
+void app_panic(void);
+void app_ui_init(void);
+void app_frame(void);
+void app_input_only(void);
+void app_say(const char *a, const char *b);
+
+/* the host simulator: the app's own checks (the "expect" of the scripts in tests/), and what its "reboot" forgets */
+#define APP_HOST_EXPECT
+int app_expect(const char *what, int *got);
+#define APP_HOST_REBOOT
+void app_host_reboot(void);
