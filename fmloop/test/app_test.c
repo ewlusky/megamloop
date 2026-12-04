@@ -17,6 +17,15 @@ static void ok(int cond, const char *what, long got, long want)
         printf("  FAIL %s: got %ld, wanted %ld\n", what, got, want);
     }
 }
+static char bn_lines[8][64];             /* the bench's lines, as the development readout would send them */
+static int bn_n, bn_long;
+static void bn_line(const char *t)
+{
+    if (strlen(t) > 40u)
+        bn_long++;
+    if (bn_n < 8)
+        snprintf(bn_lines[bn_n++], sizeof bn_lines[0], "%s", t);
+}
 static void restart(void)
 {
     app_host_reboot();
@@ -137,8 +146,35 @@ int main(void)
     st_btn = 0;
     run(60);
     ok(st_said_n == 2 && strstr(st_said, "\nBASS, ") != 0, "the part chosen", st_said_n, 2);
+    st_btn |= 1u << B_GLO;               /* the setup page: its load, voices and late blocks are said too */
+    run(40);
+    st_btn = 0;
+    run(100);
+    st_cpu_pct = 31;
+    st_said[0] = 0;
+    st_ann_where = 1;
+    run(60);
+    ok(strstr(st_said, "SETUP. LOAD 31 PERCENT, 0 VOICES, 0 LATE BLOCKS. KEY C") != 0, "the setup page's load said", st_said_n, 0);
+    st_btn |= 1u << B_GLO;
+    run(40);
+    st_btn = 0;
     st_ann_on = 0;
     run(100);
+
+    printf("the bench: what the development readout is told\n");
+    app_log(bn_line);                    /* (the first readout ends what was counted since the start) */
+    bn_n = 0;
+    run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
+    app_log(bn_line);
+    ok(bn_n == 5 && !bn_long, "five lines, none over 40 characters", bn_n, 5);
+    ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
+    ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
+    ok(!strcmp(bn_lines[2], "gap us min 1400 max 1400"), "from block to block", 0, 0);
+    ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
+    ok(strstr(bn_lines[4], "song saves ") == bn_lines[4] && strstr(bn_lines[4], " run 0 lat 14") != 0, "the song's writes", 0, 0);
+    if (fails)
+        for (bn_long = 0; bn_long < bn_n; bn_long++)
+            printf("    %s\n", bn_lines[bn_long]);
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)

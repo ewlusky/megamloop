@@ -12,6 +12,9 @@
 void app_tick(void);
 #define APP_OVERLOAD                     /* a block that took over 90 % of its time: counted, shown on the setup page */
 void app_overload(void);
+#define APP_LOG                          /* the development readout over USB-MIDI (F0 7D 4C 47 F7): the bench's lines,
+                                          * what this FM-1 really does (see "The bench" in app.c) */
+void app_log(void (*line)(const char *t));
 
 /* the store: only the panel calibration (the platform's). The song is kept in the data area by the app itself */
 enum { OBJ_PANEL, OBJ_NOBJ };
