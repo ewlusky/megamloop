@@ -12,6 +12,10 @@ uint8_t st_flash[0x100000];
 long st_erases, st_writes, st_blits, st_rows;
 int st_flash_fail;
 uint16_t st_screen[240 * 240];
+int st_ann_on, st_ann_where;
+char st_said[8192];
+long st_said_n;
+struct st_later_s st_later;
 
 #include "../../app/app.h"
 #include "../../app/app.c"

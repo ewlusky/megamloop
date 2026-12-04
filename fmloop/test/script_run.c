@@ -1,7 +1,8 @@
 /* Runs one of app/tests' scripts (written for fm1-base's host simulator) against the stand-in platform of
  * test/stub, so a script can be tried, and its pictures looked at, without fm1-base: script_run SCRIPT OUTDIR.
  * It knows the commands those scripts use: wait, tap, press, release, key, tapkey, turn, master, expect (the app's
- * own names, peak_db_min, peak_db_max), peakreset, shot (written as .ppm), wav, wavstop, leds, reboot.
+ * own names, peak_db_min, peak_db_max), peakreset, shot (written as .ppm), wav, wavstop, leds, reboot, and the
+ * screen reader's listen, where, said, unsaid.
  * The real run is fm1-base's simulator on GitHub; this one is for writing the scripts. SPDX-License-Identifier: MIT */
 #include "stub/harness.h"
 
@@ -163,6 +164,29 @@ int main(int argc, char **argv)
             for (i = 0; i < 11; i++)
                 printf("%c", (st_lit_keys >> BLACK[i] & 1u) ? '#' : ((st_dim_keys | st_mid_keys) >> BLACK[i] & 1u) ? '+' : '.');
             printf("\n");
+        } else if (!strcmp(cmd, "listen")) {         /* a screen reader starts to listen */
+            st_ann_on = 1;
+            st_ann_where = 1;
+            st_said[0] = 0;
+            run(40);
+        } else if (!strcmp(cmd, "where")) {
+            st_ann_where = 1;
+            run(40);
+        } else if (!strcmp(cmd, "said") || !strcmp(cmd, "unsaid")) {
+            int un = cmd[0] == 'u';
+            char *t = line + strlen(cmd), *e;
+            while (*t == ' ')
+                t++;
+            e = t + strlen(t);
+            while (e > t && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' '))
+                *--e = 0;
+            if ((strstr(st_said, t) == 0) != un) {
+                printf("FAIL line %d: %s \"%s\" (since the last check: %s)\n", lineno, un ? "said, not wanted" : "not said",
+                       t, st_said[0] ? st_said : "nothing\n");
+                fails++;
+            } else
+                printf("  ok %s \"%s\"\n", cmd, t);
+            st_said[0] = 0;
         } else if (!strcmp(cmd, "reboot")) {
             app_host_reboot();
             st_keys = st_btn = 0;

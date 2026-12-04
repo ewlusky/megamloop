@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include <stdio.h>
 #define PLAT_HOST
 enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC, B_OCTDN, B_OCTUP, NB };
 enum { EN_SELECT, EN_ALGO, EN_PRESET, EN_K1, EN_K2, EN_K3, EN_K4, NE };
@@ -64,4 +65,49 @@ static inline void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, cons
         memcpy(st_screen + (y + j) * 240u + x, px + j * w, w * 2u);
     st_blits++;
     st_rows += h;
+}
+
+/* the screen reader (fm1-base's device/announce.c), as the app sees it: on while a test says a reader listens, each
+ * SAY appended to st_said, "later" said once it has stayed the newest for its quiet time (or four times that) */
+#define ANN_NOW 1u
+#define ANN_KEEP 2u
+extern int st_ann_on, st_ann_where;
+extern char st_said[8192];
+extern long st_said_n;
+extern struct st_later_s { char t[241]; int set; uint32_t at, first, quiet; } st_later;
+static inline int ann_on(void) { return st_ann_on; }
+static inline void st_ann_out(const char *a, const char *b)
+{
+    size_t n = strlen(st_said);
+    snprintf(st_said + n, sizeof st_said - n, "%s%s%s\n", a, b && *b ? " " : "", b && *b ? b : "");
+    st_said_n++;
+}
+static inline void ann_say(const char *a, const char *b, uint32_t flags)
+{
+    if (!st_ann_on || !a || !*a)
+        return;
+    if (st_later.set && !(flags & ANN_NOW))
+        st_ann_out(st_later.t, 0);
+    st_later.set = 0;
+    st_ann_out(a, b);
+}
+static inline void ann_later(const char *s, uint32_t flags, uint32_t quiet_ms, uint32_t now)
+{
+    (void)flags;
+    if (!st_ann_on)
+        return;
+    snprintf(st_later.t, sizeof st_later.t, "%s", s);
+    if (!st_later.set)
+        st_later.first = now;
+    st_later.set = 1;
+    st_later.at = now;
+    st_later.quiet = quiet_ms;
+}
+static inline int ann_where(void) { int w = st_ann_where; st_ann_where = 0; return w && st_ann_on; }
+static inline void ann_tick(uint32_t now)
+{
+    if (st_later.set && (now - st_later.at >= st_later.quiet || now - st_later.first >= 4u * st_later.quiet)) {
+        st_later.set = 0;
+        st_ann_out(st_later.t, 0);
+    }
 }

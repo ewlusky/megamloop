@@ -125,6 +125,21 @@ int main(void)
     restart();
     ok(fa_sv.have && FL.tr[0].bars == 0, "still gone after a restart", FL.tr[0].bars, 0);
 
+    printf("the screen reader: silent until one listens, then where things stand, then what changes\n");
+    ok(st_said_n == 0, "nothing said while no reader listens", st_said_n, 0);
+    st_ann_on = 1;
+    run(60);
+    ok(st_said_n == 1 && strstr(st_said, "FMLOOP. ") == st_said, "where things stand, once", st_said_n, 1);
+    run(3000);
+    ok(st_said_n == 1, "and nothing more while nothing changes", st_said_n, 1);
+    st_btn |= 1u << B_ENV;
+    run(40);
+    st_btn = 0;
+    run(60);
+    ok(st_said_n == 2 && strstr(st_said, "\nBASS, ") != 0, "the part chosen", st_said_n, 2);
+    st_ann_on = 0;
+    run(100);
+
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)
         printf("app: %d of %d checks FAILED\n", fails, checks);

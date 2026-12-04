@@ -10,9 +10,11 @@
  *                                          and inside the audio interrupt, so a press is never late and never lost
  *   the audio interrupt (app_render)       the player acts on each press a fixed time after it was made, moves the
  *                                          clock, plays the loops and the band, and renders the sound
- *   the main loop (app_frame)              the knobs, the lights, the picture, and the song's place in the flash */
+ *   the main loop (app_frame)              the knobs, the lights, the picture, the screen reader's words, and the
+ *                                          song's place in the flash */
 #include "fl_seq.h"
 #include "fl_view.h"
+#include "fl_ctl_gen.h"                  /* the knobs' names, from the control map */
 
 #define FA_SAME(a, b) ((int)(a) == (int)(b))
 _Static_assert(FA_SAME(NB, FL_NB) && FA_SAME(NE, FL_NE) && FA_SAME(NKEYS, FL_NKEY), "the panel as the player counts it");
@@ -234,6 +236,214 @@ void app_ui_init(void)
     fa_sv.touched = plat_ms();
 }
 
+/* ------------------------------------------------------- the screen reader --- */
+/* A screen reader on the computer (fm1-reader) says what the screen says. FMLOOP's screen is a picture, so the words
+ * are made here: each word the player puts on the screen, the part that is chosen, a recording as it starts and
+ * stops, a knob as it settles, an effect, a chord played by hand, the setup page's row; and where everything stands
+ * when a reader starts to listen or asks. Nothing is built while no reader listens. */
+static const char *const FA_PART[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
+typedef struct {
+    char t[200];
+    uint32_t n;
+} fa_txt;
+static void fa_ts(fa_txt *t, const char *s)
+{
+    while (s && *s && t->n + 1u < sizeof t->t)
+        t->t[t->n++] = *s++;
+    t->t[t->n] = 0;
+}
+static void fa_ti(fa_txt *t, int v)
+{
+    char d[12];
+    int n = 0;
+    if (v < 0) {
+        fa_ts(t, "-");
+        v = -v;
+    }
+    do {
+        d[n++] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v);
+    while (n && t->n + 1u < sizeof t->t)
+        t->t[t->n++] = d[--n];
+    t->t[t->n] = 0;
+}
+static int fa_knob32(int part, int k) { return (int)(fl_eng_knob_now(part, k) * 32.0f + 0.5f); }
+static uint32_t fa_text_sum(const char *s)
+{
+    uint32_t h = 5381u;
+    while (*s)
+        h = h * 33u + (uint8_t)*s++;
+    return h;
+}
+static struct {
+    uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART];
+    uint16_t fx;
+    uint32_t msg_ms, set_sum, chord_sum;
+} fa_sp;
+static void fa_speak_part(fa_txt *t, int part)       /* "BASS, TRI BASS" */
+{
+    fa_ts(t, FA_PART[part]);
+    fa_ts(t, ", ");
+    fa_ts(t, fl_eng_patch_name(part, fl_eng_patch_now(part)));
+    if (FL.tr[part].mute)
+        fa_ts(t, ", ASLEEP");
+}
+static void fa_speak_row(fa_txt *t)                  /* "SCALE MINOR" */
+{
+    char buf[24];
+    fa_ts(t, fl_seq_set_name(FL.setup_row));
+    fa_ts(t, " ");
+    fa_ts(t, fl_seq_set_value(FL.setup_row, buf));
+}
+static void fa_speak_all(fa_txt *t)                  /* where everything stands */
+{
+    int p, any = 0;
+    fa_ts(t, APP_NAME ". ");
+    if (FL.setup) {
+        fa_ts(t, "SETUP. ");
+        fa_speak_row(t);
+        fa_ts(t, ". ");
+    }
+    fa_speak_part(t, FL.part);
+    fa_ts(t, ". ");
+    fa_ts(t, FL.rec ? (FL.run == 1 ? "COUNTING IN" : "RECORDING") : FL.run ? "PLAYING" : "STOPPED");
+    fa_ts(t, ". ");
+    fa_ti(t, FL.tempo);
+    fa_ts(t, " BPM. KEY ");
+    fa_ts(t, fl_key_name(FL.key));
+    fa_ts(t, " ");
+    fa_ts(t, fl_scale_name(FL.scale));
+    fa_ts(t, ". ");
+    if (fl_prog_get(FL.prog)->n) {
+        fa_ts(t, "PROGRESSION ");
+        fa_ts(t, fl_prog_get(FL.prog)->name);
+        fa_ts(t, ". ");
+    }
+    for (p = 0; p < FL_NPART; p++)
+        if (FL.tr[p].bars) {
+            fa_ts(t, any++ ? ", " : "LOOPS: ");
+            fa_ts(t, FA_PART[p]);
+            fa_ts(t, " ");
+            fa_ti(t, FL.tr[p].bars);
+            fa_ts(t, FL.tr[p].bars == 1 ? " BAR" : " BARS");
+        }
+    fa_ts(t, any ? "." : "NO LOOPS YET.");
+}
+static void fa_speak(uint32_t now)
+{
+    fa_txt t;
+    char buf[24];
+    int i, part = FL.part, said = 0, all;
+    uint16_t fx = (uint16_t)(FL.fx_held | FL.fx_latch);
+    uint32_t sum;
+    t.n = 0;
+    t.t[0] = 0;
+    if (!ann_on()) {
+        fa_sp.known = 0;
+        ann_tick(now);
+        return;
+    }
+    all = ann_where() || !fa_sp.known;
+    if (all) {
+        fa_speak_all(&t);
+        ann_say(t.t, 0, ANN_NOW);
+    } else {
+        if (FL.msg && FL.msg_ms != fa_sp.msg_ms) {   /* a word the player has just put on the screen */
+            const char *m = fl_seq_msg_text(buf);
+            if (FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_MUTE || FL.msg == FL_MSG_LOOP ||
+                FL.msg == FL_MSG_WIPED) {              /* (the screen shows which part: the reader is told) */
+                fa_ts(&t, FA_PART[FL.msg_part & 3]);
+                fa_ts(&t, " ");
+            }
+            fa_ts(&t, m);
+            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG)
+                ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
+            else
+                ann_say(t.t, 0, ANN_NOW);
+            said = 1;
+        }
+        if (part != fa_sp.part && !said) {
+            fa_speak_part(&t, part);
+            ann_say(t.t, 0, ANN_NOW);
+            said = 1;
+        }
+        if ((FL.rec != fa_sp.rec || FL.run != fa_sp.run) && !said) {
+            if (FL.rec && !fa_sp.rec) {
+                fa_ts(&t, FL.run == 1 ? "COUNT IN, THEN RECORD " : "RECORD ");
+                fa_ts(&t, FA_PART[part]);
+            } else if (!FL.rec && fa_sp.rec && FL.run)
+                fa_ts(&t, "RECORD OFF");
+            else if (!FL.run)
+                fa_ts(&t, "STOPPED");
+            else if (!fa_sp.run)
+                fa_ts(&t, "PLAYING");
+            ann_say(t.t, 0, ANN_NOW);                /* (nothing to say: ann_say leaves an empty text alone) */
+            said = 1;
+        }
+        if (FL.setup != fa_sp.setup && !said) {
+            if (FL.setup) {
+                fa_ts(&t, "SETUP. ");
+                fa_speak_row(&t);
+            } else
+                fa_ts(&t, "MAIN PAGE");
+            ann_say(t.t, 0, ANN_NOW);
+            said = 1;
+        }
+        if (FL.setup && !said) {
+            sum = fa_text_sum(fl_seq_set_value(FL.setup_row, buf));
+            if (FL.setup_row != fa_sp.row || sum != fa_sp.set_sum) {
+                fa_speak_row(&t);
+                ann_later(t.t, ANN_NOW, 200u, now);
+                said = 1;
+            }
+        }
+        if ((fx & ~fa_sp.fx) && !said) {             /* an effect that has just come on */
+            for (i = 0; i < 16; i++)
+                if ((fx & ~fa_sp.fx) >> i & 1u) {
+                    fa_ts(&t, t.n ? ", " : "");
+                    fa_ts(&t, fl_eng_fx_name(i));
+                }
+            ann_say(t.t, 0, ANN_NOW);
+            said = 1;
+        }
+        if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
+            for (i = 0; i < 4 && !said; i++) {
+                if (FL.fx_layer && FL.level[i] != fa_sp.level[i]) {
+                    fa_ts(&t, FA_PART[i]);
+                    fa_ts(&t, " LEVEL ");
+                    fa_ti(&t, FL.level[i]);
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                } else if (!FL.fx_layer && fa_knob32(part, i) != fa_sp.knob[i]) {
+                    fa_ts(&t, FL_KNOB_LABEL[part][i]);
+                    fa_ts(&t, " ");
+                    fa_ti(&t, fa_knob32(part, i));
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                }
+            }
+        sum = FL.chord_on && FL.chord_live ? fa_text_sum(FL.chord.name) : 0u;
+        if (sum && sum != fa_sp.chord_sum && !said)  /* a chord played by hand (the progression's are not read out) */
+            ann_later(FL.chord.name, ANN_NOW, 120u, now);
+        fa_sp.chord_sum = sum;
+    }
+    fa_sp.known = 1;
+    fa_sp.part = (uint8_t)part;
+    fa_sp.run = FL.run;
+    fa_sp.rec = FL.rec;
+    fa_sp.setup = FL.setup;
+    fa_sp.row = FL.setup_row;
+    fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(FL.setup_row, buf)) : 0u;
+    fa_sp.msg_ms = FL.msg_ms;
+    fa_sp.fx = fx;
+    for (i = 0; i < 4; i++) {
+        fa_sp.knob[i] = (uint8_t)fa_knob32(part, i);
+        fa_sp.level[i] = FL.level[i];
+    }
+    ann_tick(now);
+}
+
 /* ------------------------------------------------------------ the main loop --- */
 static void fa_lights(void)
 {
@@ -272,6 +482,7 @@ void app_frame(void)
             fl_view_draw((int)b, fa_px);
             lcd_blit(0, FL_BANDS[b].y, FL_VIEW_W, FL_BANDS[b].h, fa_px);
         }
+    fa_speak(now);
     fa_song_step(now, held);
 }
 
@@ -281,6 +492,7 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
 {
     fa_ready = 0;
     memset(&fa_sv, 0, sizeof fa_sv);
+    memset(&fa_sp, 0, sizeof fa_sp);
     fa_over_n = 0;
 }
 

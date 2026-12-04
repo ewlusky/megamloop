@@ -231,6 +231,13 @@ touch anything. Two copies are kept in turn, so that switching off in the middle
 
 **HOME held two seconds** starts a new song.
 
+## A screen reader
+
+With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
+picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
+settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, the setup page's
+row. While no reader listens nothing is sent.
+
 ## MIDI
 
 Notes 53 to 79 (F3 to G5) arriving by USB or the TRS input play the FM-1's own keys, on the chosen part. FMLOOP sends
@@ -254,7 +261,7 @@ no MIDI yet and does not follow MIDI clock.
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
 | `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, lights, where notes land |
-| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing |
+| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing; the screen reader's words |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
 

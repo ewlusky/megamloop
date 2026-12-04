@@ -9,8 +9,7 @@
  * fell. A recorded note is then stored where the player heard it: the clock's place minus lat_ms. */
 #include "fl_seq.h"
 
-void *memset(void *, int, size_t);
-void *memmove(void *, const void *, size_t);
+void *memset(void *, int, size_t);    /* (the FM-1's firmware has memset and memcpy, and no memmove) */
 
 fl_seq_t FL;
 
@@ -175,7 +174,8 @@ static int ev_insert(fl_track *T, const fl_ev *e)
         else
             hi = mid;
     }
-    memmove(&T->ev[lo + 1], &T->ev[lo], (size_t)(T->n - lo) * sizeof(fl_ev));
+    for (hi = T->n; hi > lo; hi--)      /* the later notes one place up, the last first */
+        T->ev[hi] = T->ev[hi - 1];
     T->ev[lo] = *e;
     T->n++;
     return lo;
