@@ -9,7 +9,8 @@ noodle over it.
 **Status: version 1.1.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 adds the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects.
-It passes its checks here and in fm1-base's simulator and has not been on the hardware yet. The table under "Timing"
+It passes its checks here and in fm1-base's simulator, and its package runs in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu); it has not been on the hardware yet. The table under "Timing"
 says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
@@ -352,7 +353,7 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 on a PC: one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 366 KB used, 109 KB free (the build's own report, version 1.1) |
