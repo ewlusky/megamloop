@@ -6,9 +6,11 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.0. Not yet tried on a real FM-1.** It passes its checks in fm1-base's simulator, and the package
-starts, plays and records in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The timing numbers on
-this page are the design's and the simulator's; the measurements on hardware are still to come.
+**Status: version 1.0.1. It runs on a real FM-1.** Version 1.0 was installed on one on 4 December 2026 and played
+there, by hand and over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps
+the song in the FM-1's memory. It also passes its checks in fm1-base's simulator and runs in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The table under "Timing" says which numbers were
+measured on the hardware and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -237,7 +239,8 @@ touch anything. Two copies are kept in turn, so that switching off in the middle
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, the setup page's
-row. While no reader listens nothing is sent.
+row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+which only that page shows. While no reader listens nothing is sent.
 
 ## MIDI
 
@@ -252,8 +255,28 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | in the FM-1 emulator: 28 % with the whole band, fifteen voices and effects on; no late block. On hardware: not yet |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects |
+| The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
+| The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
+
+### What the FM-1 says about itself
+
+FMLOOP keeps its own measurements, and gives them to a computer that asks over USB-MIDI. Send the SysEx message
+`F0 7D 4C 47 F7` (fm1-base's development readout); the answer is a line of text a message, and FMLOOP's own lines
+come last:
+
+```
+fmloop 1.0.1 load 28 peak 31             the load in percent of a block's time, now and the most since the last readout
+block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
+gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
+voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
+song saves 2 fails 0 run 2 lat 14        the song's writes to the flash, the transport, the LATENCY setting
+```
+
+The averages and the extremes start again with each readout, so "play something, then ask" measures that something.
+The same message works on any firmware built on fm1-base; the lines above are FMLOOP's (`app_log` in `app/app.c`).
+The numbers in this example are made up to show the form; the measured ones are in the table above.
 
 ## Building and testing
 

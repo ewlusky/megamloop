@@ -71,6 +71,9 @@ said LOOPS: DRUMS 1 BAR.
 # the setup page
 tap GLO
 said SETUP. KEY C
+# "say everything" on the setup page: the load, the voices and the late blocks that only this page shows
+where
+said LATE BLOCKS. KEY C
 turn SELECT 1
 wait 400
 said SCALE MAJOR

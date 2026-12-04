@@ -54,8 +54,11 @@ static inline void plat_lights(uint32_t b, uint32_t k, uint32_t db, uint32_t dk,
     st_lit_btn = b; st_lit_keys = k; st_dim_btn = db; st_dim_keys = dk;
 }
 static inline void plat_lights_mid(uint32_t b, uint32_t k) { (void)b; st_mid_keys = k; }
-static inline uint32_t plat_cpu_pct(void) { return 0; }
+extern uint32_t st_cpu_pct, st_t24;     /* the load the platform reports; the free-running timer, 24 ticks a microsecond */
+#define PLAT_TICKS_PER_US 24u
+static inline uint32_t plat_cpu_pct(void) { return st_cpu_pct; }
 static inline uint32_t plat_xruns(void) { return 0; }
+static inline uint32_t plat_ticks24(void) { return st_t24 += 24u * 700u; }   /* (every read 700 us after the one before) */
 static inline void lcd_sync(void) {}
 static inline void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) { (void)x, (void)y, (void)w, (void)h, (void)c; }
 static inline void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)

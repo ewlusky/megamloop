@@ -35,6 +35,14 @@ _Static_assert(FL_SR == 44100, "the FM-1 plays at 44.1 kHz");
 static volatile uint8_t fa_ready;        /* the player is set up: the tick may hand it presses */
 static uint32_t fa_keys_was, fa_btn_was; /* the panel as the tick last saw it */
 static volatile uint32_t fa_over_n;      /* blocks that took too long */
+/* the bench: what this FM-1 really does, for the development readout (app_log). Kept by the audio interrupt in the
+ * timer's own ticks (24 a microsecond): two reads of a register a block */
+static struct {
+    uint32_t t0, live;                   /* when the block before began; there was one */
+    uint32_t n, sum32, max;              /* blocks since the last readout; their making: the sum in 32s of a tick */
+    uint32_t gap_min, gap_max;           /* from one block's beginning to the next's */
+    uint32_t voices_max, pct_max;        /* (the main loop's: the most it saw) */
+} fa_bn;
 static uint16_t fa_px[FL_VIEW_W * FL_BAND_MAXH];     /* one band of the picture: drawn, sent, drawn again */
 
 /* ----------------------------------------------------------------- the panel --- */
@@ -59,8 +67,17 @@ void app_tick(void)                      /* timer interrupt, every millisecond *
 /* ----------------------------------------------------------------- the sound --- */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t pkt, now = plat_ms();
+    uint32_t pkt, now = plat_ms(), t0 = plat_ticks24(), d;
     int port;
+    if (fa_bn.live) {                    /* the bench: are the blocks asked for evenly? */
+        d = t0 - fa_bn.t0;
+        if (d < fa_bn.gap_min || !fa_bn.gap_min)
+            fa_bn.gap_min = d;
+        if (d > fa_bn.gap_max)
+            fa_bn.gap_max = d;
+    }
+    fa_bn.t0 = t0;
+    fa_bn.live = 1;
     while (plat_midi_in(&pkt, &port)) {  /* a keyboard on USB or the MIDI jack plays the FM-1's own keys, F3 to G5 */
         uint32_t st = (pkt >> 8) & 0xF0u, note = (pkt >> 16) & 0x7Fu, vel = (pkt >> 24) & 0x7Fu;
         if ((st == 0x90u || st == 0x80u) && note >= FL_KEY0 && note < FL_KEY0 + FL_NKEY) {
@@ -70,6 +87,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
     }
     fl_seq_render(lr, n, (float)master_q12 * (1.0f / 4096.0f), now);
+    d = plat_ticks24() - t0;             /* the bench: how long the block took to make */
+    if (d > fa_bn.max)
+        fa_bn.max = d;
+    if (fa_bn.n >> 20)                   /* (nobody has read for a hundred minutes: a new average, the same maxima) */
+        fa_bn.n = fa_bn.sum32 = 0;
+    fa_bn.sum32 += d >> 5;
+    fa_bn.n++;
 }
 
 void app_overload(void) { fa_over_n = fa_over_n + 1u; }
@@ -300,8 +324,14 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup) {
-        fa_ts(t, "SETUP. ");
+    if (FL.setup) {                      /* (the setup page's own two lines too: the load is on no other page) */
+        fa_ts(t, "SETUP. LOAD ");
+        fa_ti(t, (int)plat_cpu_pct());
+        fa_ts(t, " PERCENT, ");
+        fa_ti(t, fl_eng_voices());
+        fa_ts(t, " VOICES, ");
+        fa_ti(t, (int)(plat_xruns() + fa_over_n));
+        fa_ts(t, " LATE BLOCKS. ");
         fa_speak_row(t);
         fa_ts(t, ". ");
     }
@@ -444,6 +474,64 @@ static void fa_speak(uint32_t now)
     ann_tick(now);
 }
 
+/* ----------------------------------------------------------------- the bench --- */
+/* The development readout (fm1-base: F0 7D 4C 47 F7 over USB-MIDI is answered a line a frame) ends with these lines,
+ * 40 characters at most each. They are measurements of this FM-1, not of a model: how long a block of sound takes to
+ * make against the 5805 microseconds it has, how evenly the blocks are asked for, and what went wrong. The averages
+ * and the extremes start again with every readout, so "play something, then read" measures that something. */
+void app_log(void (*line)(const char *t))
+{
+    fa_txt t;
+    uint32_t f = plat_lock(), n = fa_bn.n, sum32 = fa_bn.sum32, mx = fa_bn.max, g0 = fa_bn.gap_min, g1 = fa_bn.gap_max;
+    uint32_t vmax = fa_bn.voices_max, pmax = fa_bn.pct_max;
+    fa_bn.n = fa_bn.sum32 = fa_bn.max = fa_bn.gap_min = fa_bn.gap_max = fa_bn.voices_max = fa_bn.pct_max = 0;
+    plat_unlock(f);
+    t.n = 0;
+    fa_ts(&t, "fmloop ");
+#ifdef APP_VERSION
+    fa_ts(&t, APP_VERSION);
+#endif
+    fa_ts(&t, " load ");
+    fa_ti(&t, (int)plat_cpu_pct());
+    fa_ts(&t, " peak ");
+    fa_ti(&t, (int)pmax);
+    line(t.t);
+    t.n = 0;
+    fa_ts(&t, "block us avg ");                      /* (a 32nd of a tick is 4/3 of a microsecond) */
+    fa_ti(&t, n ? (int)(sum32 / n * 4u / 3u) : 0);
+    fa_ts(&t, " max ");
+    fa_ti(&t, (int)(mx / PLAT_TICKS_PER_US));
+    fa_ts(&t, " n ");
+    fa_ti(&t, (int)n);
+    line(t.t);
+    t.n = 0;
+    fa_ts(&t, "gap us min ");
+    fa_ti(&t, (int)(g0 / PLAT_TICKS_PER_US));
+    fa_ts(&t, " max ");
+    fa_ti(&t, (int)(g1 / PLAT_TICKS_PER_US));
+    line(t.t);
+    t.n = 0;
+    fa_ts(&t, "voices ");
+    fa_ti(&t, fl_eng_voices());
+    fa_ts(&t, " peak ");
+    fa_ti(&t, (int)vmax);
+    fa_ts(&t, " late ");
+    fa_ti(&t, (int)plat_xruns());
+    fa_ts(&t, " over ");
+    fa_ti(&t, (int)fa_over_n);
+    line(t.t);
+    t.n = 0;
+    fa_ts(&t, "song saves ");
+    fa_ti(&t, (int)fa_sv.saves);
+    fa_ts(&t, " fails ");
+    fa_ti(&t, (int)fa_sv.fails);
+    fa_ts(&t, " run ");
+    fa_ti(&t, FL.run);
+    fa_ts(&t, " lat ");
+    fa_ti(&t, FL.lat_ms);
+    line(t.t);
+}
+
 /* ------------------------------------------------------------ the main loop --- */
 static void fa_lights(void)
 {
@@ -474,7 +562,12 @@ void app_frame(void)
         }
     }
     fa_lights();
-    fl_view_stats((int)plat_cpu_pct(), (int)(plat_xruns() + fa_over_n));
+    b = plat_cpu_pct();
+    if (b > fa_bn.pct_max)
+        fa_bn.pct_max = b;
+    if ((uint32_t)fl_eng_voices() > fa_bn.voices_max)
+        fa_bn.voices_max = (uint32_t)fl_eng_voices();
+    fl_view_stats((int)b, (int)(plat_xruns() + fa_over_n));
     fl_view_tick(now);
     for (b = 0; b < FL_NBAND; b++)
         if (fl_view_dirty((int)b)) {
@@ -494,6 +587,7 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
     memset(&fa_sv, 0, sizeof fa_sv);
     memset(&fa_sp, 0, sizeof fa_sp);
     fa_over_n = 0;
+    memset(&fa_bn, 0, sizeof fa_bn);
 }
 
 int app_expect(const char *what, int *got)

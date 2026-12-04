@@ -16,6 +16,7 @@ int st_ann_on, st_ann_where;
 char st_said[8192];
 long st_said_n;
 struct st_later_s st_later;
+uint32_t st_cpu_pct, st_t24;
 
 #include "../../app/app.h"
 #include "../../app/app.c"
