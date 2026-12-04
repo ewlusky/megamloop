@@ -206,20 +206,37 @@ int main(int argc, char **argv)
     run_to(t0 + 10 * FL_BAR + 1300);
     shot("lead-grown");
 
-    /* the effects: one held, one that stays */
+    /* the effect keys: one locked with knob 4, one held with its own knobs turned, one given another effect; then
+       FX alone (the four levels); then what stays when FX is let go */
     add(world, 1, FL_B_FX, 1);
     run_ms(60);
     add(world, 0, wk(3), 1);
-    add(world + 2000, 0, wk(3), 0);
-    add(world + 6000, 0, wk(3), 1);
-    add(world + 9000, 0, wk(3), 0);
-    run_ms(400);
+    run_ms(200);
+    turn(FL_E_K4, 1);
+    run_ms(200);
+    add(world, 0, wk(3), 0);
+    run_ms(200);
     add(world, 0, wk(9), 1);
+    run_ms(100);
+    turn(FL_E_K1, -8);
+    turn(FL_E_K3, 2);
     run_ms(300);
     shot("effects");
     add(world, 0, wk(9), 0);
-    add(world, 1, FL_B_FX, 0);
+    run_ms(100);
+    add(world, 0, wk(15), 1);
+    run_ms(100);
+    turn(FL_E_SELECT, -3);
+    run_ms(300);
+    shot("effect-swapped");
+    add(world, 1, FL_B_HOME, 1);                 /* HOME: that key as it came */
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 0);
+    run_ms(200);
+    add(world, 0, wk(15), 0);
     run_ms(1300);
+    shot("effect-levels");
+    add(world, 1, FL_B_FX, 0);
+    run_ms(300);
     shot("effect-stays");
 
     /* DRUMS asleep */
@@ -249,6 +266,25 @@ int main(int argc, char **argv)
     add(world, 0, wk(5), 0);
     add(world, 0, 10, 0);
     run_ms(200);
+
+    /* the sections: SEQ tapped in the middle of a bar, B waits for the line and the drums fill up to it; then B,
+       which is the same as A; then SEQ held: the part buttons as A, B, C and FILL */
+    {
+        int32_t line = (FL.tick / FL_BAR + 1) * FL_BAR;
+        run_to(line + 1500);
+        tap(FL_B_SEQ);
+        run_to(line + 2900);
+        shot("section-waits");
+        while (FL.sec != 1)
+            run_ms(20);
+        run_ms(260);
+        shot("section-b");
+        add(world, 1, FL_B_SEQ, 1);
+        run_ms(700);
+        shot("sections-held");
+        add(world, 1, FL_B_SEQ, 0);
+        run_ms(100);
+    }
 
     /* the setup page */
     tap(FL_B_GLO);

@@ -400,23 +400,133 @@ static void t_prog(void)
 
 static void t_fx(void)
 {
-    printf("effects: held, latched, let go\n");
+    static const int WKEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+    static uint8_t song[FL_SONG_MAX];
+    char nb[12], mb[32];
+    int n, tempo, k;
+    float knob;
+    printf("effects: a key's effect, its three knobs, the lock, another effect for the key, as new, the song\n");
     fresh();
     add(world, 1, FL_B_FX, 1); run_ms(30);
     key_now(K_C4, 1); run_ms(30);        /* the fifth white key: HALF */
     ok(fl_eng_fx_mask() == 1u << FL_FX_HALF, "HALF while its key is down", fl_eng_fx_mask(), 1u << FL_FX_HALF);
+    ok(FL.fx_focus == 5, "the knobs are that key's", FL.fx_focus, 5);
     key_now(K_C4, 0); run_ms(30);
     ok(fl_eng_fx_mask() == 0, "off with the key", fl_eng_fx_mask(), 0);
-    run_ms(400);
-    key_now(K_F3, 1); run_ms(50); key_now(K_F3, 0); run_ms(50);
-    key_now(K_F3, 1); run_ms(50); key_now(K_F3, 0); run_ms(50);
-    ok(fl_eng_fx_mask() == 1u << FL_FX_STUT4, "tapped twice: it stays", fl_eng_fx_mask(), 1);
-    turn(FL_E_K2, -6);
-    ok(FL.level[FL_BASS] == 16, "FX held: knob 2 is the bass level", FL.level[FL_BASS], 16);
+    ok(FL.fx_focus == 0, "and the knobs are nobody's", FL.fx_focus, 0);
+    /* two keys with the same effect: the one pressed last gives it its values */
+    key_now(WKEY[0], 1); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_REPEAT && fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 1, "REPEAT 4: a quarter",
+       fl_eng_fx_par_now(FL_FX_REPEAT, 0), 1);
+    key_now(WKEY[1], 1); run_ms(30);
+    ok(fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 3, "REPEAT 8 pressed over it: an eighth", fl_eng_fx_par_now(FL_FX_REPEAT, 0), 3);
+    ok(!strcmp(fl_seq_fx_label(1, nb), "REPEAT 8"), "it is called REPEAT 8", nb[7], '8');
+    key_now(WKEY[1], 0); run_ms(30);
+    ok(fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 1 && FL.fx_focus == 1, "let go: the quarter again, and its knobs",
+       fl_eng_fx_par_now(FL_FX_REPEAT, 0), 1);
+    key_now(WKEY[0], 0); run_ms(30);
+    /* the three knobs of the key held */
+    knob = fl_eng_knob_now(FL.part, 0);
+    key_now(WKEY[8], 1); run_ms(30);     /* LOW PASS */
+    turn(FL_E_K1, 4);
+    ok(FL.fx_slot[8].v[0] == 10 && fl_eng_fx_par_now(FL_FX_LOWPASS, 0) == 10, "knob 1: its CUTOFF", FL.fx_slot[8].v[0], 10);
+    turn(FL_E_K1, -100);
+    ok(FL.fx_slot[8].v[0] == 0, "which stops at its end", FL.fx_slot[8].v[0], 0);
+    turn(FL_E_K2, 5);
+    ok(fl_eng_fx_par_now(FL_FX_LOWPASS, 1) == 15, "knob 2: its RESONANCE", fl_eng_fx_par_now(FL_FX_LOWPASS, 1), 15);
+    turn(FL_E_K3, 10);
+    ok(fl_eng_fx_par_now(FL_FX_LOWPASS, 2) == 5, "knob 3: its SWEEP, a list of six", fl_eng_fx_par_now(FL_FX_LOWPASS, 2), 5);
+    ok(fl_eng_knob_now(FL.part, 0) == knob && FL.level[0] == 22, "the part's own knob and the levels stay", FL.level[0], 22);
+    /* knob 4: right locks, left frees */
+    turn(FL_E_K4, 1);
+    ok(FL.fx_latch == 1u << 8 && FL.msg == FL_MSG_LOCK, "knob 4 to the right: locked", FL.fx_latch, 1 << 8);
+    turn(FL_E_K4, 3);
+    ok(FL.fx_latch == 1u << 8, "further right: still locked", FL.fx_latch, 1 << 8);
+    key_now(WKEY[8], 0); run_ms(30);
     add(world, 1, FL_B_FX, 0); run_ms(30);
-    ok(fl_eng_fx_mask() == 1u << FL_FX_STUT4, "still on with FX let go", fl_eng_fx_mask(), 1);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "on with the key and FX let go", fl_eng_fx_mask(), 1u << FL_FX_LOWPASS);
+    turn(FL_E_K4, -1);
+    ok(FL.fx_latch == 1u << 8, "no key held: knob 4 is the part's own again", FL.fx_latch, 1 << 8);
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[8], 1); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "its key again: it stays on (now its knobs can be turned)", fl_eng_fx_mask(), 0);
+    turn(FL_E_K4, -1);
+    ok(FL.fx_latch == 0 && FL.msg == FL_MSG_FREE, "knob 4 to the left: free", FL.fx_latch, 0);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "on while the key is down", fl_eng_fx_mask(), 1u << FL_FX_LOWPASS);
+    key_now(WKEY[8], 0); run_ms(30);
+    ok(fl_eng_fx_mask() == 0, "and off with it", fl_eng_fx_mask(), 0);
+    key_now(WKEY[9], 1); run_ms(30);     /* another key's knob while that word is still on the screen */
+    turn(FL_E_K1, 1);
+    turn(FL_E_K1, -1);
+    ok(FL.msg == FL_MSG_FREE && !strcmp(fl_seq_msg_text(mb), "LOW PASS FREE"), "the word on the screen keeps its own key",
+       FL.msg_fx, 8);
+    key_now(WKEY[9], 0); run_ms(30);
+    /* SELECT: another effect for the key, round the pool */
+    tempo = FL.tempo;
+    key_now(WKEY[15], 1); run_ms(30);    /* SOLO */
+    ok(fl_eng_fx_mask() == 1u << FL_FX_SOLO, "the last key: SOLO", fl_eng_fx_mask(), 1u << FL_FX_SOLO);
+    turn(FL_E_K1, 2);
+    turn(FL_E_SELECT, 1);
+    ok(FL.fx_slot[15].type == FL_FX_HARMONY && fl_eng_fx_mask() == 1u << FL_FX_HARMONY, "SELECT: the next effect, on at once",
+       FL.fx_slot[15].type, FL_FX_HARMONY);
+    ok(FL.fx_slot[15].v[0] == fl_eng_fx_def(FL_FX_HARMONY)->p[0].def, "with its own first values", FL.fx_slot[15].v[0], 7);
+    ok(FL.tempo == tempo && FL.msg == FL_MSG_FXSWAP, "the tempo is left alone", FL.tempo, tempo);
+    turn(FL_E_SELECT, 1);
+    ok(FL.fx_slot[15].type == FL_FX_REPEAT, "round to the first", FL.fx_slot[15].type, FL_FX_REPEAT);
+    turn(FL_E_SELECT, -2);
+    ok(FL.fx_slot[15].type == FL_FX_SOLO && FL.fx_slot[15].v[0] == 0, "and back: SOLO as it starts", FL.fx_slot[15].type, FL_FX_SOLO);
+    turn(FL_E_SELECT, -4);
+    ok(FL.fx_slot[15].type == FL_FX_ROBOT, "four back: ROBOT", FL.fx_slot[15].type, FL_FX_ROBOT);
+    turn(FL_E_K2, 7);
+    turn(FL_E_K4, 1);
+    /* HOME with a key held: that key as it came, and only that */
     tap(FL_B_HOME);
-    ok(fl_eng_fx_mask() == 0, "HOME lets everything go", fl_eng_fx_mask(), 0);
+    ok(FL.fx_slot[15].type == FL_FX_SOLO && FL.msg == FL_MSG_ASNEW, "HOME with the key held: the key as it came",
+       FL.fx_slot[15].type, FL_FX_SOLO);
+    ok(FL.fx_latch == 1u << 15 && fl_eng_fx_mask() == 1u << FL_FX_SOLO, "still locked, now as SOLO", FL.fx_latch, 1 << 15);
+    key_now(WKEY[15], 0); run_ms(30);
+    /* no key held: the knobs are the levels, SELECT the tempo, HOME lets all go */
+    turn(FL_E_K2, -6);
+    ok(FL.level[FL_BASS] == 16, "FX held, no key: knob 2 is the bass level", FL.level[FL_BASS], 16);
+    turn(FL_E_SELECT, 3);
+    ok(FL.tempo == tempo + 3, "and SELECT the tempo", FL.tempo, tempo + 3);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_SOLO, "the locked one is on with FX let go", fl_eng_fx_mask(), 1u << FL_FX_SOLO);
+    tap(FL_B_HOME);
+    ok(fl_eng_fx_mask() == 0 && FL.fx_latch == 0, "HOME lets everything go", fl_eng_fx_mask(), 0);
+    /* the song keeps what each key holds; a song of version 1.0 (it ends before the keys) gives the keys as they come */
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[3], 1); run_ms(30);
+    turn(FL_E_SELECT, 2);                /* BOUNCE -> DOUBLE */
+    turn(FL_E_K1, 2);
+    key_now(WKEY[3], 0); run_ms(30);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
+    ok(FL.fx_slot[3].type == FL_FX_DOUBLE && FL.fx_slot[3].v[0] == 3, "a key changed", FL.fx_slot[3].type, FL_FX_DOUBLE);
+    n = fl_seq_save(song, (int)sizeof song);
+    ok(n > 0 && n <= FL_SONG_MAX, "the song fits", n, FL_SONG_MAX);
+    fresh();
+    ok(FL.fx_slot[3].type == FL_FX_BOUNCE, "a new song: the keys as they come", FL.fx_slot[3].type, FL_FX_BOUNCE);
+    ok(fl_seq_load(song, n) > 0 && FL.fx_slot[3].type == FL_FX_DOUBLE && FL.fx_slot[3].v[0] == 3 && FL.fx_slot[3].v[1] == 2,
+       "loaded: the key as it was left", FL.fx_slot[3].type, FL_FX_DOUBLE);
+    for (k = 0; k < 3; k++)
+        ok(FL.fx_slot[k].type == FL_FX_REPEAT && FL.fx_slot[k].v[0] == 1 + 2 * k, "the three REPEATs", FL.fx_slot[k].v[0], 1 + 2 * k);
+    ok(fl_seq_load(song, n - 3 - 4 * FL_NFXKEY) > 0 && FL.fx_slot[3].type == FL_FX_BOUNCE, "a song of version 1.0: the keys as they come",
+       FL.fx_slot[3].type, FL_FX_BOUNCE);
+    song[n - 4 * FL_NFXKEY] = 200;       /* an effect this version does not know, a value past its list's end */
+    song[n - 4 * FL_NFXKEY + 4 + 1] = 99;
+    ok(fl_seq_load(song, n) > 0 && FL.fx_slot[0].type == FL_FX_REPEAT && FL.fx_slot[1].v[0] == 3, "a song with nonsense in it: those keys as they come",
+       FL.fx_slot[1].v[0], 3);
+    /* HOME held with FX: all sixteen keys as they came, the loops left alone */
+    fl_seq_load(song, n - 4 * FL_NFXKEY + 8);    /* (two keys read, the rest as they come) */
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[5], 1); run_ms(30);
+    turn(FL_E_SELECT, 5);
+    key_now(WKEY[5], 0); run_ms(30);
+    ok(FL.fx_slot[5].type != FL_FX_SCRATCH, "a key changed", FL.fx_slot[5].type, FL_FX_SCRATCH);
+    hold(FL_B_HOME, 2100);
+    ok(FL.fx_slot[5].type == FL_FX_SCRATCH && FL.msg == FL_MSG_FXNEW, "FX and HOME held: every key as it came",
+       FL.fx_slot[5].type, FL_FX_SCRATCH);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
 }
 
 static void t_roll_and_song(void)
@@ -451,6 +561,226 @@ static void t_roll_and_song(void)
     ok(FL.tempo == 140 && fl_seq_notes(FL_DRUMS) == notes && FL.tr[FL_DRUMS].bars == 1, "the same song", FL.tempo, 140);
     ok(fl_eng_patch_now(FL_DRUMS) == 2, "the same kit", fl_eng_patch_now(FL_DRUMS), 2);
     sorted("in order");
+    fresh();                             /* the song as 1.1 wrote it (no sections' block), and as 1.0 did (no effect keys) */
+    ok(fl_seq_load(song, n - 8) == n - 8, "a song of version 1.1 loaded", 0, 0);
+    ok(FL.tempo == 140 && fl_seq_notes(FL_DRUMS) == notes && FL.sec_own == 1, "the same song, in section A", FL.sec_own, 1);
+    fresh();
+    ok(fl_seq_load(song, n - 8 - 3 - 4 * FL_NFXKEY) == n - 8 - 3 - 4 * FL_NFXKEY, "a song of version 1.0 loaded", 0, 0);
+    ok(FL.tempo == 140 && fl_seq_notes(FL_DRUMS) == notes, "the same song", FL.tempo, 140);
+}
+
+/* SEQ held, another button tapped, SEQ let go */
+static void seq_with(int b)
+{
+    add(world, 1, FL_B_SEQ, 1);
+    add(world + 0.03 * FL_SR, 1, b, 1);
+    add(world + 0.08 * FL_SR, 1, b, 0);
+    add(world + 0.12 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(160);
+}
+static uint32_t seen;                   /* the drums that sounded on the way */
+/* on until the next bar line is `past` ticks behind (the clock may start again at the line) */
+static void to_line(int32_t past)
+{
+    int32_t line = (FL.tick / FL_BAR + 1) * FL_BAR, prev = FL.tick;
+    int again = 0;
+    seen = 0;
+    while (FL.run) {
+        block();
+        seen |= FL.drum_lit;
+        if (FL.tick < prev)
+            again = 1;
+        prev = FL.tick;
+        if (again ? FL.tick >= past : FL.tick >= line + past)
+            break;
+    }
+}
+static void t_sections(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    char buf[32];
+    int n, i;
+    printf("sections: A, B and C, the change at the bar line, the fill, what each keeps for itself\n");
+    fresh();
+    FL.countin = 0;
+    ok(FL.sec == 0 && FL.sec_own == 1 && fl_seq_sec_src() == 0, "a new song is in A, the only section of its own", FL.sec_own, 1);
+    tap(FL_B_SEL);                       /* the drums: a loop of one bar */
+    tap(FL_B_REC);
+    ok(fl_seq_click_on(), "no drums yet: the click sounds", fl_seq_click_on(), 1);
+    key_at(0, K_F3, 200);
+    key_at(1920, K_A3, 200);
+    tap_at(FL_BAR - 100, FL_B_REC);
+    run_to(FL_BAR + 300);
+    ok(FL.tr[FL_DRUMS].bars == 1 && fl_seq_notes(FL_DRUMS) == 2, "the drums' loop", fl_seq_notes(FL_DRUMS), 2);
+    ok(!fl_seq_click_on(), "the drums give the time: the click is quiet", fl_seq_click_on(), 0);
+    tap(FL_B_SEL);                       /* asleep: the click is back; awake again */
+    ok(fl_seq_click_on(), "drums asleep: the click again", fl_seq_click_on(), 1);
+    tap(FL_B_SEL);
+    FL.click = FL_CLICK_ON;
+    ok(fl_seq_click_on(), "CLICK ON: always", fl_seq_click_on(), 1);
+    FL.click = FL_CLICK_OFF;
+    ok(!fl_seq_click_on(), "CLICK OFF: never while it plays", fl_seq_click_on(), 0);
+    FL.click = FL_CLICK_AUTO;
+
+    run_to(FL_BAR + 1700);               /* SEQ tapped in the middle of a bar */
+    tap(FL_B_SEQ);
+    ok(FL.sec == 0 && FL.sec_next == 2, "SEQ: B waits for the bar line", FL.sec_next, 2);
+    ok(FL.fill == 1, "and the drums fill up to it", FL.fill, 1);
+    is("the word", fl_seq_msg_text(buf), "NEXT BAR: B");
+    to_line(150);
+    ok(FL.sec == 1 && FL.sec_next == 0, "at the line: B", FL.sec, 1);
+    ok(FL.tick < 300, "which starts from its top", FL.tick, 150);
+    ok(FL.fill == 0, "the fill is over", FL.fill, 0);
+    ok((seen & 0x700u) && (seen & 0x800u), "the fill went down the toms and ended in a crash", seen, 0xF00);
+    ok(fl_seq_sec_src() == 0 && FL.sec_own == 1, "B has nothing of its own: it plays A's loops", FL.sec_own, 1);
+    ok(FL.tr[FL_DRUMS].bars == 1 && fl_seq_notes(FL_DRUMS) == 2, "so nothing dropped out", fl_seq_notes(FL_DRUMS), 2);
+    is("the word", fl_seq_msg_text(buf), "B, SAME AS A");
+
+    tap(FL_B_ARP);                       /* a beat for B's drums: now B is its own */
+    ok(FL.sec_own == 3 && fl_seq_sec_src() == 1, "something changed in B: it has loops of its own", FL.sec_own, 3);
+    ok(FL.tr[FL_DRUMS].style == 1 && fl_seq_notes(FL_DRUMS) == 2, "with A's loop in them, and the beat", FL.tr[FL_DRUMS].style, 1);
+    turn(FL_E_ALGO, 3);
+    ok(FL.prog == 3, "and a progression", FL.prog, 3);
+    tap(FL_B_SEQ);                       /* back to A */
+    ok(FL.sec_next == 1 && FL.fill == 1, "SEQ again: A waits, a fill plays", FL.sec_next, 1);
+    to_line(150);
+    ok(FL.sec == 0 && fl_seq_sec_src() == 0, "A", FL.sec, 0);
+    ok(FL.tr[FL_DRUMS].style == 0 && FL.prog == 0, "A kept its own: no beat, no progression", FL.prog, 0);
+    is("the word", fl_seq_msg_text(buf), "SECTION A");
+
+    tap(FL_B_SEQ);                       /* a change called off */
+    tap(FL_B_SEQ);
+    ok(FL.sec_next == 0, "SEQ twice: called off", FL.sec_next, 0);
+    is("the word", fl_seq_msg_text(buf), "STAYS IN A");
+    to_line(150);
+    ok(FL.sec == 0 && FL.tick > FL_BAR, "it stayed in A and the clock went on", FL.sec, 0);
+
+    seq_with(FL_B_ENV);                  /* SEQ held, ENV: B, with no fill */
+    ok(FL.sec_next == 2 && FL.fill == 0, "SEQ with ENV: B waits, no fill", FL.fill, 0);
+    ok(FL.part == FL_DRUMS && !FL.tr[FL_DRUMS].mute, "the part button did not choose or mute a part", FL.part, 0);
+    to_line(150);
+    ok(FL.sec == 1 && FL.prog == 3 && FL.tr[FL_DRUMS].style == 1, "B again: its beat and its progression", FL.prog, 3);
+    ok(!(seen & 0x800u), "no crash without a fill", seen, 0);
+
+    n = FL.tick;
+    seq_with(FL_B_EDIT);                 /* SEQ held, EDIT: a fill, and the song stays */
+    ok(FL.fill == 1 && FL.sec_next == 0, "SEQ with EDIT: a fill alone", FL.fill, 1);
+    to_line(150);
+    ok(FL.sec == 1 && FL.fill == 0 && FL.tick > n, "it stayed in B, the clock went on", FL.sec, 1);
+    ok(seen & 0x800u, "the crash on the line", seen, 0x800);
+
+    add(world, 1, FL_B_SEQ, 1);          /* SEQ held long and let go: only a look */
+    add(world + 0.8 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(100);
+    ok(FL.seq_held == 1, "SEQ is held", FL.seq_held, 1);
+    run_ms(800);
+    ok(FL.seq_held == 0 && FL.sec_next == 0 && FL.fill == 0, "held and let go: nothing", FL.sec_next, 0);
+
+    tap(FL_B_EDIT);                      /* the lead; REC goes with the hand into C */
+    tap(FL_B_OCTUP);
+    tap(FL_B_REC);
+    run_ms(60);
+    key_now(K_C4, 1);
+    run_ms(200);
+    key_now(K_C4, 0);
+    run_ms(100);
+    ok(fl_seq_notes(FL_LEAD) == 1 && FL.tr[FL_LEAD].rec == 2, "a first take on B's lead", fl_seq_notes(FL_LEAD), 1);
+    seq_with(FL_B_LFO);
+    to_line(150);
+    ok(FL.sec == 2 && fl_seq_sec_src() == 1, "C, the same as B", FL.sec, 2);
+    ok(FL.tr[FL_LEAD].bars >= 1, "the take ended at the line: a loop", FL.tr[FL_LEAD].bars, 1);
+    ok(FL.rec == 1 && FL.tr[FL_LEAD].rec == 3, "REC is still on, for a layer", FL.tr[FL_LEAD].rec, 3);
+    ok(FL.sec_own == 3, "C has nothing of its own yet", FL.sec_own, 3);
+    run_ms(300);
+    key_now(K_E4, 1);
+    run_ms(200);
+    key_now(K_E4, 0);
+    run_ms(100);
+    ok(FL.sec_own == 7 && fl_seq_sec_src() == 2, "a note recorded in C: C is its own", FL.sec_own, 7);
+    ok(fl_seq_notes(FL_LEAD) == 2, "B's note and the new one", fl_seq_notes(FL_LEAD), 2);
+    tap(FL_B_REC);
+    tap(FL_B_ENV);                       /* the bass asleep in C only */
+    tap(FL_B_ENV);
+    ok(FL.tr[FL_BASS].mute == 1, "the bass asleep in C", FL.tr[FL_BASS].mute, 1);
+    seq_with(FL_B_ENV);
+    to_line(150);
+    ok(FL.sec == 1 && fl_seq_notes(FL_LEAD) == 1 && !FL.tr[FL_BASS].mute, "B: its one note, its bass awake", fl_seq_notes(FL_LEAD), 1);
+    ok(FL.tr[FL_LEAD].oct == 2, "the octave belongs to the whole song", FL.tr[FL_LEAD].oct, 2);
+
+    tap(FL_B_PLAY);                      /* stopped: a change is made at once */
+    ok(FL.run == 0, "stopped", FL.run, 0);
+    tap(FL_B_SEQ);
+    ok(FL.sec == 2 && FL.fill == 0, "stopped, SEQ: C at once (it was there before), no fill", FL.sec, 2);
+    seq_with(FL_B_SEL);
+    ok(FL.sec == 0, "stopped, SEQ with SEL: A at once", FL.sec, 0);
+
+    n = fl_seq_save(song, sizeof song);  /* the song with its sections */
+    ok(n > 0 && n <= FL_SONG_MAX, "saved bytes", n, 1);
+    fresh();
+    ok(fl_seq_load(song, n) == n, "loaded", 0, 0);
+    ok(FL.sec == 0 && FL.sec_own == 7, "three sections of their own, the song opens in A", FL.sec_own, 7);
+    ok(FL.prog == 0 && FL.tr[FL_DRUMS].style == 0 && fl_seq_notes(FL_DRUMS) == 2 && fl_seq_notes(FL_LEAD) == 0, "A as it was", FL.prog, 0);
+    seq_with(FL_B_ENV);
+    ok(FL.sec == 1 && FL.prog == 3 && FL.tr[FL_DRUMS].style == 1 && fl_seq_notes(FL_LEAD) == 1, "B as it was", FL.prog, 3);
+    seq_with(FL_B_LFO);
+    ok(FL.sec == 2 && FL.tr[FL_BASS].mute == 1 && fl_seq_notes(FL_LEAD) == 2, "C as it was", fl_seq_notes(FL_LEAD), 2);
+    sorted("in order");
+    for (i = 4; i < n; i += 97) {        /* a song cut short anywhere is refused or read, never run past */
+        fresh();
+        fl_seq_load(song, i);
+    }
+    fresh();
+    ok(fl_seq_load(song, n) == n, "loaded again", 0, 0);
+
+    seq_with(FL_B_ENV);                  /* SEQ and HOME held: only this section keeps its loops */
+    add(world, 1, FL_B_SEQ, 1);
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 1);
+    add(world + 2.2 * FL_SR, 1, FL_B_HOME, 0);
+    add(world + 2.3 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(2400);
+    ok(FL.sec == 1 && FL.sec_own == 2, "only B kept", FL.sec_own, 2);
+    is("the word", fl_seq_msg_text(buf), "ONLY B KEPT");
+    ok(FL.tr[FL_DRUMS].bars == 1, "the loops were not wiped (HOME alone held does that)", FL.tr[FL_DRUMS].bars, 1);
+    add(world, 1, FL_B_SEQ, 1);          /* the same again, with nothing changed since: the others have theirs back */
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 1);
+    add(world + 2.2 * FL_SR, 1, FL_B_HOME, 0);
+    add(world + 2.3 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(2400);
+    ok(FL.sec == 1 && FL.sec_own == 7, "taken back: all three have their own again", FL.sec_own, 7);
+    is("the word", fl_seq_msg_text(buf), "OTHERS BACK");
+    seq_with(FL_B_LFO);
+    ok(FL.sec == 2 && fl_seq_sec_src() == 2 && FL.tr[FL_BASS].mute == 1 && fl_seq_notes(FL_LEAD) == 2, "C as it was before",
+       fl_seq_notes(FL_LEAD), 2);
+    seq_with(FL_B_ENV);
+    add(world, 1, FL_B_SEQ, 1);          /* and given up once more */
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 1);
+    add(world + 2.2 * FL_SR, 1, FL_B_HOME, 0);
+    add(world + 2.3 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(2400);
+    ok(FL.sec == 1 && FL.sec_own == 2, "only B kept again", FL.sec_own, 2);
+    seq_with(FL_B_SEL);
+    ok(FL.sec == 0 && fl_seq_sec_src() == 1 && FL.prog == 3, "A is the same as B again", FL.prog, 3);
+    n = fl_seq_save(song, sizeof song);  /* a song whose A is not its own */
+    fresh();
+    ok(fl_seq_load(song, n) == n, "loaded", 0, 0);
+    ok(FL.sec == 1 && FL.sec_own == 2 && FL.prog == 3 && fl_seq_notes(FL_LEAD) == 1, "it opens in B, its only section", FL.sec_own, 2);
+
+    tap(FL_B_SEQ);                       /* C, which has nothing of its own: a loop wiped there is not wiped in B */
+    ok(FL.sec == 2 && fl_seq_sec_src() == 1, "C, the same as B", FL.sec, 2);
+    tap(FL_B_SEL);
+    hold(FL_B_SEL, 900);
+    ok(FL.sec_own == 6 && !FL.tr[FL_DRUMS].bars, "the drums wiped in C: C is its own", FL.sec_own, 6);
+    ok(fl_seq_notes(FL_LEAD) == 1, "with the lead it had from B", fl_seq_notes(FL_LEAD), 1);
+    tap(FL_B_SEQ);
+    ok(FL.sec == 1 && FL.tr[FL_DRUMS].bars == 1, "B still has its drums", FL.tr[FL_DRUMS].bars, 1);
+
+    hold(FL_B_HOME, 2100);               /* a new song: A alone */
+    ok(FL.sec == 0 && FL.sec_own == 1 && fl_seq_sec_src() == 0, "a new song is in A", FL.sec, 0);
+    ok(!FL.tr[FL_DRUMS].bars && !FL.prog, "with nothing in it", FL.tr[FL_DRUMS].bars, 0);
+    tap(FL_B_SEL);
+    hold(FL_B_REC, 700);
+    ok(FL.tr[FL_DRUMS].bars == 1, "REC held brings the drums' loop back", FL.tr[FL_DRUMS].bars, 1);
+    fl_eng_dump();
 }
 
 static void t_monkey(void)
@@ -510,6 +840,7 @@ int main(void)
     t_prog();
     t_fx();
     t_roll_and_song();
+    t_sections();
     t_monkey();
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);

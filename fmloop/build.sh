@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=0a31f39f6cf4d263e34debda6ebf03375c799ffb
 BSP_PIN=7a9d4da25e966b7635b6282f6da87025a4568e7e
-VERSION="${FMLOOP_FM1_VERSION:-1.0.1}"
+VERSION="${FMLOOP_FM1_VERSION:-1.2}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -52,10 +52,15 @@ check)
     W="-std=c99 -Wall -Wextra"
     echo "== the control map"
     "${PYTHON:-python3}" tools/controls.py check
+    echo "== the package's description fits (fm1-base takes 600 characters at most)"
+    "${PYTHON:-python3}" -c 'import re,sys; d=re.search(r"^description\s*=\s*\"(.*)\"\s*$", open("app/fm1.toml").read(), re.M).group(1); sys.exit(0 if len(d) <= 600 and "\"description\": \"" + d + "\"" in open("firmware.json").read() else 1)' ||
+        { echo "fmloop/build.sh: the description in app/fm1.toml is over 600 characters, or firmware.json's differs" >&2; exit 1; }
     echo "== the generated files are current"
     cp app/fl_art.h "$T/fl_art.h.was"
     "${PYTHON:-python3}" tools/gen_art.py > /dev/null
     cmp app/fl_art.h "$T/fl_art.h.was" || { echo "fmloop/build.sh: app/fl_art.h is not what tools/gen_art.py makes" >&2; exit 1; }
+    echo "== nothing of the C library but memset and memcpy (the FM-1's firmware has no more)"
+    "${PYTHON:-python3}" tools/device_calls.py app/app.c app/fl_seq.c app/fl_engine.c app/fl_music.c app/fl_view.c
     echo "== nothing but single-precision floats, and nothing unused"
     for f in fl_engine fl_seq fl_music fl_view; do
         $CC $W -O2 -Wdouble-promotion -Wfloat-conversion -Werror -c app/$f.c -o "$T/$f.o"
@@ -63,6 +68,9 @@ check)
     echo "== the sound"
     $CC $W -O2 -o "$T/eng_test" test/eng_test.c app/fl_engine.c -lm
     "$T/eng_test" "$T/wav"
+    "$T/eng_test" table > "$T/effects.md"
+    "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/effects.md" ||
+        { echo "fmloop/build.sh: README.md's table of the effects is not what the engine says: paste the output of eng_test table" >&2; exit 1; }
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"

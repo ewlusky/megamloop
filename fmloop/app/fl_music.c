@@ -232,6 +232,16 @@ static const fl_beat BEATS[] = {
 int fl_nbeat(void) { return (int)(sizeof BEATS / sizeof BEATS[0]); }
 const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 : i]; }
 
+/* fills: what the drums play to the end of the bar when one is asked for. Each is a whole bar that gets busier as it
+ * goes, so that it is a fill from wherever in the bar it starts: the snare's roll, down the toms, stops */
+static const fl_beat FILLS[] = {
+    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}},
+    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}},
+    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}},
+};
+int fl_nfill(void) { return (int)(sizeof FILLS / sizeof FILLS[0]); }
+const fl_beat *fl_fill_get(int i) { return &FILLS[i < 0 || i >= fl_nfill() ? 0 : i]; }
+
 static const fl_line LINES[] = {
     {"OFF", 0, "................"},
     {"ROOTS", 3600, "R..............."},

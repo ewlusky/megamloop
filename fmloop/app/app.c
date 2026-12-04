@@ -100,14 +100,15 @@ void app_overload(void) { fa_over_n = fa_over_n + 1u; }
 void app_panic(void) { fl_eng_all_off(-1); }
 
 /* ------------------------------------------------------------------ the song --- */
-/* The song (settings, sounds, knobs, the four loops) lives in the flash's data area as two copies; the newer whole one
- * counts. It is written by itself a few seconds after the song stops and all is quiet, and only when it differs from
+/* The song (settings, sounds, knobs, the loops of its sections) lives in the flash's data area as two copies; the
+ * newer whole one counts. It is written by itself a few seconds after the song stops and all is quiet, and only when it differs from
  * what is there: an erase stops the sound for 8 to 17 ms, so nothing is written while anything sounds. A write is
  * spread over frames (a sector or a kilobyte each) and given up the moment a key or a button is touched; the copy it
  * was writing has no heading yet, so the older one still counts. */
 #define FA_SONG_A 0x97000u
-#define FA_SONG_B 0x9C000u
-#define FA_SONG_SECTORS 5u
+#define FA_SONG_B 0xA4000u
+#define FA_SONG_OLD_B 0x9C000u           /* where versions 1.0 and 1.1 kept their second copy (their songs were shorter) */
+#define FA_SONG_SECTORS 13u
 #define FA_SONG_MAGIC 0x31534C46u        /* "FLS1" */
 #define FA_QUIET_MS 4000u
 typedef struct {
@@ -147,14 +148,18 @@ static int fa_song_at(uint32_t base, fa_head *h)     /* 1: a whole song is there
 }
 static void fa_song_load(void)
 {
-    fa_head a, b, *h;
-    int va = fa_song_at(FA_SONG_A, &a), vb = fa_song_at(FA_SONG_B, &b);
-    uint32_t base;
-    if (!va && !vb)
+    static const uint32_t AT[3] = {FA_SONG_A, FA_SONG_B, FA_SONG_OLD_B};
+    fa_head h, best = {0, 0, 0, 0};
+    uint32_t base = 0;
+    int i;
+    for (i = 0; i < 3; i++)              /* the newest whole one, wherever it is */
+        if (fa_song_at(AT[i], &h) && (!base || (int32_t)(h.seq - best.seq) > 0)) {
+            base = AT[i];
+            best = h;
+        }
+    if (!base)
         return;
-    base = va && (!vb || (int32_t)(a.seq - b.seq) > 0) ? FA_SONG_A : FA_SONG_B;
-    h = base == FA_SONG_A ? &a : &b;
-    if (fl_seq_load(plat_data(base) + sizeof *h, (int)h->len) <= 0) {     /* not a song this version reads: a new one */
+    if (fl_seq_load(plat_data(base) + sizeof h, (int)best.len) <= 0) {    /* not a song this version reads: a new one */
         fl_eng_init();
         fl_seq_init();
         fl_seq_latency(FA_LATENCY_MS);
@@ -162,8 +167,8 @@ static void fa_song_load(void)
     }
     fa_sv.have = 1;
     fa_sv.cur = base;
-    fa_sv.seq = h->seq;
-    fa_sv.crc_saved = h->crc;
+    fa_sv.seq = best.seq;
+    fa_sv.crc_saved = best.crc;
 }
 static void fa_song_step(uint32_t now, uint32_t held)
 {
@@ -189,7 +194,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
             return;                      /* the flash has this song already */
         if (!fa_sv.have && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars)
             return;                      /* (a first song with no loop yet: nothing worth a write) */
-        fa_sv.dst = fa_sv.have && fa_sv.cur == FA_SONG_A ? FA_SONG_B : FA_SONG_A;      /* never the copy that counts */
+        /* never the copy that counts, nor over it: a song at A can reach as far as the old second copy */
+        fa_sv.dst = fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A;
         fa_sv.at = 0;
         fa_sv.state = SV_ERASE;
         return;
@@ -302,6 +308,7 @@ static uint32_t fa_text_sum(const char *s)
 }
 static struct {
     uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART];
+    uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
 } fa_sp;
@@ -338,6 +345,15 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
     fa_speak_part(t, FL.part);
     fa_ts(t, ". ");
     fa_ts(t, FL.rec ? (FL.run == 1 ? "COUNTING IN" : "RECORDING") : FL.run ? "PLAYING" : "STOPPED");
+    fa_ts(t, ". SECTION ");
+    {
+        char sec[2] = {(char)('A' + FL.sec), 0}, src[2] = {(char)('A' + fl_seq_sec_src()), 0};
+        fa_ts(t, sec);
+        if (sec[0] != src[0]) {
+            fa_ts(t, ", THE SAME AS ");
+            fa_ts(t, src);
+        }
+    }
     fa_ts(t, ". ");
     fa_ti(t, FL.tempo);
     fa_ts(t, " BPM. KEY ");
@@ -359,6 +375,23 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
             fa_ts(t, FL.tr[p].bars == 1 ? " BAR" : " BARS");
         }
     fa_ts(t, any ? "." : "NO LOOPS YET.");
+    for (p = 0, any = 0; p < FL_NFXKEY; p++)             /* the effects that are locked on */
+        if (FL.fx_latch >> p & 1u) {
+            char nb[12];
+            fa_ts(t, any++ ? ", " : " LOCKED: ");
+            fa_ts(t, fl_seq_fx_label(p, nb));
+        }
+    if (any)
+        fa_ts(t, ".");
+}
+/* two of SOLO's values are written short to fit the screen: said, they are whole */
+static const char *fa_fx_word(int type, int k, int v, char *buf)
+{
+    if (type == FL_FX_SOLO && k == 0 && v == 4)
+        return "DRUMS AND BASS";
+    if (type == FL_FX_SOLO && k == 0 && v == 5)
+        return "CHORDS AND LEAD";
+    return fl_eng_fx_val(type, k, v, buf);
 }
 static void fa_speak(uint32_t now)
 {
@@ -387,7 +420,7 @@ static void fa_speak(uint32_t now)
                 fa_ts(&t, " ");
             }
             fa_ts(&t, m);
-            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG)
+            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
             else
                 ann_say(t.t, 0, ANN_NOW);
@@ -429,17 +462,28 @@ static void fa_speak(uint32_t now)
             }
         }
         if ((fx & ~fa_sp.fx) && !said) {             /* an effect that has just come on */
-            for (i = 0; i < 16; i++)
+            for (i = 0; i < FL_NFXKEY; i++)
                 if ((fx & ~fa_sp.fx) >> i & 1u) {
                     fa_ts(&t, t.n ? ", " : "");
-                    fa_ts(&t, fl_eng_fx_name(i));
+                    fa_ts(&t, fl_seq_fx_label(i, buf));
                 }
             ann_say(t.t, 0, ANN_NOW);
             said = 1;
         }
+        if (FL.fx_focus && FL.fx_focus == fa_sp.fx_focus && FL.fx_slot[FL.fx_focus - 1].type == fa_sp.fx_type && !said) {
+            const fl_fxslot *sl = &FL.fx_slot[FL.fx_focus - 1];      /* a knob of the effect key held: "CUTOFF 12" */
+            for (i = 0; i < FL_NFXP && !said; i++)
+                if (sl->v[i] != fa_sp.fx_v[i]) {
+                    fa_ts(&t, fl_eng_fx_def(sl->type)->p[i].name);
+                    fa_ts(&t, " ");
+                    fa_ts(&t, fa_fx_word(sl->type, i, sl->v[i], buf));
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                }
+        }
         if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
             for (i = 0; i < 4 && !said; i++) {
-                if (FL.fx_layer && FL.level[i] != fa_sp.level[i]) {
+                if (FL.fx_layer && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
                     fa_ts(&t, FA_PART[i]);
                     fa_ts(&t, " LEVEL ");
                     fa_ti(&t, FL.level[i]);
@@ -467,6 +511,12 @@ static void fa_speak(uint32_t now)
     fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(FL.setup_row, buf)) : 0u;
     fa_sp.msg_ms = FL.msg_ms;
     fa_sp.fx = fx;
+    fa_sp.fx_focus = FL.fx_focus;
+    if (FL.fx_focus) {
+        fa_sp.fx_type = FL.fx_slot[FL.fx_focus - 1].type;
+        for (i = 0; i < FL_NFXP; i++)
+            fa_sp.fx_v[i] = FL.fx_slot[FL.fx_focus - 1].v[i];
+    }
     for (i = 0; i < 4; i++) {
         fa_sp.knob[i] = (uint8_t)fa_knob32(part, i);
         fa_sp.level[i] = FL.level[i];
@@ -616,6 +666,18 @@ int app_expect(const char *what, int *got)
         *got = FL.click;
     else if (!strcmp(what, "setup"))
         *got = FL.setup;
+    else if (!strcmp(what, "sec"))                   /* the section the song is in, 0..2 */
+        *got = FL.sec;
+    else if (!strcmp(what, "secnext"))               /* the one it goes to at the next bar line, 1..3; 0: it stays */
+        *got = FL.sec_next;
+    else if (!strcmp(what, "secown"))                /* the sections with loops of their own, a bit each */
+        *got = FL.sec_own;
+    else if (!strcmp(what, "secsrc"))                /* the section whose loops play */
+        *got = fl_seq_sec_src();
+    else if (!strcmp(what, "fill"))
+        *got = FL.fill;
+    else if (!strcmp(what, "clickon"))               /* the metronome sounds */
+        *got = fl_seq_click_on();
     else if (!strcmp(what, "latency"))
         *got = FL.lat_ms;
     else if (!strcmp(what, "chord"))                 /* the chord that sounds: its root's note 0..11, -1 none yet */
@@ -630,6 +692,14 @@ int app_expect(const char *what, int *got)
         *got = FL.fx_held | FL.fx_latch;
     else if (!strcmp(what, "fxlatch"))
         *got = FL.fx_latch;
+    else if (!strcmp(what, "fxon"))                  /* the effects sounding, a bit each of the pool's twenty-four */
+        *got = (int)fl_eng_fx_mask();
+    else if (!strcmp(what, "fxkey"))                 /* the effect key whose knobs the knobs are, 1..16; 0: none */
+        *got = FL.fx_focus;
+    else if (!strcmp(what, "fxtype"))                /* what that key holds, its place in the pool; -1: no key held */
+        *got = FL.fx_focus ? FL.fx_slot[FL.fx_focus - 1].type : -1;
+    else if (!strncmp(what, "fxval", 5))             /* fxval0..2: that key's three values */
+        *got = FL.fx_focus && p < FL_NFXP ? FL.fx_slot[FL.fx_focus - 1].v[p] : -1;
     else if (!strcmp(what, "voices"))
         *got = fl_eng_voices();
     else if (!strcmp(what, "saves"))

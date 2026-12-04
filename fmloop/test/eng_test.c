@@ -116,6 +116,111 @@ static void check(int ok, const char *what, const char *name, double got, double
 }
 static double db(double x) { return x > 1e-9 ? 20.0 * log10(x) : -180.0; }
 
+/* the effects' tune: drums, a bass line, chords and a lead at 120, sixteen steps a bar; effect fx (or none: -1) is
+ * on from bar `from` up to bar `to`. tune_par: its three values for that time; tune_turn: its values are turned,
+ * each through all its places, while it is on */
+static const int *tune_par;
+static int tune_turn, tune_pad;          /* tune_pad: held chords and a bass alone, so that a click stands out */
+static int tune_all;                     /* every effect that can be on with others comes on with the one given */
+static int tune(int32_t *b, int bars, int fx, int from, int to)
+{
+    static const int BASSL[8] = {33, 33, 45, 33, 36, 36, 48, 43};
+    static const int CHD[4][3] = {{57, 60, 64}, {53, 57, 60}, {48, 52, 55}, {55, 59, 62}};
+    static const int LEADL[16] = {69, 72, 76, 72, 81, 79, 76, 72, 69, 72, 76, 79, 76, 74, 72, 71};
+    int step, n = 0, steplen = FL_SR * 60 / 120 / 4, k;
+    fl_eng_init();
+    fl_eng_tempo(120.0f);
+    for (step = 0; step < bars * 16; step++) {
+        int bar = step / 16, st = step % 16;
+        fl_eng_sync((float)(step % 16) * 0.25f);
+        if (st == 0) {
+        }
+        if (st == (tune_pad == 2 ? 8 : 0)) {
+            if (fx >= 0 && bar == from) {
+                for (k = 0; tune_par && k < 3; k++)
+                    fl_eng_fx_par(fx, k, tune_par[k]);
+                fl_eng_fx(fx, 1);
+                for (k = FL_FX_NTAPE; tune_all && k < FL_NFXT; k++)
+                    fl_eng_fx(k, 1);
+            }
+            if (fx >= 0 && bar == to) {
+                fl_eng_fx(fx, 0);
+                for (k = FL_FX_NTAPE; tune_all && k < FL_NFXT; k++)
+                    fl_eng_fx(k, 0);
+            }
+        }
+        if (st == 0) {
+            for (k = 0; k < 3; k++)
+                fl_eng_note_on(FL_CHORDS, CHD[tune_pad ? 0 : bar & 3][k], 0.7f, 0, tune_pad ? steplen * 16 + 200 : steplen * 15);
+        }
+        if (tune_turn && fx >= 0 && bar >= from && bar < to) {
+            int at = step - from * 16, kn = (at / 22) % 3, nn = fl_eng_fx_def(fx)->p[kn].n;
+            int v = (at % 22) * (nn - 1) / 21;
+            fl_eng_fx_par(fx, kn, (at / 66) & 1 ? nn - 1 - v : v);
+        }
+        if (tune_pad) {
+            if (st == 0)
+                fl_eng_note_on(FL_BASS, BASSL[0], 0.9f, 0, steplen * 16);
+        } else {
+            if (st % 4 == 0) {
+                fl_eng_drum(0, 1.0f);
+                fl_eng_click(st == 0);
+            }
+            if (st % 8 == 4)
+                fl_eng_drum(2, 0.9f);
+            if (st % 2 == 0)
+                fl_eng_drum(5, 0.6f);
+            if (st % 2 == 0)
+                fl_eng_note_on(FL_BASS, BASSL[(st / 2) & 7], 0.9f, 0, steplen * 3 / 2);
+            fl_eng_note_on(FL_LEAD, LEADL[st], 0.8f, 0, steplen * 3 / 4);
+        }
+        render(b + 2 * n, steplen);
+        n += steplen;
+    }
+    return n;
+}
+/* every sample inside full scale (a sum gone wrong shows as one that is not) */
+static int sane(const int32_t *b, int n)
+{
+    int i;
+    for (i = 0; i < 2 * n; i++)
+        if (b[i] > 8388608 || b[i] < -8388608)
+            return 0;
+    return 1;
+}
+/* the sharpest corner in a stretch of sound: the largest second difference (a click is one) */
+static double corner(const int32_t *b, int from, int to)
+{
+    double worst = 0;
+    int i;
+    for (i = from + 2; i < to; i++) {
+        double d = fabs((b[2 * i] - 2.0 * b[2 * i - 2] + b[2 * i - 4]) / 8388608.0);
+        if (d > worst) worst = d;
+    }
+    return worst;
+}
+/* the manual's table of the effects, from the engine's own */
+static void table(void)
+{
+    int t, k, v;
+    char nb[4];
+    printf("| Effect | Knob 1 | Knob 2 | Knob 3 |\n| --- | --- | --- | --- |\n");
+    for (t = 0; t < FL_NFXT; t++) {
+        const fl_fxdef *d = fl_eng_fx_def(t);
+        printf("| %s |", d->name);
+        for (k = 0; k < FL_NFXP; k++) {
+            printf(" %s: ", d->p[k].name);
+            if (d->p[k].list)
+                for (v = 0; v < d->p[k].n; v++)
+                    printf("%s%s%s%s", v ? ", " : "", v == d->p[k].def ? "**" : "", d->p[k].list[v], v == d->p[k].def ? "**" : "");
+            else
+                printf("0 to %d, **%s**", d->p[k].n - 1, fl_eng_fx_val(t, k, d->p[k].def, nb));
+            printf(" |");
+        }
+        printf("\n");
+    }
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : 0;
@@ -128,6 +233,11 @@ int main(int argc, char **argv)
     int part, i, k;
     char name[128];
 
+    if (dir && !strcmp(dir, "table")) {  /* eng_test table: the manual's table of the effects, and nothing else */
+        fl_eng_init();
+        table();
+        return 0;
+    }
     fl_eng_init();
 
     /* ---- tuning of the note table and the two series the engine uses in place of libm ---- */
@@ -227,52 +337,156 @@ int main(int argc, char **argv)
         wav(dir, name, buf, n);
     }
 
-    /* ---- a tune with everything in it, for the level of the whole and for the effects ---- */
+    /* ---- the effects: the table itself, each one over a tune, its values' extremes, its values turned, its cost ---- */
     {
-        static const int BASSL[8] = {33, 33, 45, 33, 36, 36, 48, 43};
-        static const int CH[4][3] = {{57, 60, 64}, {53, 57, 60}, {48, 52, 55}, {55, 59, 62}};
-        static const int LEADL[16] = {69, 72, 76, 72, 81, 79, 76, 72, 69, 72, 76, 79, 76, 74, 72, 71};
-        int bars = 18, step, n = 0, steplen = FL_SR * 60 / 120 / 4;      /* sixteenths at 120 */
-        stat s;
-        fl_eng_init();
-        fl_eng_tempo(120.0f);
-        for (step = 0; step < bars * 16; step++) {
-            int bar = step / 16, st = step % 16, fxn = bar - 2;
-            if (st == 0) {
-                fl_eng_sync(0.0f);
-                for (k = 0; k < FL_NFX; k++)
-                    fl_eng_fx(k, 0);
-                if (fxn >= 0 && fxn < FL_NFX)
-                    fl_eng_fx(fxn, 1);
-                for (k = 0; k < 3; k++)
-                    fl_eng_note_on(FL_CHORDS, CH[bar & 3][k], 0.7f, 0, steplen * 15);
+        int bad = 0;
+        for (k = 0; k < FL_NFXT; k++) {
+            const fl_fxdef *d = fl_eng_fx_def(k);
+            int a, b2, v;
+            if (strlen(d->name) > 9) bad++;
+            for (a = 0; a < k; a++)
+                if (!strcmp(d->name, fl_eng_fx_def(a)->name)) bad++;
+            for (a = 0; a < FL_NFXP; a++) {
+                if (strlen(d->p[a].name) > 9 || d->p[a].def >= d->p[a].n || d->p[a].n < 2 || d->p[a].n > 33) bad++;
+                for (b2 = 0; b2 < a; b2++)
+                    if (!strcmp(d->p[a].name, d->p[b2].name)) bad++;         /* no two knobs alike */
+                for (v = 0; d->p[a].list && v < d->p[a].n; v++)
+                    if (strlen(d->p[a].list[v]) > 9) bad++;
+                if (fl_eng_fx_par_now(k, a) != d->p[a].def) bad++;
             }
-            if (st % 4 == 0) {
-                fl_eng_drum(0, 1.0f);
-                fl_eng_click(st == 0);
-            }
-            if (st % 8 == 4)
-                fl_eng_drum(2, 0.9f);
-            if (st % 2 == 0)
-                fl_eng_drum(5, 0.6f);
-            if (st % 2 == 0)
-                fl_eng_note_on(FL_BASS, BASSL[(st / 2) & 7] + (bar & 3 ? 0 : 0), 0.9f, 0, steplen * 3 / 2);
-            fl_eng_note_on(FL_LEAD, LEADL[st], 0.8f, 0, steplen * 3 / 4);
-            render(buf + 2 * n, steplen);
-            n += steplen;
         }
+        printf("effects: %d in the pool\n", FL_NFXT);
+        check(!bad, "faults in the table", "effects", bad, 0);
+    }
+    {
+        stat ref, s;
+        int steplen = FL_SR * 60 / 120 / 4, bar = 16 * steplen, n, t;
+        n = tune(buf, 8, -1, 0, 0);
         s = measure(buf, 0, FL_SR * 4);
         printf("tune (no effect): peak %.1f dB, rms %.1f dB, step %.3f\n", db(s.peak), db(s.rms), s.step);
         check(s.peak < 0.99, "peak", "tune", s.peak, 0.99);
         check(s.rms > 0.08, "rms", "tune", s.rms, 0.08);
-        for (k = 0; k < FL_NFX; k++) {
-            stat e = measure(buf, (k + 2) * 16 * steplen, (k + 3) * 16 * steplen);
-            printf("  %-10s peak %6.1f rms %6.1f step %.3f\n", fl_eng_fx_name(k), db(e.peak), db(e.rms), e.step);
-            snprintf(name, sizeof name, "fx %s", fl_eng_fx_name(k));
+        ref = measure(buf, 6 * bar, 8 * bar);
+        wav(dir, "tune", buf, n);
+        for (t = 0; t < FL_NFXT; t++) {  /* two bars without, two with, four without: it must sound, and let go */
+            stat e, after;
+            n = tune(buf, 8, t, 2, 4);
+            e = measure(buf, 2 * bar, 4 * bar);
+            after = measure(buf, 6 * bar, 8 * bar);
+            printf("  %-10s peak %6.1f rms %6.1f step %.3f   two bars after: rms %+5.1f dB\n", fl_eng_fx_name(t), db(e.peak), db(e.rms),
+                   e.step, db(after.rms) - db(ref.rms));
+            snprintf(name, sizeof name, "fx %s", fl_eng_fx_name(t));
             check(e.peak < 0.999, "peak", name, e.peak, 0.999);
             check(e.rms > 0.01, "rms (silent)", name, e.rms, 0.01);
+            check(sane(buf, n), "a sample out of range", name, 0, 0);
+            check(fabs(db(after.rms) - db(ref.rms)) < 1.5, "level two bars after it is let go, dB off", name,
+                  db(after.rms) - db(ref.rms), 1.5);
+            check(fl_eng_fx_mask() == 0, "still on", name, fl_eng_fx_mask(), 0);
+            snprintf(name, sizeof name, "fx-%02d-%s", t, fl_eng_fx_name(t));
+            wav(dir, name, buf, 6 * bar);
         }
-        wav(dir, "tune-effects", buf, n);
+        for (t = 0; t < FL_NFXT; t++) {  /* every corner of its three values, and the values turned while it is on */
+            const fl_fxdef *d = fl_eng_fx_def(t);
+            int c, worst = 0;
+            double step = 0;
+            snprintf(name, sizeof name, "fx %s", fl_eng_fx_name(t));
+            for (c = 0; c < 8; c++) {
+                int v[3], a;
+                for (a = 0; a < 3; a++)
+                    v[a] = c >> a & 1 ? d->p[a].n - 1 : 0;
+                tune_par = v;
+                n = tune(buf, 4, t, 1, 3);
+                tune_par = 0;
+                if (!sane(buf, n))
+                    worst++;
+                s = measure(buf, bar, 3 * bar);
+                if (s.step > step) step = s.step;
+            }
+            check(!worst, "corners with a sample out of range", name, worst, 0);
+            tune_turn = 1;
+            n = tune(buf, 6, t, 1, 5);
+            tune_turn = 0;
+            check(sane(buf, n), "a sample out of range while its knobs turn", name, 0, 0);
+            printf("  %-10s corners and turning: in range, largest step %.3f\n", fl_eng_fx_name(t), step);
+        }
+        if (getenv("FL_PAD")) {          /* a look for clicks: how sharp the sound's sharpest corner is where an effect
+                                            comes on, while it is on, and where it is let go, against the pad alone */
+            double base;
+            tune_pad = 1;
+            n = tune(buf, 6, -1, 0, 0);
+            base = corner(buf, bar + 2000, 5 * bar);
+            printf("  pad alone: sharpest corner %.5f\n", base);
+            for (t = 0; t < FL_NFXT; t++) {
+                int half = bar / 2;
+                n = tune(buf, 6, t, 2, 4);
+                fl_eng_init();
+                /* (on and off fall half a bar in, away from the notes' own beginnings) */
+                tune_pad = 2;
+                n = tune(buf, 6, t, 2, 4);
+                tune_pad = 1;
+                printf("  %-10s on %6.1f  during %6.1f  off %6.1f  (times the pad's own)\n", fl_eng_fx_name(t),
+                       corner(buf, 2 * bar + half - 300, 2 * bar + half + 900) / base,
+                       corner(buf, 2 * bar + half + 900, 4 * bar + half - 300) / base,
+                       corner(buf, 4 * bar + half - 300, 4 * bar + half + 900) / base);
+                snprintf(name, sizeof name, "pad-%02d-%s", t, fl_eng_fx_name(t));
+                wav(dir, name, buf, n);
+            }
+            tune_pad = 0;
+        }
+        {                                /* what each costs: the tune's time with it on against the tune alone */
+            double base = 1e30, worst = 0;
+            int wt = 0, rr;
+            clock_t t0;
+            for (rr = 0; rr < 7; rr++) {
+                t0 = clock();
+                for (k = 0; k < 4; k++)
+                    tune(buf, 8, -1, 0, 0);
+                if ((double)(clock() - t0) < base)
+                    base = (double)(clock() - t0);
+            }
+            printf("  cost, as a share of the tune's own time (on this machine):");
+            for (t = 0; t < FL_NFXT; t++) {
+                double c = 1e30;
+                for (rr = 0; rr < 7; rr++) {
+                    t0 = clock();
+                    for (k = 0; k < 4; k++)
+                        tune(buf, 8, t, 0, 8);
+                    if ((double)(clock() - t0) < c)
+                        c = (double)(clock() - t0);
+                }
+                c = (c - base) / base * 100.0;
+                printf("%s%s %+.0f%%", t % 6 ? ", " : "\n    ", fl_eng_fx_name(t), c);
+                if (c > worst) {
+                    worst = c;
+                    wt = t;
+                }
+            }
+            printf("\n  the dearest: %s, %+.0f %%\n", fl_eng_fx_name(wt), worst);
+            {                            /* all sixteen keys locked: that tape effect and the fifteen others at once */
+                stat e, after;
+                double c = 1e30;
+                int steplen = FL_SR * 60 / 120 / 4, bar = 16 * steplen, n;
+                tune_all = 1;
+                n = tune(buf, 8, wt < FL_FX_NTAPE ? wt : FL_FX_FREEZE, 2, 4);
+                e = measure(buf, 2 * bar, 4 * bar);
+                after = measure(buf, 6 * bar, 8 * bar);
+                check(sane(buf, n) && e.peak < 0.999, "peak", "all at once", e.peak, 0.999);
+                check(fl_eng_fx_mask() == 0, "still on", "all at once", fl_eng_fx_mask(), 0);
+                check(fabs(db(after.rms) - db(measure(buf, 0, 2 * bar).rms)) < 1.5, "level two bars after, dB", "all at once",
+                      db(after.rms) - db(measure(buf, 0, 2 * bar).rms), 1.5);
+                wav(dir, "fx-all", buf, n);
+                for (rr = 0; rr < 7; rr++) {
+                    t0 = clock();
+                    for (k = 0; k < 4; k++)
+                        tune(buf, 8, FL_FX_FREEZE, 0, 8);
+                    if ((double)(clock() - t0) < c)
+                        c = (double)(clock() - t0);
+                }
+                tune_all = 0;
+                printf("  all at once (a tape effect and the fifteen others): peak %.1f dB, cost %+.0f %%\n", db(e.peak),
+                       (c - base) / base * 100.0);
+            }
+        }
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */

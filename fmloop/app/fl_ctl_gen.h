@@ -7,3 +7,4 @@ static const char *const FL_KNOB_LABEL[4][4] = {
     {"TONE", "VIBRATO", "GLIDE", "ECHO"},
 };
 static const char *const FL_FXKNOB_LABEL[4] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
+static const char *const FL_FXKEY_LABEL[4] = {"FIRST", "SECOND", "THIRD", "LOCK"};

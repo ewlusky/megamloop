@@ -1,5 +1,5 @@
-# FMLOOP in the host simulator: a lead loop, the effects behind FX, the levels, the setup page, and the song kept
-# in the flash through a restart.
+# FMLOOP in the host simulator: a lead loop, the effect keys behind FX with their own knobs, the levels, the setup
+# page, and the song kept in the flash through a restart.
 wait 700
 master 4096
 expect part 3
@@ -21,30 +21,55 @@ expect rec 0
 expect bars3 1
 expect notes3 4
 expect stage3 1
-# FX held: a white key is an effect while it is down
+# FX held: a white key is an effect while it is down, and the knobs are that effect's own
 press FX
 key w3 down
 wait 100
 expect fx 8
+expect fxkey 4
+expect fxtype 1
 shot 01-effects.png
 key w3 up
 wait 50
 expect fx 0
-# two taps: it stays, also after FX is let go; HOME lets it go
-tapkey w9
-tapkey w9
+expect fxkey 0
+# the held key's own knobs; knob 4 to the right locks it, and it stays after the key and FX are let go
+key w9 down
+wait 100
+expect fxtype 10
+turn K1 -6
+expect fxval0 20
+turn K4 1
 expect fxlatch 512
+shot 02-effect-key.png
+key w9 up
 release FX
 wait 300
 expect fxlatch 512
+expect fxon 1024
 shot 02-effect-stays.png
+# HOME lets everything locked go
 tap HOME
 expect fxlatch 0
-# FX held: the four knobs are the four levels
+wait 100
+expect fxon 0
+# SELECT with a key held: another effect on that key, and the tempo is left alone; HOME: the key as it came
 press FX
+key w15 down
+wait 100
+expect fxtype 22
+turn SELECT 1
+expect fxtype 23
+expect tempo 120
+tap HOME
+expect fxtype 22
+key w15 up
+wait 50
+# FX held and no key: the four knobs are the four levels
 turn K1 -4
 expect level0 18
 release FX
+wait 50
 # a knob of the chosen part (ECHO, on LEAD)
 expect knob3 7
 turn K4 4
@@ -86,6 +111,16 @@ expect sound3 2
 expect level0 18
 expect stage3 1
 shot 05-after-restart.png
+# and so is what was set on an effect key
+press FX
+key w9 down
+wait 100
+expect fxtype 10
+expect fxval0 20
+key w9 up
+release FX
+wait 100
+expect fxon 0
 # and it plays
 peakreset
 tap PLAY

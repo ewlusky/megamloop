@@ -56,6 +56,8 @@ typedef struct {
 } fl_beat;
 int fl_nbeat(void);                     /* 0 is OFF */
 const fl_beat *fl_beat_get(int i);
+int fl_nfill(void);                     /* the drums' fills: a bar each, played from where one is asked for */
+const fl_beat *fl_fill_get(int i);
 
 typedef struct {
     const char *name;

@@ -12,8 +12,8 @@ Not someone who wants to program steps.
 
 **Play, press REC, keep playing.** Everything else exists to make that gesture safe and in time:
 
-- a click that is on from the start, and a one-bar count-in when REC is pressed from a stop, so you know where
-  "one" is before the first note;
+- a click that is there until drums give the time, and a one-bar count-in when REC is pressed from a stop, so you
+  know where "one" is before the first note;
 - loops that close on a bar line whether REC is pressed a little early or a little late;
 - REC as a plain on/off switch while the loop runs: on, what you play is added; off, you noodle for free;
 - KEEP (the SAVE button), for the phrase you only knew was good after you had played it: the last pass is added
@@ -33,13 +33,18 @@ Not someone who wants to program steps.
 - **A band that can play itself.** ALGORITHM picks a chord progression (plain ones, and stranger ones in the
   manner of Radiohead and film music); STYLE gives the drums a beat, the bass a line that follows the chords, the
   chords a strum or an arpeggio. All of it is off until asked for, and all of it follows the same clock as the loops.
+- **Three sections, changed by hand.** A, B and C each have their own loops, beat and progression. SEQ goes to the
+  other one on the bar line, with a drum fill up to it. A section is the same as the one it was come to from until
+  something is changed in it, so a change of section never drops the music, and a chorus is made by changing what
+  should be different. (Added in version 1.2, after Evan asked for a main part, a fill and versions B and C.)
 - **Loops are notes, not audio.** The FM-1 has no audio input and about 460 KB of memory. As notes, a loop costs
   8 bytes a note, can change tempo, key and sound after it is played, and can be drawn note by note with a playhead
   that is the audio's own position.
 
 ## What it leaves out, on purpose
 
-A step sequencer, a song mode, samples, pages of synthesis parameters, MIDI clock (for now). Four knobs a part is the
+A step sequencer, a song mode that chains the sections by itself, samples, pages of synthesis parameters, MIDI
+clock (for now). Four knobs a part is the
 whole sound editor: what a knob does is printed above it on the screen, and no two knobs do the same thing.
 
 ## The rules the controls follow
@@ -47,8 +52,11 @@ whole sound editor: what a knob does is printed above it on the screen, and no t
 1. One control, one gesture, one job. The whole map is one file, `app/fl_ctl.def`; the screen's labels and the
    manual's table are made from it, and `tools/controls.py check` fails the build when two controls share a job.
 2. The four knobs belong to the chosen part. Held FX turns them into the four levels and the white keys into the
-   sixteen effects: one layer, nothing else hidden.
-3. Anything that latches (an effect, a chord change, a roll) lets go with one press of HOME.
+   sixteen effect keys. An effect key held down turns the knobs into that effect's own: three values, and knob 4 as
+   its lock; SELECT puts another effect on the key. What the knobs are is always written above them. Held SEQ
+   turns the four part buttons into the sections A, B and C and the fill, and the screen says so while it is down.
+3. Anything that stays on (a locked effect, a chord change, a roll) lets go with one press of HOME. An effect key
+   that has been changed goes back to how it came with HOME while it is held.
 4. Nothing is lost by a wrong press: clearing a part and recording over it can both be taken back with REC held.
 5. What moves on the screen is measured, not animated: the playhead is the audio clock's position, a creature moves
    when its part makes a sound, a key lights because its note fits the chord that is sounding now.
