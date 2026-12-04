@@ -400,23 +400,133 @@ static void t_prog(void)
 
 static void t_fx(void)
 {
-    printf("effects: held, latched, let go\n");
+    static const int WKEY[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
+    static uint8_t song[FL_SONG_MAX];
+    char nb[12], mb[32];
+    int n, tempo, k;
+    float knob;
+    printf("effects: a key's effect, its three knobs, the lock, another effect for the key, as new, the song\n");
     fresh();
     add(world, 1, FL_B_FX, 1); run_ms(30);
     key_now(K_C4, 1); run_ms(30);        /* the fifth white key: HALF */
     ok(fl_eng_fx_mask() == 1u << FL_FX_HALF, "HALF while its key is down", fl_eng_fx_mask(), 1u << FL_FX_HALF);
+    ok(FL.fx_focus == 5, "the knobs are that key's", FL.fx_focus, 5);
     key_now(K_C4, 0); run_ms(30);
     ok(fl_eng_fx_mask() == 0, "off with the key", fl_eng_fx_mask(), 0);
-    run_ms(400);
-    key_now(K_F3, 1); run_ms(50); key_now(K_F3, 0); run_ms(50);
-    key_now(K_F3, 1); run_ms(50); key_now(K_F3, 0); run_ms(50);
-    ok(fl_eng_fx_mask() == 1u << FL_FX_STUT4, "tapped twice: it stays", fl_eng_fx_mask(), 1);
-    turn(FL_E_K2, -6);
-    ok(FL.level[FL_BASS] == 16, "FX held: knob 2 is the bass level", FL.level[FL_BASS], 16);
+    ok(FL.fx_focus == 0, "and the knobs are nobody's", FL.fx_focus, 0);
+    /* two keys with the same effect: the one pressed last gives it its values */
+    key_now(WKEY[0], 1); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_REPEAT && fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 1, "REPEAT 4: a quarter",
+       fl_eng_fx_par_now(FL_FX_REPEAT, 0), 1);
+    key_now(WKEY[1], 1); run_ms(30);
+    ok(fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 3, "REPEAT 8 pressed over it: an eighth", fl_eng_fx_par_now(FL_FX_REPEAT, 0), 3);
+    ok(!strcmp(fl_seq_fx_label(1, nb), "REPEAT 8"), "it is called REPEAT 8", nb[7], '8');
+    key_now(WKEY[1], 0); run_ms(30);
+    ok(fl_eng_fx_par_now(FL_FX_REPEAT, 0) == 1 && FL.fx_focus == 1, "let go: the quarter again, and its knobs",
+       fl_eng_fx_par_now(FL_FX_REPEAT, 0), 1);
+    key_now(WKEY[0], 0); run_ms(30);
+    /* the three knobs of the key held */
+    knob = fl_eng_knob_now(FL.part, 0);
+    key_now(WKEY[8], 1); run_ms(30);     /* LOW PASS */
+    turn(FL_E_K1, 4);
+    ok(FL.fx_slot[8].v[0] == 10 && fl_eng_fx_par_now(FL_FX_LOWPASS, 0) == 10, "knob 1: its CUTOFF", FL.fx_slot[8].v[0], 10);
+    turn(FL_E_K1, -100);
+    ok(FL.fx_slot[8].v[0] == 0, "which stops at its end", FL.fx_slot[8].v[0], 0);
+    turn(FL_E_K2, 5);
+    ok(fl_eng_fx_par_now(FL_FX_LOWPASS, 1) == 15, "knob 2: its RESONANCE", fl_eng_fx_par_now(FL_FX_LOWPASS, 1), 15);
+    turn(FL_E_K3, 10);
+    ok(fl_eng_fx_par_now(FL_FX_LOWPASS, 2) == 5, "knob 3: its SWEEP, a list of six", fl_eng_fx_par_now(FL_FX_LOWPASS, 2), 5);
+    ok(fl_eng_knob_now(FL.part, 0) == knob && FL.level[0] == 22, "the part's own knob and the levels stay", FL.level[0], 22);
+    /* knob 4: right locks, left frees */
+    turn(FL_E_K4, 1);
+    ok(FL.fx_latch == 1u << 8 && FL.msg == FL_MSG_LOCK, "knob 4 to the right: locked", FL.fx_latch, 1 << 8);
+    turn(FL_E_K4, 3);
+    ok(FL.fx_latch == 1u << 8, "further right: still locked", FL.fx_latch, 1 << 8);
+    key_now(WKEY[8], 0); run_ms(30);
     add(world, 1, FL_B_FX, 0); run_ms(30);
-    ok(fl_eng_fx_mask() == 1u << FL_FX_STUT4, "still on with FX let go", fl_eng_fx_mask(), 1);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "on with the key and FX let go", fl_eng_fx_mask(), 1u << FL_FX_LOWPASS);
+    turn(FL_E_K4, -1);
+    ok(FL.fx_latch == 1u << 8, "no key held: knob 4 is the part's own again", FL.fx_latch, 1 << 8);
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[8], 1); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "its key again: it stays on (now its knobs can be turned)", fl_eng_fx_mask(), 0);
+    turn(FL_E_K4, -1);
+    ok(FL.fx_latch == 0 && FL.msg == FL_MSG_FREE, "knob 4 to the left: free", FL.fx_latch, 0);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_LOWPASS, "on while the key is down", fl_eng_fx_mask(), 1u << FL_FX_LOWPASS);
+    key_now(WKEY[8], 0); run_ms(30);
+    ok(fl_eng_fx_mask() == 0, "and off with it", fl_eng_fx_mask(), 0);
+    key_now(WKEY[9], 1); run_ms(30);     /* another key's knob while that word is still on the screen */
+    turn(FL_E_K1, 1);
+    turn(FL_E_K1, -1);
+    ok(FL.msg == FL_MSG_FREE && !strcmp(fl_seq_msg_text(mb), "LOW PASS FREE"), "the word on the screen keeps its own key",
+       FL.msg_fx, 8);
+    key_now(WKEY[9], 0); run_ms(30);
+    /* SELECT: another effect for the key, round the pool */
+    tempo = FL.tempo;
+    key_now(WKEY[15], 1); run_ms(30);    /* SOLO */
+    ok(fl_eng_fx_mask() == 1u << FL_FX_SOLO, "the last key: SOLO", fl_eng_fx_mask(), 1u << FL_FX_SOLO);
+    turn(FL_E_K1, 2);
+    turn(FL_E_SELECT, 1);
+    ok(FL.fx_slot[15].type == FL_FX_HARMONY && fl_eng_fx_mask() == 1u << FL_FX_HARMONY, "SELECT: the next effect, on at once",
+       FL.fx_slot[15].type, FL_FX_HARMONY);
+    ok(FL.fx_slot[15].v[0] == fl_eng_fx_def(FL_FX_HARMONY)->p[0].def, "with its own first values", FL.fx_slot[15].v[0], 7);
+    ok(FL.tempo == tempo && FL.msg == FL_MSG_FXSWAP, "the tempo is left alone", FL.tempo, tempo);
+    turn(FL_E_SELECT, 1);
+    ok(FL.fx_slot[15].type == FL_FX_REPEAT, "round to the first", FL.fx_slot[15].type, FL_FX_REPEAT);
+    turn(FL_E_SELECT, -2);
+    ok(FL.fx_slot[15].type == FL_FX_SOLO && FL.fx_slot[15].v[0] == 0, "and back: SOLO as it starts", FL.fx_slot[15].type, FL_FX_SOLO);
+    turn(FL_E_SELECT, -4);
+    ok(FL.fx_slot[15].type == FL_FX_ROBOT, "four back: ROBOT", FL.fx_slot[15].type, FL_FX_ROBOT);
+    turn(FL_E_K2, 7);
+    turn(FL_E_K4, 1);
+    /* HOME with a key held: that key as it came, and only that */
     tap(FL_B_HOME);
-    ok(fl_eng_fx_mask() == 0, "HOME lets everything go", fl_eng_fx_mask(), 0);
+    ok(FL.fx_slot[15].type == FL_FX_SOLO && FL.msg == FL_MSG_ASNEW, "HOME with the key held: the key as it came",
+       FL.fx_slot[15].type, FL_FX_SOLO);
+    ok(FL.fx_latch == 1u << 15 && fl_eng_fx_mask() == 1u << FL_FX_SOLO, "still locked, now as SOLO", FL.fx_latch, 1 << 15);
+    key_now(WKEY[15], 0); run_ms(30);
+    /* no key held: the knobs are the levels, SELECT the tempo, HOME lets all go */
+    turn(FL_E_K2, -6);
+    ok(FL.level[FL_BASS] == 16, "FX held, no key: knob 2 is the bass level", FL.level[FL_BASS], 16);
+    turn(FL_E_SELECT, 3);
+    ok(FL.tempo == tempo + 3, "and SELECT the tempo", FL.tempo, tempo + 3);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
+    ok(fl_eng_fx_mask() == 1u << FL_FX_SOLO, "the locked one is on with FX let go", fl_eng_fx_mask(), 1u << FL_FX_SOLO);
+    tap(FL_B_HOME);
+    ok(fl_eng_fx_mask() == 0 && FL.fx_latch == 0, "HOME lets everything go", fl_eng_fx_mask(), 0);
+    /* the song keeps what each key holds; a song of version 1.0 (it ends before the keys) gives the keys as they come */
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[3], 1); run_ms(30);
+    turn(FL_E_SELECT, 2);                /* BOUNCE -> DOUBLE */
+    turn(FL_E_K1, 2);
+    key_now(WKEY[3], 0); run_ms(30);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
+    ok(FL.fx_slot[3].type == FL_FX_DOUBLE && FL.fx_slot[3].v[0] == 3, "a key changed", FL.fx_slot[3].type, FL_FX_DOUBLE);
+    n = fl_seq_save(song, (int)sizeof song);
+    ok(n > 0 && n <= FL_SONG_MAX, "the song fits", n, FL_SONG_MAX);
+    fresh();
+    ok(FL.fx_slot[3].type == FL_FX_BOUNCE, "a new song: the keys as they come", FL.fx_slot[3].type, FL_FX_BOUNCE);
+    ok(fl_seq_load(song, n) > 0 && FL.fx_slot[3].type == FL_FX_DOUBLE && FL.fx_slot[3].v[0] == 3 && FL.fx_slot[3].v[1] == 2,
+       "loaded: the key as it was left", FL.fx_slot[3].type, FL_FX_DOUBLE);
+    for (k = 0; k < 3; k++)
+        ok(FL.fx_slot[k].type == FL_FX_REPEAT && FL.fx_slot[k].v[0] == 1 + 2 * k, "the three REPEATs", FL.fx_slot[k].v[0], 1 + 2 * k);
+    ok(fl_seq_load(song, n - 3 - 4 * FL_NFXKEY) > 0 && FL.fx_slot[3].type == FL_FX_BOUNCE, "a song of version 1.0: the keys as they come",
+       FL.fx_slot[3].type, FL_FX_BOUNCE);
+    song[n - 4 * FL_NFXKEY] = 200;       /* an effect this version does not know, a value past its list's end */
+    song[n - 4 * FL_NFXKEY + 4 + 1] = 99;
+    ok(fl_seq_load(song, n) > 0 && FL.fx_slot[0].type == FL_FX_REPEAT && FL.fx_slot[1].v[0] == 3, "a song with nonsense in it: those keys as they come",
+       FL.fx_slot[1].v[0], 3);
+    /* HOME held with FX: all sixteen keys as they came, the loops left alone */
+    fl_seq_load(song, n - 4 * FL_NFXKEY + 8);    /* (two keys read, the rest as they come) */
+    add(world, 1, FL_B_FX, 1); run_ms(30);
+    key_now(WKEY[5], 1); run_ms(30);
+    turn(FL_E_SELECT, 5);
+    key_now(WKEY[5], 0); run_ms(30);
+    ok(FL.fx_slot[5].type != FL_FX_SCRATCH, "a key changed", FL.fx_slot[5].type, FL_FX_SCRATCH);
+    hold(FL_B_HOME, 2100);
+    ok(FL.fx_slot[5].type == FL_FX_SCRATCH && FL.msg == FL_MSG_FXNEW, "FX and HOME held: every key as it came",
+       FL.fx_slot[5].type, FL_FX_SCRATCH);
+    add(world, 1, FL_B_FX, 0); run_ms(30);
 }
 
 static void t_roll_and_song(void)

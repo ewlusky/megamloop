@@ -6,11 +6,11 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.0.1. It runs on a real FM-1.** Version 1.0 was installed on one on 4 December 2026 and played
-there, by hand and over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps
-the song in the FM-1's memory. It also passes its checks in fm1-base's simulator and runs in the
-[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The table under "Timing" says which numbers were
-measured on the hardware and which are still the design's.
+**Status: version 1.1.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
+FM-1's memory. Version 1.1 adds the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects.
+It passes its checks here and in fm1-base's simulator and has not been on the hardware yet. The table under "Timing"
+says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -27,7 +27,8 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
 6. Do not like the last thing you added? Hold **REC**: it is taken back. Hold it again: it is back.
 7. **LFO** chooses the CHORDS: every white key is a chord that fits. **EDIT** chooses the LEAD: the keys that are lit
    are the notes of the chord sounding now.
-8. Hold **FX** and press white keys to throw effects at the whole band. **HOME** lets everything go.
+8. Hold **FX** and press white keys to throw effects at the whole band. While a key is down the knobs are that
+   effect's own, and a twist of knob 4 to the right locks it on. **HOME** lets everything go.
 
 Or let the band play: turn **ALGORITHM** to pick a chord progression, press **ARP** on the drums and on the bass to
 give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
@@ -110,13 +111,95 @@ ARP steps the chosen part through the ways it can play by itself; ARP held turns
 
 ## Effects
 
-Hold **FX**: the sixteen white keys are sixteen effects on the whole band, for as long as a key is down. Tapped
-twice, an effect stays on (listed in red) until tapped again. **HOME** lets everything go at once.
+Hold **FX**: the sixteen white keys are sixteen effect keys. A key's effect is on the whole band for as long as the
+key is down. Once a key is down you can let FX go.
 
-REPEAT 4, REPEAT 8, REPEAT 16, BUZZ, HALF, DOUBLE, REVERSE, TAPE STOP, LOW PASS, HIGH PASS, CRUSH, GATE, PUMP, ECHO,
-ROBOT, WOBBLE.
+**While an effect key is down, the knobs are that effect's own:**
 
-While FX is held the four knobs are the four parts' levels.
+- **KNOB 1, 2 and 3** are its three values. The screen names them and shows where each stands.
+- **KNOB 4 is the lock.** A twist to the right, and the effect stays on when you let the key go: it is listed in
+  red on the screen and its key glows. Press the key again and twist to the left, and it is free.
+- **SELECT** puts another effect on the key, round a pool of twenty-four. You hear it at once, so you can choose by
+  ear.
+- **HOME** gives the key back the effect and the values it came with.
+
+With no key down, **HOME** lets every lock go at once, and with FX held the four knobs are the four parts' levels.
+FX and HOME held two seconds puts all sixteen keys back as they came (your loops are left alone).
+
+Which effect a key holds and how you set it is kept with the song. Locks are not: a song starts clean.
+
+The keys as they come, from the left: REPEAT 4, REPEAT 8, REPEAT 16, BOUNCE, HALF, SCRATCH, REVERSE, TAPE STOP,
+LOW PASS, HIGH PASS, CRUSH, GATE, PUMP, ECHO, BUILD, SOLO. The three REPEAT keys are one effect set three ways, and
+two keys may hold the same effect with different settings: the key pressed last gives it its values. DOUBLE, SHUFFLE,
+FREEZE, SWEEP, DRIVE, WASH, ROBOT, WOBBLE, FLANGE and HARMONY wait in the pool.
+
+### The pool
+
+The first nine play the tape. FMLOOP writes the band onto a tape of three quarters of a second all the time, and a
+tape effect reads it back its own way in place of the music. One of them runs at a time, the newest. The other
+fifteen can all be on together, and with a tape effect.
+
+| Effect | What it does |
+| --- | --- |
+| REPEAT | the last LENGTH of the music, again and again. FADE: each repeat quieter, and when it has gone the music comes back and a new piece is taken. PITCH: each repeat that many half steps higher or lower |
+| BOUNCE | a ball let fall: the piece repeats, each time shorter (SHRINK) and, with RISE, higher |
+| HALF | the tape slowed: a PIECE of the music at SPEED, then on from where the music is now. DARK dulls it |
+| DOUBLE | the tape sped up, a PIECE at a time |
+| REVERSE | backwards from now, a PIECE at a time |
+| TAPE STOP | the tape runs down to a stop in TIME. Let go, the music is back at once, or spins up (SPIN UP). AGAIN: while it is on, it runs down again every two bars, bar or half bar |
+| SCRATCH | the tape held and pushed to and fro under the head, at RATE and DEPTH far. CUT chops it like a fader |
+| SHUFFLE | the music slice by slice: this slice, an earlier one (JUMPS), or one played backwards (BACKWARD) |
+| FREEZE | the moment held as a cloud of grains: their SIZE, how far apart they are taken (SPRAY), their PITCH |
+| LOW PASS | the highs taken away: the filter closes to CUTOFF in SWEEP's time and springs back when let go |
+| HIGH PASS | the lows taken away, the same way |
+| SWEEP | a ringing band that climbs and falls in time by itself |
+| CRUSH | fewer steps (GRIT) and fewer samples a second (RATE) |
+| DRIVE | overdrive: GAIN, TONE, and BIAS for a lopsided, broken edge |
+| GATE | the band chopped in time: RATE, how long each piece is open (WIDTH), and a PATTERN of eight steps |
+| PUMP | the band ducks on the beat and swells back |
+| ECHO | the band thrown into an echo in time; its tail rings on after the key |
+| WASH | a large room on everything |
+| ROBOT | the band multiplied by a tone: its PITCH, the DEPTH, its SHAPE from round to square |
+| WOBBLE | the pitch sways like a warped record |
+| FLANGE | a very short echo that feeds itself, its length swept: the jet |
+| BUILD | over LENGTH the lows are taken away (CUT) and a noise climbs (NOISE). Let go on the one, and everything is back at once |
+| SOLO | only PART is heard. REST: how much of the others stays. FADE: how fast they go and come back |
+| HARMONY | the same music a few notes higher or lower beside it: INTERVAL, MIX, DETUNE |
+
+Each effect's three knobs, with the value it comes with in bold. A length is a part of a bar (1/8 is an eighth
+note). A piece longer than the tape is halved until it fits. This table is printed by the sound engine itself
+(`eng_test table`), and the build fails when the two differ.
+
+| Effect | Knob 1 | Knob 2 | Knob 3 |
+| --- | --- | --- | --- |
+| REPEAT | LENGTH: 1/2, 1/4, 1/6, **1/8**, 1/12, 1/16, 1/24, 1/32, 1/64 | FADE: 0 to 32, **0** | PITCH: -6, -5, -4, -3, -2, -1, **0**, +1, +2, +3, +4, +5, +6 |
+| BOUNCE | LENGTH: 1/2, **1/4**, 1/6, 1/8, 1/12, 1/16, 1/24, 1/32, 1/64 | SHRINK: 0 to 32, **12** | RISE: 0 to 32, **0** |
+| HALF | SPEED: 3/4, 2/3, **1/2**, 1/3, 1/4 | PIECE: BAR, 1/2, **1/4**, 1/8, 1/16 | DARK: 0 to 32, **0** |
+| DOUBLE | SPEED: X 1.5, **X 2**, X 3, X 4 | PIECE: BAR, 1/2, **1/4**, 1/8, 1/16 | MIX: 0 to 32, **32** |
+| REVERSE | PIECE: BAR, 1/2, **1/4**, 1/8, 1/16 | SPEED: HALF, **PLAIN**, DOUBLE | MIX: 0 to 32, **32** |
+| TAPE STOP | TIME: 1/8, 1/4, **1/2**, BAR, 2 BARS | SPIN UP: **OFF**, 1/16, 1/8, 1/4, 1/2 | AGAIN: **OFF**, 2 BARS, BAR, 1/2 |
+| SCRATCH | RATE: 1/4, **1/8**, 1/12, 1/16, 1/24, 1/32 | DEPTH: 0 to 32, **16** | CUT: 0 to 32, **0** |
+| SHUFFLE | SLICE: 1/8, **1/16**, 1/32 | JUMPS: 0 to 32, **20** | BACKWARD: 0 to 32, **8** |
+| FREEZE | SIZE: 0 to 32, **12** | SPRAY: 0 to 32, **8** | PITCH: -12, -7, -5, **0**, +5, +7, +12 |
+| LOW PASS | CUTOFF: 0 to 32, **6** | RESONANCE: 0 to 32, **10** | SWEEP: AT ONCE, **1/4**, 1/2, BAR, 2 BARS, 4 BARS |
+| HIGH PASS | CUTOFF: 0 to 32, **26** | RESONANCE: 0 to 32, **10** | SWEEP: AT ONCE, **1/4**, 1/2, BAR, 2 BARS, 4 BARS |
+| SWEEP | RATE: 4 BARS, 2 BARS, **BAR**, 1/2, 1/4, 1/8, 1/16 | RANGE: 0 to 32, **24** | RESONANCE: 0 to 32, **16** |
+| CRUSH | GRIT: 0 to 32, **8** | RATE: 0 to 32, **5** | MIX: 0 to 32, **32** |
+| DRIVE | GAIN: 0 to 32, **16** | TONE: 0 to 32, **20** | BIAS: 0 to 32, **0** |
+| GATE | RATE: 1/4, 1/8, 1/12, **1/16**, 1/24, 1/32 | WIDTH: 0 to 32, **16** | PATTERN: **ALL**, OFFBEAT, 3 3 2, GALLOP, SKIP, SPARSE |
+| PUMP | DEPTH: 0 to 32, **32** | RATE: 1/2, **1/4**, 1/8 | SHAPE: 0 to 32, **24** |
+| ECHO | TIME: 1/16, 1/12, 1/8, **3/16**, 1/4, 3/8 | FEEDBACK: 0 to 32, **16** | TONE: 0 to 32, **10** |
+| WASH | SIZE: 0 to 32, **20** | AMOUNT: 0 to 32, **20** | TONE: 0 to 32, **14** |
+| ROBOT | PITCH: 0 to 32, **24** | DEPTH: 0 to 32, **27** | SHAPE: 0 to 32, **0** |
+| WOBBLE | RATE: 0 to 32, **19** | DEPTH: 0 to 32, **16** | MIX: 0 to 32, **32** |
+| FLANGE | RATE: 0 to 32, **8** | DEPTH: 0 to 32, **24** | FEEDBACK: 0 to 32, **22** |
+| BUILD | LENGTH: 1 BAR, **2 BARS**, 4 BARS, 8 BARS | NOISE: 0 to 32, **16** | CUT: 0 to 32, **20** |
+| SOLO | PART: **DRUMS**, BASS, CHORDS, LEAD, DRUM+BASS, CHRD+LEAD | REST: 0 to 32, **0** | FADE: 0 to 32, **2** |
+| HARMONY | INTERVAL: -12, -7, -5, 0, +3, +4, +5, **+7**, +12 | MIX: 0 to 32, **16** | DETUNE: 0 to 32, **4** |
+
+The pool is drawn from the punch-in effects of the pocket operators (the repeats and the bouncing ball, half rate,
+reverse, scratch, the filters and their sweeps, bit crush, distortion, the trance gate, the solos, the build-up, the
+fifth) and from what a DJ mixer does to a whole track (echo out, wash, flanger, pump).
 
 ## Every control
 
@@ -143,9 +226,9 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | ARP held |  | STYLE OFF | the chosen part stops playing by itself |
 | SEQ |  | CLICK | the metronome on or off (the count before a recording always clicks) |
 | GLO |  | SETUP | open the setup page |
-| HOME |  | RESET | everything latched lets go: effects, chord changes; the octaves go home |
+| HOME |  | RESET | everything locked or latched lets go: effects, chord changes; the octaves go home |
 | HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
-| FX held |  | FX | while held: the keys are effects, the four knobs are the four levels |
+| FX held |  | FX | while held: the white keys are the sixteen effect keys, the four knobs are the four levels |
 | OCT- |  | OCT- | the chosen part an octave lower |
 | OCT+ |  | OCT+ | the chosen part an octave higher |
 | SELECT |  | TEMPO | the tempo, 40 to 240 beats a minute |
@@ -182,12 +265,24 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| white keys |  | EFFECT | an effect for as long as the key is down |
-| white keys tapped twice |  | LATCH | the effect stays on until tapped again (HOME lets all go) |
+| white keys |  | EFFECT | the key's effect for as long as the key is down; while it is down the controls of the next table are its own |
 | KNOB 1 |  | DRUMS | the drums' level |
 | KNOB 2 |  | BASS | the bass level |
 | KNOB 3 |  | CHORDS | the chords' level |
 | KNOB 4 |  | LEAD | the lead's level |
+| HOME held |  | ALL AS NEW | held two seconds: all sixteen effect keys get back the effects and the values they came with (the loops are left alone) |
+| MASTER |  | VOLUME | the volume |
+
+### While an effect key is held
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| KNOB 1 |  | FIRST | the effect's first value; its name and where it stands are on the screen |
+| KNOB 2 |  | SECOND | its second value |
+| KNOB 3 |  | THIRD | its third value |
+| KNOB 4 |  | LOCK | to the right: the effect stays on when the key is let go; to the left: it is free again (HOME lets every lock go) |
+| SELECT |  | EFFECT | another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once |
+| HOME |  | AS NEW | this key gets back the effect and the values it came with |
 | MASTER |  | VOLUME | the volume |
 
 ### The setup page (GLO)
@@ -223,23 +318,25 @@ The page also shows the processor load and the number of audio blocks that came 
 - **The part buttons**: the chosen part is bright; a part that has a loop or plays by itself glows.
 - **The keys**: on DRUMS the drums as they play; on CHORDS the white key of the chord sounding and the black keys
   whose change is on; on BASS and LEAD the root of the chord sounding now (bright), its other notes (half bright) and
-  the notes of the scale that sit well beside them (dim); with FX held, the effects that are on.
+  the notes of the scale that sit well beside them (dim); with FX or an effect key held, the sixteen effect keys: bright
+  while down, half bright when locked.
 
 ## The song is kept
 
-Stop, leave the FM-1 alone for four seconds, and the song (four loops, sounds, knobs, tempo, key, band) is written
-to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is switched on again. The writing is done only
-when nothing sounds, because writing to this memory stops the sound for a moment, and it is given up the moment you
-touch anything. Two copies are kept in turn, so that switching off in the middle of a write loses nothing older.
+Stop, leave the FM-1 alone for four seconds, and the song (four loops, sounds, knobs, tempo, key, band, the sixteen
+effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is switched on again.
+The writing is done only when nothing sounds, because writing to this memory stops the sound for a moment, and it
+is given up the moment you touch anything. Two copies are kept in turn, so that switching off in the middle of a
+write loses nothing older.
 
-**HOME held two seconds** starts a new song.
+**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
 
 ## A screen reader
 
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
-settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, the setup page's
-row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, a held effect key's
+value, its lock and the effect put on it, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
 which only that page shows. While no reader listens nothing is sent.
 
 ## MIDI
@@ -255,7 +352,7 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 on a PC: one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
@@ -267,7 +364,7 @@ FMLOOP keeps its own measurements, and gives them to a computer that asks over U
 come last:
 
 ```
-fmloop 1.0.1 load 28 peak 31             the load in percent of a block's time, now and the most since the last readout
+fmloop 1.1 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
@@ -285,8 +382,8 @@ The numbers in this example are made up to show the form; the measured ones are 
 | Check | What it covers |
 | --- | --- |
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
-| `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go |
-| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, lights, where notes land |
+| `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
+| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, lights, where notes land |
 | `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing; the screen reader's words |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |

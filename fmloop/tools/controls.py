@@ -69,7 +69,8 @@ def check(rows):
 
 def table(rows):
     out = []
-    for mode, title in (("PLAY", "The main page"), ("FX", "While FX is held"), ("SETUP", "The setup page (GLO)")):
+    for mode, title in (("PLAY", "The main page"), ("FX", "While FX is held"), ("FXKEY", "While an effect key is held"),
+                        ("SETUP", "The setup page (GLO)")):
         out.append(f"### {title}\n")
         out.append("| Control | Part | Name | What it does |")
         out.append("| --- | --- | --- | --- |")
@@ -94,6 +95,7 @@ def header(rows):
         o.append("    {" + ", ".join('"%s"' % lab("PLAY", k, p) for k in ("K1", "K2", "K3", "K4")) + "},")
     o.append("};")
     o.append("static const char *const FL_FXKNOB_LABEL[4] = {" + ", ".join('"%s"' % lab("FX", k, "ANY") for k in ("K1", "K2", "K3", "K4")) + "};")
+    o.append("static const char *const FL_FXKEY_LABEL[4] = {" + ", ".join('"%s"' % lab("FXKEY", k, "ANY") for k in ("K1", "K2", "K3", "K4")) + "};")
     return "\n".join(o) + "\n"
 
 

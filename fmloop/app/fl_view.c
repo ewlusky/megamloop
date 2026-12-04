@@ -4,7 +4,8 @@
  *   STAGE   22..121  the four creatures, the chord that sounds, the count-in, what was just done
  *   LANES   122..185 the four loops as notes, a playhead through each where the sound is
  *   KNOBS   186..239 the chosen part's sound and what its four knobs do
- * While FX is held LANES shows the sixteen effects and KNOBS the four levels; the setup page takes STAGE and LANES. */
+ * While FX is held LANES shows the sixteen effect keys and KNOBS the four levels; while an effect key is held KNOBS
+ * shows that effect: its three values and its lock. The setup page takes STAGE and LANES. */
 #include "fl_view.h"
 #include "fl_seq.h"
 #include "fl_art.h"
@@ -396,13 +397,15 @@ static void draw_stage(void)
             ly += 11;
             nx = 5;
         }
-        for (i = 0; i < FL_NFX; i++)
+        for (i = 0; i < FL_NFXKEY; i++)
             if (FL.fx_latch >> i & 1) {
-                if (nx + text_w(fl_eng_fx_name(i), 1) > 110) {
+                char nb[12];
+                const char *nm = fl_seq_fx_label(i, nb);
+                if (nx + text_w(nm, 1) > 110) {
                     ly += 10;
                     nx = 5;
                 }
-                nx = text(nx, ly, fl_eng_fx_name(i), FL_COL_RED, 1) + 5;
+                nx = text(nx, ly, nm, FL_COL_RED, 1) + 5;
             }
         if (FL.chord_on) {
             const fl_prog *pr = fl_prog_get(FL.prog);
@@ -443,11 +446,14 @@ static void draw_fx_grid(void)
 {
     int i;
     fill(0, 0, W, BH, FL_COL_BG);
-    for (i = 0; i < FL_NFX; i++) {
+    for (i = 0; i < FL_NFXKEY; i++) {    /* the key whose knobs the knobs are: white; another held: pale; locked: gold */
         int x = (i & 3) * 60, y = (i >> 2) * 16, on = (FL.fx_held | FL.fx_latch) >> i & 1, lat = FL.fx_latch >> i & 1;
+        char nb[12];
         if (on)
-            pill(x + 1, y + 1, 58, 14, lat ? FL_COL_GOLD : FL_COL_TEXT);
-        text_mid(x + 30, y + 5, fl_eng_fx_name(i), on ? FL_COL_INK : FL_COL_DIM, 1);
+            pill(x + 1, y + 1, 58, 14, FL.fx_focus == i + 1 ? FL_COL_WHITE : lat ? FL_COL_GOLD : FL_COL_TEXT);
+        text_mid(x + 30, y + 5, fl_seq_fx_label(i, nb), on ? FL_COL_INK : FL_COL_DIM, 1);
+        if (lat && FL.fx_focus == i + 1)                 /* (held and locked: a gold line under the white) */
+            fill(x + 4, y + 13, 52, 2, FL_COL_GOLD);
     }
 }
 /* the drums by height in their lane: kicks lowest, then snares, toms, hats, cymbals, the game sounds on top */
@@ -509,7 +515,7 @@ static void lane_plays(int p, int y0, int32_t len)
 static void draw_lanes(void)
 {
     int p, i;
-    if (FL.fx_layer) {
+    if (FL.fx_layer || FL.fx_focus) {
         draw_fx_grid();
         return;
     }
@@ -595,9 +601,40 @@ static void draw_knobs(void)
     int p = FL.part, i;
     fill(0, 0, W, BH, FL_COL_BG2);
     fill(0, 0, W, 1, FL_COL_LINE);
+    if (FL.fx_focus) {                   /* an effect key is held: the effect, its three values, its lock */
+        int key = FL.fx_focus - 1, lat = FL.fx_latch >> key & 1;
+        const fl_fxslot *sl = &FL.fx_slot[key];
+        const fl_fxdef *fd = fl_eng_fx_def(sl->type);
+        text(6, 4, fl_seq_fx_label(key, buf), FL_COL_GOLD, 1);
+        d = put(buf, "EFFECT ");
+        d = putn(d, sl->type + 1);
+        d = put(d, " OF ");
+        putn(d, FL_NFXT);
+        text_right(W - 6, 4, buf, FL_COL_DIM, 1);
+        for (i = 0; i < FL_NFXP; i++) {
+            int x = i * 60;
+            text_mid(x + 30, 17, fd->p[i].name, FL_COL_DIM, 1);
+            if (fd->p[i].list)
+                text_mid(x + 30, 29, fl_eng_fx_val(sl->type, i, sl->v[i], buf), FL_COL_TEXT, 1);
+            else {
+                int v = sl->v[i] * 48 / (fd->p[i].n - 1);
+                fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+                fill(x + 6, 29, v, 7, FL_COL_GOLD);
+                fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);
+            }
+        }
+        text_mid(210, 17, FL_FXKEY_LABEL[3], FL_COL_DIM, 1);
+        if (lat) {
+            pill(186, 26, 48, 13, FL_COL_GOLD);
+            text_mid(210, 29, "LOCKED", FL_COL_INK, 1);
+        } else
+            text_mid(210, 29, "FREE", FL_COL_TEXT, 1);
+        text_mid(120, 43, "SELECT: OTHER EFFECT  HOME: AS NEW", FL_COL_LINE, 1);
+        return;
+    }
     if (FL.fx_layer) {
         text(6, 4, "EFFECTS", FL_COL_GOLD, 1);
-        text_right(W - 6, 4, "KEYS: EFFECTS  TWICE: STAYS", FL_COL_DIM, 1);
+        text_right(W - 6, 4, "HOLD A KEY: ITS OWN KNOBS", FL_COL_DIM, 1);
         for (i = 0; i < 4; i++) {
             int x = i * 60;
             text_mid(x + 30, 17, FL_FXKNOB_LABEL[i], FL_PARTCOL[i][0], 1);
@@ -689,9 +726,12 @@ static uint32_t sum_of(int band)
         }
         break;
     case FL_BAND_LANES:
-        h = mix(h, FL.fx_layer); h = mix(h, FL.setup);
-        if (FL.fx_layer) {
+        h = mix(h, FL.fx_layer); h = mix(h, FL.setup); h = mix(h, FL.fx_focus);
+        if (FL.fx_layer || FL.fx_focus) {
             h = mix(h, FL.fx_held); h = mix(h, FL.fx_latch);
+            for (i = 0; i < FL_NFXKEY; i++) {
+                h = mix(h, FL.fx_slot[i].type); h = mix(h, FL.fx_slot[i].v[0]);
+            }
             break;
         }
         if (FL.setup) {
@@ -715,6 +755,12 @@ static uint32_t sum_of(int band)
         break;
     default:
         h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
+        h = mix(h, FL.fx_focus);
+        if (FL.fx_focus) {
+            const fl_fxslot *sl = &FL.fx_slot[FL.fx_focus - 1];
+            h = mix(h, sl->type); h = mix(h, sl->v[0]); h = mix(h, sl->v[1]); h = mix(h, sl->v[2]);
+            h = mix(h, FL.fx_latch);
+        }
         h = mix(h, FL.tr[FL.part].style); h = mix(h, (uint32_t)FL.tr[FL.part].oct); h = mix(h, FL.mods_held);
         h = mix(h, FL.mods_latch); h = mix(h, FL.last_drum); h = mix(h, FL.in_key);
         for (i = 0; i < 4; i++) {

@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=0a31f39f6cf4d263e34debda6ebf03375c799ffb
 BSP_PIN=7a9d4da25e966b7635b6282f6da87025a4568e7e
-VERSION="${FMLOOP_FM1_VERSION:-1.0.1}"
+VERSION="${FMLOOP_FM1_VERSION:-1.1}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -63,6 +63,9 @@ check)
     echo "== the sound"
     $CC $W -O2 -o "$T/eng_test" test/eng_test.c app/fl_engine.c -lm
     "$T/eng_test" "$T/wav"
+    "$T/eng_test" table > "$T/effects.md"
+    "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/effects.md" ||
+        { echo "fmloop/build.sh: README.md's table of the effects is not what the engine says: paste the output of eng_test table" >&2; exit 1; }
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"

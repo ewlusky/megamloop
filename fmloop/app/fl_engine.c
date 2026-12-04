@@ -235,9 +235,74 @@ static const fl_kit KITS[] = {
 };
 #define NKIT ((int)(sizeof KITS / sizeof KITS[0]))
 
-static const char *const FX_NAME[FL_NFX] = {
-    "REPEAT 4", "REPEAT 8", "REPEAT 16", "BUZZ", "HALF", "DOUBLE", "REVERSE", "TAPE STOP",
-    "LOW PASS", "HIGH PASS", "CRUSH", "GATE", "PUMP", "ECHO", "ROBOT", "WOBBLE"};
+/* ---- the punch-in effects: what each is called and what its three knobs turn ----
+ * A value is a place on a list (LENGTH: 1/2 .. 1/64 of a bar) or a plain amount 0..32. The names are what the
+ * screen and the screen reader say; the manual's table is printed from this one (test/eng_test.c). */
+static const char *const L_LEN[] = {"1/2", "1/4", "1/6", "1/8", "1/12", "1/16", "1/24", "1/32", "1/64"};
+static const float B_LEN[] = {2.0f, 1.0f, 0.6666667f, 0.5f, 0.3333333f, 0.25f, 0.1666667f, 0.125f, 0.0625f};   /* beats */
+static const char *const L_PIECE[] = {"BAR", "1/2", "1/4", "1/8", "1/16"};
+static const float B_PIECE[] = {4.0f, 2.0f, 1.0f, 0.5f, 0.25f};
+static const char *const L_SLOW[] = {"3/4", "2/3", "1/2", "1/3", "1/4"};
+static const float R_SLOW[] = {0.75f, 0.6666667f, 0.5f, 0.3333333f, 0.25f};
+static const char *const L_FAST[] = {"X 1.5", "X 2", "X 3", "X 4"};
+static const float R_FAST[] = {1.5f, 2.0f, 3.0f, 4.0f};
+static const char *const L_REVSPD[] = {"HALF", "PLAIN", "DOUBLE"};
+static const float R_REVSPD[] = {0.5f, 1.0f, 2.0f};
+static const char *const L_STEP[] = {"-6", "-5", "-4", "-3", "-2", "-1", "0", "+1", "+2", "+3", "+4", "+5", "+6"};
+static const char *const L_STOPT[] = {"1/8", "1/4", "1/2", "BAR", "2 BARS"};
+static const float B_STOPT[] = {0.5f, 1.0f, 2.0f, 4.0f, 8.0f};
+static const char *const L_SPIN[] = {"OFF", "1/16", "1/8", "1/4", "1/2"};
+static const float B_SPIN[] = {0.0f, 0.25f, 0.5f, 1.0f, 2.0f};
+static const char *const L_AGAIN[] = {"OFF", "2 BARS", "BAR", "1/2"};
+static const float B_AGAIN[] = {0.0f, 8.0f, 4.0f, 2.0f};
+static const char *const L_RATE[] = {"1/4", "1/8", "1/12", "1/16", "1/24", "1/32"};
+static const uint8_t N_RATE[] = {1, 2, 3, 4, 6, 8};                  /* a beat */
+static const char *const L_SLICE[] = {"1/8", "1/16", "1/32"};
+static const float B_SLICE[] = {0.5f, 0.25f, 0.125f};
+static const char *const L_SEMI[] = {"-12", "-7", "-5", "0", "+5", "+7", "+12"};
+static const float S_SEMI[] = {-12.0f, -7.0f, -5.0f, 0.0f, 5.0f, 7.0f, 12.0f};
+static const char *const L_HARM[] = {"-12", "-7", "-5", "0", "+3", "+4", "+5", "+7", "+12"};
+static const float S_HARM[] = {-12.0f, -7.0f, -5.0f, 0.0f, 3.0f, 4.0f, 5.0f, 7.0f, 12.0f};
+static const char *const L_SWEEPT[] = {"AT ONCE", "1/4", "1/2", "BAR", "2 BARS", "4 BARS"};
+static const float B_SWEEPT[] = {0.0f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f};
+static const char *const L_LFO[] = {"4 BARS", "2 BARS", "BAR", "1/2", "1/4", "1/8", "1/16"};
+static const float B_LFO[] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.5f, 0.25f};
+static const char *const L_PAT[] = {"ALL", "OFFBEAT", "3 3 2", "GALLOP", "SKIP", "SPARSE"};
+static const uint8_t PAT[] = {0xFF, 0xAA, 0x49, 0xDD, 0xBB, 0x51};   /* eight steps, the first in bit 0 */
+static const char *const L_PUMP[] = {"1/2", "1/4", "1/8"};
+static const char *const L_ECHOT[] = {"1/16", "1/12", "1/8", "3/16", "1/4", "3/8"};
+static const float B_ECHOT[] = {0.25f, 0.3333333f, 0.5f, 0.75f, 1.0f, 1.5f};
+static const char *const L_BUILD[] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS"};
+static const float B_BUILD[] = {4.0f, 8.0f, 16.0f, 32.0f};
+static const char *const L_SOLO[] = {"DRUMS", "BASS", "CHORDS", "LEAD", "DRUM+BASS", "CHRD+LEAD"};
+static const uint8_t M_SOLO[] = {1, 2, 4, 8, 3, 12};
+
+static const fl_fxdef FXDEF[FL_NFXT] = {
+    {"REPEAT",    {{"LENGTH", 9, 3, L_LEN},     {"FADE", 33, 0, 0},            {"PITCH", 13, 6, L_STEP}}},
+    {"BOUNCE",    {{"LENGTH", 9, 1, L_LEN},     {"SHRINK", 33, 12, 0},         {"RISE", 33, 0, 0}}},
+    {"HALF",      {{"SPEED", 5, 2, L_SLOW},     {"PIECE", 5, 2, L_PIECE},      {"DARK", 33, 0, 0}}},
+    {"DOUBLE",    {{"SPEED", 4, 1, L_FAST},     {"PIECE", 5, 2, L_PIECE},      {"MIX", 33, 32, 0}}},
+    {"REVERSE",   {{"PIECE", 5, 2, L_PIECE},    {"SPEED", 3, 1, L_REVSPD},     {"MIX", 33, 32, 0}}},
+    {"TAPE STOP", {{"TIME", 5, 2, L_STOPT},     {"SPIN UP", 5, 0, L_SPIN},     {"AGAIN", 4, 0, L_AGAIN}}},
+    {"SCRATCH",   {{"RATE", 6, 1, L_RATE},      {"DEPTH", 33, 16, 0},          {"CUT", 33, 0, 0}}},
+    {"SHUFFLE",   {{"SLICE", 3, 1, L_SLICE},    {"JUMPS", 33, 20, 0},          {"BACKWARD", 33, 8, 0}}},
+    {"FREEZE",    {{"SIZE", 33, 12, 0},         {"SPRAY", 33, 8, 0},           {"PITCH", 7, 3, L_SEMI}}},
+    {"LOW PASS",  {{"CUTOFF", 33, 6, 0},        {"RESONANCE", 33, 10, 0},      {"SWEEP", 6, 1, L_SWEEPT}}},
+    {"HIGH PASS", {{"CUTOFF", 33, 26, 0},       {"RESONANCE", 33, 10, 0},      {"SWEEP", 6, 1, L_SWEEPT}}},
+    {"SWEEP",     {{"RATE", 7, 2, L_LFO},       {"RANGE", 33, 24, 0},          {"RESONANCE", 33, 16, 0}}},
+    {"CRUSH",     {{"GRIT", 33, 8, 0},          {"RATE", 33, 5, 0},            {"MIX", 33, 32, 0}}},
+    {"DRIVE",     {{"GAIN", 33, 16, 0},         {"TONE", 33, 20, 0},           {"BIAS", 33, 0, 0}}},
+    {"GATE",      {{"RATE", 6, 3, L_RATE},      {"WIDTH", 33, 16, 0},          {"PATTERN", 6, 0, L_PAT}}},
+    {"PUMP",      {{"DEPTH", 33, 32, 0},        {"RATE", 3, 1, L_PUMP},        {"SHAPE", 33, 24, 0}}},
+    {"ECHO",      {{"TIME", 6, 3, L_ECHOT},     {"FEEDBACK", 33, 16, 0},       {"TONE", 33, 10, 0}}},
+    {"WASH",      {{"SIZE", 33, 20, 0},         {"AMOUNT", 33, 20, 0},         {"TONE", 33, 14, 0}}},
+    {"ROBOT",     {{"PITCH", 33, 24, 0},        {"DEPTH", 33, 27, 0},          {"SHAPE", 33, 0, 0}}},
+    {"WOBBLE",    {{"RATE", 33, 19, 0},         {"DEPTH", 33, 16, 0},          {"MIX", 33, 32, 0}}},
+    {"FLANGE",    {{"RATE", 33, 8, 0},          {"DEPTH", 33, 24, 0},          {"FEEDBACK", 33, 22, 0}}},
+    {"BUILD",     {{"LENGTH", 4, 1, L_BUILD},   {"NOISE", 33, 16, 0},          {"CUT", 33, 20, 0}}},
+    {"SOLO",      {{"PART", 6, 0, L_SOLO},      {"REST", 33, 0, 0},            {"FADE", 33, 2, 0}}},
+    {"HARMONY",   {{"INTERVAL", 9, 7, L_HARM},  {"MIX", 33, 16, 0},            {"DETUNE", 33, 4, 0}}},
+};
 
 /* ----------------------------------------------------------------- state --- */
 typedef struct {
@@ -294,7 +359,7 @@ static float bus[FL_NPART][CH];
 static float drum_lp, drum_lpc;
 static float out_l[CH], out_r[CH];      /* the chunk being given out, and how much of it is left */
 static uint32_t out_have, out_at;
-static float dc_l, dc_r, wob_ph;
+static float dc_l, dc_r;
 
 /* the echo: a mono line of 16-bit samples, read at 3/16 of a bar, fed back through a low-pass */
 #define ECHO_N 32768u
@@ -320,20 +385,54 @@ static float cho_ph;
 static float click_ph, click_inc, click_env, click_lvl = 0.5f;
 /* the punch-in effects */
 #define TAPE_N 32768u
-static int16_t tape[TAPE_N];
+static int16_t tape[TAPE_N];             /* the music, before any of them: three quarters of a second */
+#define LINE_N 4096u
+static int16_t line[LINE_N];             /* what has just sounded, after the tape's effects: for those that bend it */
+#define FLG_N 1024u
+static float flg_buf[FLG_N];             /* FLANGE's own line: it feeds itself */
+static int beat_no;                      /* the beat of the bar, 0..3 */
 static struct {
     uint32_t mask;
-    uint32_t w;                          /* the tape's write place */
-    int mode;                            /* the tape effect running: an FL_FX_* below FL_FX_LOWPASS, or -1 */
-    float rd, speed, mix;                /* where it reads, how fast, how much of it is heard */
-    float seg, seg_len;                  /* samples into the piece being repeated, its length */
-    float anchor;                        /* where the piece starts */
-    float lp, hp;                        /* the two filters' cutoffs now, as note numbers */
+    uint8_t par[FL_NFXT][FL_NFXP];
+    /* the tape, and whichever effect runs on it */
+    uint32_t w;                          /* where the tape is written next */
+    int mode;                            /* that effect, or -1 */
+    uint8_t frozen;                      /* TAPE STOP has fallen as far behind as the tape is long: it stands still */
+    uint8_t tailing;                     /* TAPE STOP let go: the tape runs up to speed */
+    uint8_t out;                         /* let go: the effect plays on while the music comes back over it */
+    uint8_t lp_prime;                    /* LOW PASS has just come on */
+    float mix;                           /* how much of the tape is heard in place of the music */
+    float seg, seg_len, anchor, speed, gain;     /* the piece being played: samples in, its length, where it starts */
+    float n0;                            /* BOUNCE: the first piece's length */
+    int32_t pass;                        /* REPEAT has faded out: samples of music let by before a new piece is taken */
+    float dark;                          /* HALF's dulling */
+    float st_t, st_inv, st_pos, st_dist; /* TAPE STOP: samples since it began, 1 / the time it takes, where it reads,
+                                            how far that is behind the music */
+    float tail, tail_inv;
+    float sc_ph, sc_g, sc_d;             /* SCRATCH: the hand's place in its to and fro, the cut, how far it goes */
+    float g_ph[2], g_at[2], g_len[2], g_rat[2];  /* FREEZE: two grains, half a grain apart */
+    /* the short line's */
+    uint32_t lw;
+    float wob, wob_ph;
+    float harm, h_ph;
+    uint32_t flw;
+    float flg, flg_ph;
+    /* the filters */
+    float lp, lp_from, lp_to, lp_ramp;   /* cutoffs as note numbers; a sweep runs from where it was to its CUTOFF */
+    float hp, hp_from, hp_to, hp_ramp;
     float lic1[2], lic2[2], hic1[2], hic2[2];
-    float hold[2];
+    float swp, sw_ph, sic1[2], sic2[2];
+    float bd, bic1[2], bic2[2], nic1, nic2;      /* BUILD: how far it has risen, its two filters */
+    /* the rest */
+    float hold[2], crush;
     int hold_n;
-    float gate, pump, robot;
-    float wob;
+    float drv, dlp[2];
+    float gate, pump, rob, rob_ph;
+    /* those that work earlier in the chain */
+    float echo_fb, echo_c, echo_beats;   /* the echo's feedback and tone now; the time ECHO last gave it */
+    int32_t echo_keep;                   /* chunks that time is kept after ECHO is let go (its tail rings in it) */
+    float wash, rv_fb, rv_damp;
+    float solo[FL_NPART];
 } fx;
 
 /* ------------------------------------------------------------------ setup --- */
@@ -361,7 +460,29 @@ const char *fl_eng_patch_name(int part, int idx)
     return part == FL_DRUMS ? KITS[idx].name : patch_of(part, idx)->name;
 }
 const char *fl_eng_drum_name(int drum) { return KITS[P[FL_DRUMS].patch].d[drum & 15].name; }
-const char *fl_eng_fx_name(int f) { return FX_NAME[f & 15]; }
+const fl_fxdef *fl_eng_fx_def(int type) { return &FXDEF[type < 0 || type >= FL_NFXT ? 0 : type]; }
+const char *fl_eng_fx_name(int type) { return fl_eng_fx_def(type)->name; }
+const char *fl_eng_fx_val(int type, int k, int v, char *buf)
+{
+    const fl_fxpar *pd = &fl_eng_fx_def(type)->p[k < 0 || k >= FL_NFXP ? 0 : k];
+    v = v < 0 ? 0 : v >= pd->n ? pd->n - 1 : v;
+    if (pd->list)
+        return pd->list[v];
+    buf[0] = (char)(v >= 10 ? '0' + v / 10 : '0' + v);
+    buf[1] = (char)(v >= 10 ? '0' + v % 10 : 0);
+    buf[2] = 0;
+    return buf;
+}
+void fl_eng_fx_par(int type, int k, int v)
+{
+    if (type < 0 || type >= FL_NFXT || k < 0 || k >= FL_NFXP)
+        return;
+    fx.par[type][k] = (uint8_t)(v < 0 ? 0 : v >= FXDEF[type].p[k].n ? FXDEF[type].p[k].n - 1 : v);
+}
+int fl_eng_fx_par_now(int type, int k)
+{
+    return type < 0 || type >= FL_NFXT || k < 0 || k >= FL_NFXP ? 0 : fx.par[type][k];
+}
 int fl_eng_patch_now(int part) { return P[part].patch; }
 float fl_eng_knob_now(int part, int k) { return P[part].knob[k]; }
 uint32_t fl_eng_fx_mask(void) { return fx.mask; }
@@ -446,15 +567,17 @@ void fl_eng_level(int part, float v) { P[part].level = fl_clamp(v, 0.0f, 1.0f); 
 void fl_eng_mute(int part, int on) { P[part].mute = on ? 0.0f : 1.0f; }
 void fl_eng_tempo(float bpm)
 {
-    float want;
     tempo_bpm = fl_clamp(bpm, 30.0f, 300.0f);
     beat_inc = tempo_bpm / (60.0f * SRF);
-    want = 0.75f * 60.0f * SRF / tempo_bpm;              /* three sixteenths */
-    while (want > (float)(ECHO_N - 64u))
-        want *= 0.5f;
-    echo_len_to = want;
 }
-void fl_eng_sync(float beat) { beat_pos = beat - (float)(int32_t)beat; }
+void fl_eng_sync(float beat)
+{
+    int32_t b = (int32_t)beat;
+    if ((float)b > beat)
+        b--;
+    beat_pos = beat - (float)b;
+    beat_no = (int)(b & 3);
+}
 void fl_eng_click_level(float v) { click_lvl = fl_clamp(v, 0.0f, 1.0f); }
 
 void fl_eng_init(void)
@@ -490,15 +613,30 @@ void fl_eng_init(void)
     echo_lp = echo_throw = 0.0f;
     drum_lp = 0.0f;
     out_have = out_at = 0;
-    dc_l = dc_r = wob_ph = 0.0f;
+    dc_l = dc_r = 0.0f;
     echo_w = cho_w = 0;
     cho_ph = 0.0f;
     rvi0 = rvi1 = rvi2 = rvi3 = api0 = api1 = 0;
     rng_state = 0x1234567u;
+    memset(line, 0, sizeof line);
+    memset(flg_buf, 0, sizeof flg_buf);
     fx.mode = -1;
     fx.lp = 135.0f;
     fx.hp = 0.0f;
     fx.gate = fx.pump = 1.0f;
+    fx.echo_fb = 0.45f;
+    fx.echo_c = 0.35f;
+    fx.echo_beats = 0.75f;
+    fx.rv_fb = 0.86f;
+    fx.rv_damp = 0.45f;
+    beat_no = 0;
+    for (i = 0; i < FL_NFXT; i++) {
+        int k;
+        for (k = 0; k < FL_NFXP; k++)
+            fx.par[i][k] = FXDEF[i].p[k].def;
+    }
+    for (i = 0; i < FL_NPART; i++)
+        fx.solo[i] = 1.0f;
     P[FL_DRUMS].first = 0; P[FL_DRUMS].cap = 0;
     P[FL_BASS].first = 0; P[FL_BASS].cap = 3;
     P[FL_CHORDS].first = 3; P[FL_CHORDS].cap = 10;
@@ -680,36 +818,95 @@ void fl_eng_click(int accent)
     click_env = accent ? 1.0f : 0.7f;
     click_ph = 0.0f;
 }
+static void tape_begin(int f)
+{
+    fx.mode = f;
+    fx.out = fx.tailing = fx.frozen = 0;
+    fx.pass = 0;
+    fx.seg = fx.seg_len = 0.0f;          /* (no piece yet: the effect takes its first when it next runs) */
+    fx.speed = fx.gain = 1.0f;
+}
 void fl_eng_fx(int f, int on)
 {
-    if (f < 0 || f >= FL_NFX)
+    uint32_t bit;
+    int k;
+    if (f < 0 || f >= FL_NFXT)
         return;
+    bit = 1u << f;
     if (on) {
-        if (!(fx.mask >> f & 1u) && f < FL_FX_LOWPASS) {     /* a tape effect: the newest one runs */
-            fx.mode = f;
-            fx.seg = 0.0f;
-            fx.seg_len = 0.0f;
-            fx.speed = 1.0f;
-            fx.anchor = (float)fx.w;
-            fx.rd = (float)fx.w;
+        if (fx.mask & bit)
+            return;
+        fx.mask |= bit;
+        if (f < FL_FX_NTAPE) {           /* a tape effect: the newest one runs */
+            tape_begin(f);
+            return;
         }
-        fx.mask |= 1u << f;
+        switch (f) {
+        case FL_FX_LOWPASS:              /* a sweep starts from where the filter is: wide open, or on its way back */
+            if (fx.lp > 124.0f) {
+                fx.lp = 124.0f;
+                fx.lp_prime = 1;
+            }
+            fx.lp_from = fx.lp;
+            fx.lp_to = 36.0f + (float)fx.par[f][0] * 2.5f;
+            fx.lp_ramp = 0.0f;
+            break;
+        case FL_FX_HIPASS:
+            if (fx.hp < 8.0f) {
+                fx.hp = 8.0f;
+                fx.hic1[0] = fx.hic1[1] = fx.hic2[0] = fx.hic2[1] = 0.0f;
+            }
+            fx.hp_from = fx.hp;
+            fx.hp_to = 30.0f + (float)fx.par[f][0] * 2.6f;
+            fx.hp_ramp = 0.0f;
+            break;
+        case FL_FX_SWEEP:                /* from the bottom, upwards */
+            if (fx.swp < 0.001f) {
+                fx.sw_ph = 0.0f;
+                fx.sic1[0] = fx.sic1[1] = fx.sic2[0] = fx.sic2[1] = 0.0f;
+            }
+            break;
+        case FL_FX_FLANGE:
+            if (fx.flg < 0.001f) {
+                memset(flg_buf, 0, sizeof flg_buf);
+                fx.flg_ph = 0.0f;
+            }
+            break;
+        case FL_FX_BUILD:
+            if (fx.bd < 0.001f) {
+                fx.bd = 0.0f;
+                fx.bic1[0] = fx.bic1[1] = fx.bic2[0] = fx.bic2[1] = fx.nic1 = fx.nic2 = 0.0f;
+            }
+            break;
+        case FL_FX_ECHO:
+            fx.echo_keep = 0;
+            break;
+        default:
+            break;
+        }
     } else {
-        fx.mask &= ~(1u << f);
-        if (fx.mode == f) {
-            int k;
-            fx.mode = -1;
-            for (k = FL_FX_LOWPASS - 1; k >= 0; k--)      /* another tape effect still held takes over */
-                if (fx.mask >> k & 1u) {
-                    fx.mode = k;
-                    fx.seg = 0.0f;
-                    fx.seg_len = 0.0f;
-                    fx.speed = 1.0f;
-                    fx.anchor = (float)fx.w;
-                    fx.rd = (float)fx.w;
-                    break;
-                }
-        }
+        if (!(fx.mask & bit))
+            return;
+        fx.mask &= ~bit;
+        if (f == FL_FX_ECHO)
+            fx.echo_keep = (int32_t)(3.0f * CTL_RATE);
+        if (fx.mode != f || fx.out || fx.tailing)
+            return;
+        for (k = FL_FX_NTAPE - 1; k >= 0; k--)   /* another tape effect still held takes over */
+            if (fx.mask >> k & 1u) {
+                tape_begin(k);
+                return;
+            }
+        if (f == FL_FX_STOP && fx.par[f][1]) {   /* SPIN UP: the tape starts again from where the music is */
+            float T = 60.0f * SRF / tempo_bpm * B_SPIN[fx.par[f][1]];
+            if (T > 60000.0f)
+                T = 60000.0f;
+            fx.tailing = 1;
+            fx.tail = T;
+            fx.tail_inv = 1.0f / T;
+            fx.st_pos = (float)((fx.w - 1u) & (TAPE_N - 1u));
+        } else
+            fx.out = 1;
     }
 }
 #ifdef FL_DEBUG
@@ -1085,6 +1282,647 @@ static inline float tape_at(float pos)
     return ((float)tape[i] + f * (float)(tape[(i + 1) & (TAPE_N - 1u)] - tape[i])) * (1.0f / 16384.0f);
 }
 
+/* ------------------------------------------------- the punch-in effects --- */
+static inline float line_at(float pos)
+{
+    int32_t i;
+    float f, a;
+    if (pos < 0.0f)
+        pos += (float)LINE_N;
+    i = (int32_t)pos;
+    f = pos - (float)i;
+    a = (float)line[i & (int32_t)(LINE_N - 1u)];
+    return (a + f * ((float)line[(i + 1) & (int32_t)(LINE_N - 1u)] - a)) * (1.0f / 16384.0f);
+}
+/* a piece's ends faded over f samples (inv: 1 / f), so that no piece begins or ends with a click */
+static inline float edge(float seg, float len, float f, float inv)
+{
+    float e = seg < len - seg ? seg : len - seg;
+    return e >= f ? 1.0f : e <= 0.0f ? 0.0f : e * inv;
+}
+/* a piece no longer than the tape has room for, when a sample of it needs span samples of tape */
+static float tape_fit(float n, float span)
+{
+    while (n * span > (float)(TAPE_N - 512u))
+        n *= 0.5f;
+    return n < 64.0f ? 64.0f : n;
+}
+
+/* The tape's effects. The music is written on the tape all the time (unless an effect holds the tape still); the one
+ * effect that runs reads it back its own way, and what it reads takes the music's place. */
+static void fx_tape(float *l, float *r)
+{
+    float y[CH], beat_len = 60.0f * SRF / tempo_bpm, mix_to = 1.0f, wpos;
+    int i, mode = fx.mode, still;
+    const uint8_t *p = fx.par[mode < 0 ? 0 : mode];
+
+    switch (mode) {
+    case FL_FX_REPEAT:
+    case FL_FX_BOUNCE: still = fx.pass <= 0; break;
+    case FL_FX_SCRATCH:
+    case FL_FX_FREEZE: still = 1; break;
+    case FL_FX_STOP: still = fx.frozen && !fx.tailing; break;
+    default: still = 0; break;
+    }
+    wpos = (float)fx.w;                  /* (a live effect at sample i: the newest sample on the tape is wpos + i) */
+    if (!still)
+        for (i = 0; i < CH; i++) {
+            tape[fx.w] = to16(0.5f * (l[i] + r[i]));
+            fx.w = (fx.w + 1u) & (TAPE_N - 1u);
+        }
+    if (mode < 0) {
+        fx.mix = 0.0f;
+        return;
+    }
+
+    switch (mode) {
+    case FL_FX_REPEAT: {                 /* the last LENGTH of the music, again and again */
+        float semis = (float)((int)p[2] - 6);
+        for (i = 0; i < CH; i++) {
+            float u, f;
+            if (fx.pass > 0) {           /* (faded right out: the music plays until a new piece of it is on the tape) */
+                fx.pass--;
+                y[i] = 0.0f;
+                mix_to = 0.0f;
+                continue;
+            }
+            if (fx.seg_len == 0.0f) {
+                fx.seg_len = tape_fit(beat_len * B_LEN[p[0]], 1.0f);
+                fx.anchor = (float)fx.w - fx.seg_len;
+                fx.seg = 0.0f;
+                fx.gain = 1.0f;
+                fx.speed = 1.0f;
+            }
+            u = fx.seg * fx.speed;
+            while (u >= fx.seg_len)
+                u -= fx.seg_len;
+            f = edge(fx.seg, fx.seg_len, 96.0f, 1.0f / 96.0f);
+            if (fx.speed > 1.0f)
+                f *= edge(u, fx.seg_len, 96.0f, 1.0f / 96.0f);
+            y[i] = tape_at(fx.anchor + u) * f * fx.gain;
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len) {  /* once round: FADE and PITCH work on the next one; a new LENGTH takes hold */
+                float n = tape_fit(beat_len * B_LEN[p[0]], 1.0f);
+                fx.seg = 0.0f;
+                fx.gain *= 1.0f - (float)p[1] * (1.0f / 64.0f);
+                fx.speed = fl_clamp(fx.speed * semi_ratio(semis), 0.25f, 4.0f);
+                if (n != fx.seg_len) {
+                    fx.seg_len = n;
+                    fx.anchor = (float)fx.w - n;
+                }
+                if (fx.gain < 0.03f) {
+                    fx.pass = (int32_t)fx.seg_len;
+                    fx.seg_len = 0.0f;
+                }
+            }
+        }
+        break;
+    }
+    case FL_FX_BOUNCE: {                 /* a ball let fall: each piece shorter than the one before */
+        float k = 0.96f - (float)p[1] * (0.36f / 32.0f), rise = (float)p[2] * (1.0f / 32.0f);
+        for (i = 0; i < CH; i++) {
+            float fl;
+            if (fx.seg_len == 0.0f) {
+                fx.n0 = tape_fit(beat_len * B_LEN[p[0]], 1.0f);
+                fx.seg_len = fx.n0;
+                fx.anchor = (float)fx.w - fx.n0;
+                fx.seg = 0.0f;
+                fx.speed = 1.0f;
+            }
+            fl = fx.seg_len * 0.25f;
+            if (fl > 96.0f)
+                fl = 96.0f;
+            y[i] = tape_at(fx.anchor + fx.seg * fx.speed) * edge(fx.seg, fx.seg_len, fl, 1.0f / fl);
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len) {
+                fx.seg = 0.0f;
+                fx.seg_len *= k;
+                if (fx.seg_len < 200.0f)
+                    fx.seg_len = 0.0f;   /* it lies still: let fall again */
+                else
+                    fx.speed = 1.0f + rise * (1.0f - fx.seg_len / fx.n0);     /* (never past the piece's end) */
+            }
+        }
+        break;
+    }
+    case FL_FX_HALF: {                   /* the tape slowed: a piece of the music at SPEED, then on from where it is now */
+        float c = 1.0f - (float)p[2] * (0.93f / 32.0f);
+        for (i = 0; i < CH; i++) {
+            float v;
+            if (fx.seg_len == 0.0f) {
+                fx.speed = R_SLOW[p[0]];
+                fx.seg_len = tape_fit(beat_len * B_PIECE[p[1]], 1.0f - fx.speed);
+                fx.anchor = wpos + (float)i - 1.0f;
+                fx.seg = 0.0f;
+            }
+            v = tape_at(fx.anchor + fx.seg * fx.speed) * edge(fx.seg, fx.seg_len, 96.0f, 1.0f / 96.0f);
+            fx.dark += c * (v - fx.dark);
+            y[i] = fx.dark;
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len)
+                fx.seg_len = 0.0f;
+        }
+        if (fl_abs(fx.dark) < 1e-12f)
+            fx.dark = 0.0f;
+        break;
+    }
+    case FL_FX_DOUBLE:                   /* the tape sped up: it starts as far back as it will have caught up by the end */
+        mix_to = (float)p[2] * (1.0f / 32.0f);
+        for (i = 0; i < CH; i++) {
+            if (fx.seg_len == 0.0f) {
+                fx.speed = R_FAST[p[0]];
+                fx.seg_len = tape_fit(beat_len * B_PIECE[p[1]], fx.speed - 1.0f);
+                fx.anchor = wpos + (float)i - 1.0f - fx.seg_len * (fx.speed - 1.0f);
+                fx.seg = 0.0f;
+            }
+            y[i] = tape_at(fx.anchor + fx.seg * fx.speed) * edge(fx.seg, fx.seg_len, 96.0f, 1.0f / 96.0f);
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len)
+                fx.seg_len = 0.0f;
+        }
+        break;
+    case FL_FX_REVERSE:                  /* backwards from now, a piece at a time */
+        mix_to = (float)p[2] * (1.0f / 32.0f);
+        for (i = 0; i < CH; i++) {
+            if (fx.seg_len == 0.0f) {
+                fx.speed = R_REVSPD[p[1]];
+                fx.seg_len = tape_fit(beat_len * B_PIECE[p[0]], 1.0f + fx.speed);
+                fx.anchor = wpos + (float)i - 1.0f;
+                fx.seg = 0.0f;
+            }
+            y[i] = tape_at(fx.anchor - fx.seg * fx.speed) * edge(fx.seg, fx.seg_len, 96.0f, 1.0f / 96.0f);
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len)
+                fx.seg_len = 0.0f;
+        }
+        break;
+    case FL_FX_STOP:
+        if (fx.tailing) {                /* let go with SPIN UP: from a standstill up to speed, then the music itself */
+            for (i = 0; i < CH; i++) {
+                float s = fx.tail > 0.0f ? 1.0f - fx.tail * fx.tail_inv : 1.0f;
+                y[i] = tape_at(fx.st_pos) * (s > 0.25f ? 1.0f : s * 4.0f);
+                fx.st_pos += s;
+                if (fx.st_pos >= (float)TAPE_N)
+                    fx.st_pos -= (float)TAPE_N;
+                fx.tail -= 1.0f;
+            }
+            if (fx.tail <= 0.0f) {
+                fx.tailing = 0;
+                fx.out = 1;
+            }
+        } else {                         /* the tape slows to a stop over TIME */
+            float lim = (float)(TAPE_N - 700u), again = beat_len * B_AGAIN[p[2]];
+            if (fx.seg_len == 0.0f) {
+                float T = beat_len * B_STOPT[p[0]];
+                if (T > 8.0f * lim)      /* (as long a stop as the tape has music for) */
+                    T = 8.0f * lim;
+                fx.st_inv = 1.0f / T;
+                fx.st_t = 0.0f;
+                fx.st_pos = wpos - 1.0f;
+                fx.st_dist = 1.0f;
+                fx.seg_len = 1.0f;
+            }
+            for (i = 0; i < CH; i++) {
+                float s = 1.0f - fx.st_t * fx.st_inv;
+                if (s < 0.0f || fx.st_dist < 1.0f)
+                    s = 0.0f;
+                y[i] = tape_at(fx.st_pos) * (s > 0.25f ? 1.0f : s * 4.0f);
+                fx.st_pos += s;
+                if (fx.st_pos >= (float)TAPE_N)
+                    fx.st_pos -= (float)TAPE_N;
+                fx.st_dist += still ? -s : 1.0f - s;
+                fx.st_t += 1.0f;
+            }
+            if (!still && fx.st_dist > lim)
+                fx.frozen = 1;           /* it has fallen a tape's length behind: no more goes on the tape */
+            if (again > 0.0f && fx.st_t >= again) {      /* AGAIN: it starts up and stops once more */
+                fx.seg_len = 0.0f;
+                fx.frozen = 0;
+            }
+        }
+        break;
+    case FL_FX_SCRATCH: {                /* the tape held and pushed to and fro under the head */
+        float d = (0.1f + (float)p[1] * (0.9f / 32.0f)) * 0.5f * beat_len, inc = (float)N_RATE[p[0]] * beat_inc;
+        float open = 1.0f - (float)p[2] * (0.75f / 32.0f);
+        if (d > 0.6f * (float)TAPE_N)
+            d = 0.6f * (float)TAPE_N;
+        if (fx.seg_len == 0.0f) {
+            fx.seg_len = 1.0f;
+            fx.sc_ph = 0.0f;
+            fx.sc_g = 1.0f;
+            fx.sc_d = d;
+            fx.anchor = (float)fx.w - 2.0f;
+        }
+        for (i = 0; i < CH; i++) {
+            float t;
+            fx.sc_ph += inc;
+            if (fx.sc_ph >= 1.0f)
+                fx.sc_ph -= 1.0f;
+            fx.sc_d += (d - fx.sc_d) * 0.001f;
+            t = fx.sc_ph * 2.0f + 0.25f;                 /* CUT: the sound chopped twice a stroke */
+            t -= (float)(int32_t)t;
+            fx.sc_g += ((t < open ? 1.0f : 0.0f) - fx.sc_g) * 0.05f;
+            y[i] = tape_at(fx.anchor - fx.sc_d * (0.5f - 0.5f * sin01(fx.sc_ph + 0.25f))) * fx.sc_g;
+        }
+        break;
+    }
+    case FL_FX_SHUFFLE:                  /* slice by slice: this one, an earlier one (JUMPS), or one played backwards */
+        for (i = 0; i < CH; i++) {
+            if (fx.seg_len == 0.0f) {
+                float n = tape_fit(beat_len * B_SLICE[p[0]], 2.0f), now = wpos + (float)i - 1.0f;
+                uint32_t rn = rng() >> 8;
+                int K = (int)((float)(TAPE_N - 512u) / n) - 1, k = 0;
+                if (K > 7)
+                    K = 7;
+                if ((int)(rn & 31u) < (int)p[1] && K > 0)
+                    k = 1 + (int)((rn >> 5) % (uint32_t)K);
+                if ((int)((rn >> 10) & 31u) < (int)p[2]) {
+                    fx.speed = -1.0f;
+                    fx.anchor = now - (float)(k ? k - 1 : 0) * n;
+                } else {
+                    fx.speed = 1.0f;
+                    fx.anchor = now - (float)k * n;
+                }
+                fx.seg_len = n;
+                fx.seg = 0.0f;
+            }
+            y[i] = tape_at(fx.anchor + fx.seg * fx.speed) * edge(fx.seg, fx.seg_len, 64.0f, 1.0f / 64.0f);
+            fx.seg += 1.0f;
+            if (fx.seg >= fx.seg_len)
+                fx.seg_len = 0.0f;
+        }
+        break;
+    default: {                           /* FL_FX_FREEZE: the moment held as a cloud of grains */
+        float size = 882.0f + (float)p[0] * 220.0f, ratio = semi_ratio(S_SEMI[p[2]]);
+        float spray = (float)p[1] * ((float)(TAPE_N / 2u) / 32.0f);
+        int g;
+        if (fx.seg_len == 0.0f) {
+            fx.seg_len = 1.0f;
+            fx.g_ph[0] = 1.0f;
+            fx.g_ph[1] = 0.5f;
+            fx.g_len[1] = size;
+            fx.g_rat[1] = ratio;
+            fx.g_at[1] = (float)fx.w - size * (ratio > 1.0f ? ratio : 1.0f) - 4.0f;
+        }
+        for (i = 0; i < CH; i++) {
+            float v = 0.0f;
+            for (g = 0; g < 2; g++) {
+                float ph = fx.g_ph[g];
+                if (ph >= 1.0f) {        /* a new grain: SIZE and PITCH as they are now, from somewhere SPRAY allows */
+                    ph -= 1.0f;
+                    fx.g_len[g] = size;
+                    fx.g_rat[g] = ratio;
+                    fx.g_at[g] = (float)fx.w - size * (ratio > 1.0f ? ratio : 1.0f) - 4.0f -
+                                 spray * (float)(rng() >> 8) * (1.0f / 16777216.0f);
+                }
+                v += tape_at(fx.g_at[g] + ph * fx.g_len[g] * fx.g_rat[g]) * (ph < 0.5f ? ph * 2.0f : 2.0f - ph * 2.0f);
+                fx.g_ph[g] = ph + 1.0f / fx.g_len[g];
+            }
+            y[i] = v;
+        }
+        break;
+    }
+    }
+    if (fx.out)
+        mix_to = 0.0f;
+    for (i = 0; i < CH; i++) {
+        fx.mix += (mix_to - fx.mix) * 0.02f;
+        l[i] += (y[i] - l[i]) * fx.mix;
+        r[i] += (y[i] - r[i]) * fx.mix;
+    }
+    if (fx.out && fx.mix < 0.0005f) {
+        fx.mode = -1;
+        fx.out = 0;
+        fx.mix = 0.0f;
+    }
+}
+
+/* a filter's two states brought to nothing when they have all but died */
+static inline void svf_rest(float *a, float *b)
+{
+    if (fl_abs(*a) < 1e-12f) *a = 0.0f;
+    if (fl_abs(*b) < 1e-12f) *b = 0.0f;
+}
+
+/* The effects that can all be on together, in this order: WOBBLE, HARMONY, FLANGE, SWEEP, LOW PASS, HIGH PASS,
+ * BUILD, DRIVE, CRUSH, ROBOT, GATE, PUMP. One that is off costs nothing but the look at its switch. */
+static void fx_chain(float *l, float *r)
+{
+    uint32_t m = fx.mask, lw0 = fx.lw;
+    float beat_len = 60.0f * SRF / tempo_bpm;
+    int i, c;
+
+    for (i = 0; i < CH; i++) {
+        line[fx.lw] = to16(0.5f * (l[i] + r[i]));
+        fx.lw = (fx.lw + 1u) & (LINE_N - 1u);
+    }
+    /* WOBBLE: read a little late, the lateness swaying */
+    if ((m >> FL_FX_WOBBLE & 1u) || fx.wob > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_WOBBLE];
+        float to = (m >> FL_FX_WOBBLE & 1u) ? 1.0f : 0.0f, k = (float)p[1] * (1.0f / 16.0f), ph = fx.wob_ph;
+        float inc = 0.3f * semi_ratio((float)p[0] * 2.1f) * (1.0f / SRF), wet = (float)p[2] * (1.0f / 32.0f);
+        for (i = 0; i < CH; i++) {
+            float dly, y, a;
+            fx.wob += (to - fx.wob) * 0.002f;
+            ph += inc;
+            if (ph >= 10.0f)             /* (ten turns: the second sway, 3.7 times as fast, comes round whole too) */
+                ph -= 10.0f;
+            dly = 20.0f + k * (480.0f + 380.0f * sin01(ph) + 90.0f * sin01(ph * 3.7f));
+            y = line_at((float)(lw0 + (uint32_t)i) - dly * fx.wob - 1.0f);
+            a = fx.wob * wet;
+            l[i] += (y - l[i]) * a;
+            r[i] += (y - r[i]) * a;
+        }
+        fx.wob_ph = ph;
+    }
+    /* HARMONY: the same music a few notes higher or lower beside it (two windows that slide along the line) */
+    if ((m >> FL_FX_HARMONY & 1u) || fx.harm > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_HARMONY];
+        float to = (m >> FL_FX_HARMONY & 1u) ? 1.0f : 0.0f, ph = fx.h_ph, wet = (float)p[1] * (1.0f / 32.0f);
+        float inc = (1.0f - semi_ratio(S_HARM[p[0]] + (float)p[2] * (0.5f / 32.0f))) * (1.0f / 2205.0f);
+        for (i = 0; i < CH; i++) {
+            float pb, y, a, at = (float)(lw0 + (uint32_t)i) - 2.0f;
+            fx.harm += (to - fx.harm) * 0.003f;
+            ph += inc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            else if (ph < 0.0f)
+                ph += 1.0f;
+            pb = ph + 0.5f;
+            if (pb >= 1.0f)
+                pb -= 1.0f;
+            y = line_at(at - ph * 2205.0f) * (ph < 0.5f ? ph * 2.0f : 2.0f - ph * 2.0f) +
+                line_at(at - pb * 2205.0f) * (pb < 0.5f ? pb * 2.0f : 2.0f - pb * 2.0f);
+            a = fx.harm * wet;
+            l[i] = l[i] * (1.0f - 0.35f * a) + y * a;
+            r[i] = r[i] * (1.0f - 0.35f * a) + y * a;
+        }
+        fx.h_ph = ph;
+    }
+    /* FLANGE: a very short echo that feeds itself, its length swept */
+    if ((m >> FL_FX_FLANGE & 1u) || fx.flg > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_FLANGE];
+        int on = (int)(m >> FL_FX_FLANGE & 1u);
+        float to = on ? 1.0f : 0.0f, ph = fx.flg_ph, depth = (float)p[1] * (300.0f / 32.0f);
+        float inc = 0.05f * semi_ratio((float)p[0] * 2.25f) * (1.0f / SRF), fb = on ? (float)p[2] * (0.88f / 32.0f) : 0.0f;
+        for (i = 0; i < CH; i++) {
+            float pos, f, y, a;
+            int32_t k;
+            fx.flg += (to - fx.flg) * 0.002f;
+            ph += inc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            pos = (float)fx.flw - 8.0f - (0.5f - 0.5f * sin01(ph + 0.25f)) * depth;
+            if (pos < 0.0f)
+                pos += (float)FLG_N;
+            k = (int32_t)pos;
+            f = pos - (float)k;
+            a = flg_buf[k & (int32_t)(FLG_N - 1u)];
+            y = a + f * (flg_buf[(k + 1) & (int32_t)(FLG_N - 1u)] - a);
+            flg_buf[fx.flw] = soft(0.5f * (l[i] + r[i]) + y * fb) + 1e-18f;
+            fx.flw = (fx.flw + 1u) & (FLG_N - 1u);
+            l[i] += y * 0.8f * fx.flg;
+            r[i] += y * 0.8f * fx.flg;
+        }
+        fx.flg_ph = ph;
+    }
+    /* SWEEP: a ringing band that climbs and falls in time */
+    if ((m >> FL_FX_SWEEP & 1u) || fx.swp > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_SWEEP];
+        int on = (int)(m >> FL_FX_SWEEP & 1u);
+        float tri, gg, q = 1.5f + (float)p[2] * (10.5f / 32.0f), k = 1.0f / q, a1, a2, a3, gain = k * (1.2f + 0.12f * q);
+        float m0 = fx.swp, dm;
+        if (on) {
+            fx.sw_ph += CHF * beat_inc / B_LFO[p[0]];
+            if (fx.sw_ph >= 1.0f)
+                fx.sw_ph -= 1.0f;
+        }
+        fx.swp += ((on ? 1.0f : 0.0f) - fx.swp) * 0.08f;
+        dm = (fx.swp - m0) * (1.0f / CHF);
+        tri = fx.sw_ph < 0.5f ? fx.sw_ph * 2.0f : 2.0f - fx.sw_ph * 2.0f;
+        gg = tan_pi(fl_clamp(pitch_hz(fl_clamp(78.0f + (tri * 2.0f - 1.0f) * (float)p[1] * (36.0f / 32.0f), 20.0f, 126.0f)),
+                             30.0f, 15000.0f) * (1.0f / SRF));
+        a1 = 1.0f / (1.0f + gg * (gg + k));
+        a2 = gg * a1;
+        a3 = gg * a2;
+        for (c = 0; c < 2; c++) {
+            float *s = c ? r : l, ic1 = fx.sic1[c], ic2 = fx.sic2[c], mm = m0;
+            for (i = 0; i < CH; i++) {
+                float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = v1 + v1 - ic1;
+                ic2 = v2 + v2 - ic2;
+                mm += dm;
+                s[i] = s[i] * (1.0f - 0.65f * mm) + v1 * gain * mm;
+            }
+            svf_rest(&ic1, &ic2);
+            fx.sic1[c] = ic1;
+            fx.sic2[c] = ic2;
+        }
+    }
+    /* LOW PASS, HIGH PASS: each sweeps from open to its CUTOFF in SWEEP's time, and springs back when let go */
+    {
+        int lp_on = (int)(m >> FL_FX_LOWPASS & 1u), hp_on = (int)(m >> FL_FX_HIPASS & 1u);
+        if (lp_on) {
+            const uint8_t *p = fx.par[FL_FX_LOWPASS];
+            float T = beat_len * B_SWEEPT[p[2]] * (1.0f / CHF);
+            fx.lp_to += (36.0f + (float)p[0] * 2.5f - fx.lp_to) * 0.05f;
+            fx.lp_ramp += 1.0f / (T < 14.0f ? 14.0f : T);
+            if (fx.lp_ramp > 1.0f)
+                fx.lp_ramp = 1.0f;
+            fx.lp = fx.lp_from + (fx.lp_to - fx.lp_from) * fx.lp_ramp;
+        } else
+            fx.lp += (135.0f - fx.lp) * 0.03f;
+        if (hp_on) {
+            const uint8_t *p = fx.par[FL_FX_HIPASS];
+            float T = beat_len * B_SWEEPT[p[2]] * (1.0f / CHF);
+            fx.hp_to += (30.0f + (float)p[0] * 2.6f - fx.hp_to) * 0.05f;
+            fx.hp_ramp += 1.0f / (T < 14.0f ? 14.0f : T);
+            if (fx.hp_ramp > 1.0f)
+                fx.hp_ramp = 1.0f;
+            fx.hp = fx.hp_from + (fx.hp_to - fx.hp_from) * fx.hp_ramp;
+        } else
+            fx.hp = fx.hp < 0.5f ? 0.0f : fx.hp * 0.97f;
+        if (fx.lp < 133.0f) {
+            float pr = (float)fx.par[FL_FX_LOWPASS][1] * (1.0f / 32.0f);
+            float gg = tan_pi(fl_clamp(pitch_hz(fl_clamp(fx.lp, 20.0f, 126.0f)), 30.0f, 15000.0f) * (1.0f / SRF));
+            float k = 1.0f / (0.7f + pr * pr * 11.0f), a1 = 1.0f / (1.0f + gg * (gg + k)), a2 = gg * a1, a3 = gg * a2;
+            for (c = 0; c < 2; c++) {
+                float *s = c ? r : l, ic1 = fx.lic1[c], ic2 = fx.lic2[c];
+                if (fx.lp_prime) {       /* it has just come on: it begins where the music is, without a click */
+                    ic1 = 0.0f;
+                    ic2 = s[0];
+                }
+                for (i = 0; i < CH; i++) {
+                    float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = v1 + v1 - ic1;
+                    ic2 = v2 + v2 - ic2;
+                    s[i] = v2;
+                }
+                svf_rest(&ic1, &ic2);
+                fx.lic1[c] = ic1;
+                fx.lic2[c] = ic2;
+            }
+            fx.lp_prime = 0;
+        }
+        if (fx.hp > 2.0f) {
+            float pr = (float)fx.par[FL_FX_HIPASS][1] * (1.0f / 32.0f);
+            float gg = tan_pi(fl_clamp(pitch_hz(fl_clamp(fx.hp, 4.0f, 126.0f)), 10.0f, 15000.0f) * (1.0f / SRF));
+            float k = 1.0f / (0.7f + pr * pr * 11.0f), a1 = 1.0f / (1.0f + gg * (gg + k)), a2 = gg * a1, a3 = gg * a2;
+            for (c = 0; c < 2; c++) {
+                float *s = c ? r : l, ic1 = fx.hic1[c], ic2 = fx.hic2[c];
+                for (i = 0; i < CH; i++) {
+                    float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+                    ic1 = v1 + v1 - ic1;
+                    ic2 = v2 + v2 - ic2;
+                    s[i] = s[i] - k * v1 - v2;
+                }
+                svf_rest(&ic1, &ic2);
+                fx.hic1[c] = ic1;
+                fx.hic2[c] = ic2;
+            }
+        }
+    }
+    /* BUILD: over LENGTH the lows are taken away and a noise climbs; let go, and everything is back at once */
+    if ((m >> FL_FX_BUILD & 1u) || fx.bd > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_BUILD];
+        float gg, k = 0.8f, a1, a2, a3, amp, ic1, ic2;
+        if (m >> FL_FX_BUILD & 1u) {
+            fx.bd += CHF * beat_inc / B_BUILD[p[0]];
+            if (fx.bd > 1.0f)
+                fx.bd = 1.0f;
+        } else
+            fx.bd *= 0.6f;
+        gg = tan_pi(fl_clamp(pitch_hz(16.0f + fx.bd * (44.0f + (float)p[2] * 1.4f)), 10.0f, 15000.0f) * (1.0f / SRF));
+        a1 = 1.0f / (1.0f + gg * (gg + k));
+        a2 = gg * a1;
+        a3 = gg * a2;
+        for (c = 0; c < 2; c++) {
+            float *s = c ? r : l;
+            ic1 = fx.bic1[c];
+            ic2 = fx.bic2[c];
+            for (i = 0; i < CH; i++) {
+                float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = v1 + v1 - ic1;
+                ic2 = v2 + v2 - ic2;
+                s[i] = s[i] - k * v1 - v2;
+            }
+            svf_rest(&ic1, &ic2);
+            fx.bic1[c] = ic1;
+            fx.bic2[c] = ic2;
+        }
+        amp = fx.bd * fx.bd * (float)p[1] * (0.9f / 32.0f);
+        if (amp > 0.0002f) {
+            gg = tan_pi(fl_clamp(pitch_hz(72.0f + fx.bd * 44.0f), 30.0f, 15000.0f) * (1.0f / SRF));
+            k = 0.5f;
+            a1 = 1.0f / (1.0f + gg * (gg + k));
+            a2 = gg * a1;
+            a3 = gg * a2;
+            ic1 = fx.nic1;
+            ic2 = fx.nic2;
+            for (i = 0; i < CH; i++) {
+                float v3 = ((float)(rng() >> 8) * (1.0f / 8388608.0f) - 1.0f) - ic2, v1 = a1 * ic1 + a2 * v3;
+                float v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = v1 + v1 - ic1;
+                ic2 = v2 + v2 - ic2;
+                l[i] += v1 * k * amp;
+                r[i] += v1 * k * amp;
+            }
+            svf_rest(&ic1, &ic2);
+            fx.nic1 = ic1;
+            fx.nic2 = ic2;
+        }
+    }
+    /* DRIVE */
+    if ((m >> FL_FX_DRIVE & 1u) || fx.drv > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_DRIVE];
+        float to = (m >> FL_FX_DRIVE & 1u) ? 1.0f : 0.0f, pg = (float)p[0] * (1.0f / 32.0f), g = 1.0f + pg * pg * 40.0f;
+        float b = (float)p[2] * (0.6f / 32.0f), sb = soft(b), comp = 1.0f / (1.0f + 0.07f * (g - 1.0f));
+        float pt = (float)p[1] * (1.0f / 32.0f), c1 = 0.04f + pt * pt * 0.96f, d0 = fx.dlp[0], d1 = fx.dlp[1];
+        for (i = 0; i < CH; i++) {
+            fx.drv += (to - fx.drv) * 0.01f;
+            d0 += c1 * ((soft(l[i] * g + b) - sb) * comp - d0);
+            d1 += c1 * ((soft(r[i] * g + b) - sb) * comp - d1);
+            l[i] += (d0 - l[i]) * fx.drv;
+            r[i] += (d1 - r[i]) * fx.drv;
+        }
+        fx.dlp[0] = fl_abs(d0) < 1e-12f ? 0.0f : d0;
+        fx.dlp[1] = fl_abs(d1) < 1e-12f ? 0.0f : d1;
+    }
+    /* CRUSH: fewer levels (GRIT), fewer samples a second (RATE) */
+    if ((m >> FL_FX_CRUSH & 1u) || fx.crush > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_CRUSH];
+        float to = (m >> FL_FX_CRUSH & 1u) ? (float)p[2] * (1.0f / 32.0f) : 0.0f;
+        float lv = 64.0f / (1.0f + (float)p[0] * 0.6f), inv = 1.0f / lv;
+        int every = 1 + (int)p[1];
+        for (i = 0; i < CH; i++) {
+            fx.crush += (to - fx.crush) * 0.01f;
+            if (--fx.hold_n <= 0) {
+                fx.hold_n = every;
+                fx.hold[0] = (float)(int32_t)(l[i] * lv + (l[i] < 0.0f ? -0.5f : 0.5f)) * inv;
+                fx.hold[1] = (float)(int32_t)(r[i] * lv + (r[i] < 0.0f ? -0.5f : 0.5f)) * inv;
+            }
+            l[i] += (fx.hold[0] - l[i]) * fx.crush;
+            r[i] += (fx.hold[1] - r[i]) * fx.crush;
+        }
+    }
+    /* ROBOT: the music multiplied by a tone */
+    if ((m >> FL_FX_ROBOT & 1u) || fx.rob > 0.001f) {
+        const uint8_t *p = fx.par[FL_FX_ROBOT];
+        float to = (m >> FL_FX_ROBOT & 1u) ? 1.0f : 0.0f, inc = pitch_hz(34.0f + (float)p[0]) * (1.0f / SRF);
+        float d = (float)p[1] * (1.0f / 32.0f), sh = 1.0f + (float)p[2] * 0.5f, ph = fx.rob_ph;
+        for (i = 0; i < CH; i++) {
+            float g;
+            fx.rob += (to - fx.rob) * 0.01f;
+            ph += inc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            g = 1.0f + d * (fl_clamp(sin01(ph) * sh, -1.0f, 1.0f) - 1.0f) * fx.rob;
+            l[i] *= g;
+            r[i] *= g;
+        }
+        fx.rob_ph = ph;
+    }
+    /* GATE and PUMP keep time with the song (the clock runs here whether they are on or not) */
+    {
+        const uint8_t *pg = fx.par[FL_FX_GATE], *pp = fx.par[FL_FX_PUMP];
+        int gate_on = (int)(m >> FL_FX_GATE & 1u), pump_on = (int)(m >> FL_FX_PUMP & 1u), bn = beat_no;
+        int rate = N_RATE[pg[0]], pat = PAT[pg[2]], pr = pp[1];
+        float duty = 0.08f + (float)pg[1] * (0.84f / 32.0f), depth = (float)pp[0] * (1.0f / 32.0f);
+        float mult = 4.0f - (float)pp[2] * (3.0f / 32.0f), bp = beat_pos;
+        for (i = 0; i < CH; i++) {
+            float g = 1.0f, t;
+            bp += beat_inc;
+            if (bp >= 1.0f) {
+                bp -= 1.0f;
+                bn = (bn + 1) & 3;
+            }
+            if (gate_on) {
+                int st;
+                t = bp * (float)rate;
+                st = (int)t;
+                t -= (float)st;
+                g = (pat >> ((bn * rate + st) & 7) & 1) && t < duty ? 1.0f : 0.0f;
+            }
+            fx.gate += (g - fx.gate) * 0.06f;
+            if (fx.gate < 0.0001f)
+                fx.gate = 0.0f;
+            g = 1.0f;
+            if (pump_on) {
+                t = pr == 0 ? ((float)(bn & 1) + bp) * 0.5f : pr == 1 ? bp : bp * 2.0f - (float)(int32_t)(bp * 2.0f);
+                t *= mult;
+                g = 1.0f - depth * (t > 1.0f ? 0.0f : 1.0f - t * t);
+            }
+            fx.pump += (g - fx.pump) * 0.03f;
+            if (fx.gate < 0.999f || fx.pump < 0.999f) {
+                l[i] *= fx.gate * fx.pump;
+                r[i] *= fx.gate * fx.pump;
+            }
+        }
+        beat_pos = bp;
+        beat_no = bn;
+    }
+}
+
 static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
@@ -1104,11 +1942,21 @@ static void chunk(float *l, float *r)
         echo_in[i] = 0.0f;
     }
 
+    /* SOLO: the parts it does not name step back (to REST), as fast as FADE says */
+    {
+        const uint8_t *sp = fx.par[FL_FX_SOLO];
+        int on = (int)(fx.mask >> FL_FX_SOLO & 1u);
+        float rest = (float)sp[1] * (0.6f / 32.0f), c = on ? 1.0f / (1.0f + (float)sp[2] * (float)sp[2] * 2.0f) : 0.2f;
+        for (p = 0; p < FL_NPART; p++) {
+            float to = on && !(M_SOLO[sp[0]] >> p & 1) ? rest : 1.0f, d = to - fx.solo[p];
+            fx.solo[p] = d < 0.0005f && d > -0.0005f ? to : fx.solo[p] + d * c;      /* (it arrives: no creeping for ever) */
+        }
+    }
     /* each part: its own treatment, its level, its sends */
     for (p = 0; p < FL_NPART; p++) {
         fl_part *pp = &P[p];
         float *b = bus[p];
-        float want = pp->level * pp->level * 2.0f * pp->mute, g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
+        float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p], g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
         float pk = 0.0f, se = pp->send_echo, sv = pp->send_verb;
         if (p == FL_DRUMS) {
             float q = KITS[pp->patch].crush, lp = drum_lp, c = drum_lpc;
@@ -1176,14 +2024,31 @@ static void chunk(float *l, float *r)
             pp->peak = 0.0f;
     }
 
-    /* the echo */
+    /* the echo. ECHO throws the whole music into it, with a TIME, a FEEDBACK and a TONE of its own; let go, the
+     * echo keeps that time for three seconds (the tail rings in it), then it is the lead's three sixteenths again */
     {
-        float throw_to = (fx.mask >> FL_FX_ECHO & 1u) ? 1.0f : 0.0f;
+        const uint8_t *ep = fx.par[FL_FX_ECHO];
+        int on = (int)(fx.mask >> FL_FX_ECHO & 1u);
+        float throw_to = on ? 1.0f : 0.0f, want, fb, ec;
+        if (on)
+            fx.echo_beats = B_ECHOT[ep[0]];
+        else if (fx.echo_keep > 0 && !--fx.echo_keep)
+            fx.echo_beats = 0.75f;
+        want = fx.echo_beats * 60.0f * SRF / tempo_bpm;
+        while (want > (float)(ECHO_N - 64u))
+            want *= 0.5f;
+        echo_len_to = want;
+        fx.echo_fb += ((on ? 0.3f + (float)ep[1] * (0.68f / 32.0f) : 0.45f) - fx.echo_fb) * 0.05f;
+        fx.echo_c += ((on ? 0.08f + (float)ep[2] * (0.9f / 32.0f) : 0.35f) - fx.echo_c) * 0.05f;
+        fb = fx.echo_fb;
+        ec = fx.echo_c;
         for (i = 0; i < CH; i++) {
             float rp, f, d, in;
             int32_t k;
             echo_len += (echo_len_to - echo_len) * 0.0004f;
             echo_throw += (throw_to - echo_throw) * 0.01f;
+            if (echo_throw < 0.0001f)
+                echo_throw = 0.0f;
             rp = (float)echo_w - echo_len;
             if (rp < 0.0f)
                 rp += (float)ECHO_N;
@@ -1191,8 +2056,8 @@ static void chunk(float *l, float *r)
             f = rp - (float)k;
             k &= (int32_t)(ECHO_N - 1u);
             d = ((float)echo_buf[k] + f * (float)(echo_buf[(k + 1) & (ECHO_N - 1u)] - echo_buf[k])) * (1.0f / 16384.0f);
-            echo_lp += 0.35f * (d - echo_lp);
-            in = echo_in[i] + echo_throw * 0.5f * (l[i] + r[i]) + echo_lp * (0.45f + 0.2f * echo_throw);
+            echo_lp += ec * (d - echo_lp);
+            in = echo_in[i] + echo_throw * 0.5f * (l[i] + r[i]) + echo_lp * fb;
             echo_buf[echo_w] = to16(in);
             echo_w = (echo_w + 1u) & (ECHO_N - 1u);
             l[i] += d;
@@ -1203,9 +2068,21 @@ static void chunk(float *l, float *r)
             echo_lp = 0.0f;
     }
 
-    /* the reverb */
+    /* the reverb. WASH sends the whole music into it and makes the room bigger (SIZE) and brighter or darker (TONE);
+     * let go, what is in the room rings on while the room slowly becomes itself again */
+    {
+        const uint8_t *wp = fx.par[FL_FX_WASH];
+        int on = (int)(fx.mask >> FL_FX_WASH & 1u);
+        float c = on ? 0.05f : 0.0006f, f2;
+        fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : 0.86f) - fx.rv_fb) * c;
+        fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : 0.45f) - fx.rv_damp) * c;
+        f2 = (1.0f - fx.rv_fb * fx.rv_fb) * (1.0f / 0.2604f);     /* (a bigger room is fed less: it gives as much back) */
+        fx.wash += ((on ? (float)wp[1] * (0.8f / 32.0f) * (f2 > 0.5f ? 0.5f + 0.5f * f2 : f2 + 0.25f) : 0.0f) - fx.wash) * 0.05f;
+        if (fx.wash < 0.0005f)
+            fx.wash = 0.0f;
+    }
     for (i = 0; i < CH; i++) {
-        float x = verb_in[i], y, a, b2, c, d2, s;
+        float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]), y, a, b2, c, d2, s;
         y = ap0[api0];                                   /* two all-passes smear the input */
         s = x + 0.6f * y;
         ap0[api0] = s;
@@ -1217,14 +2094,14 @@ static void chunk(float *l, float *r)
         x = y - 0.6f * s;
         if (++api1 >= AP1) api1 = 0;
         a = rv0[rvi0]; b2 = rv1[rvi1]; c = rv2[rvi2]; d2 = rv3[rvi3];
-        rvd0 += 0.45f * (a - rvd0); rvd1 += 0.45f * (b2 - rvd1);     /* the highs die first */
-        rvd2 += 0.45f * (c - rvd2); rvd3 += 0.45f * (d2 - rvd3);
+        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
+        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
         a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
         s = 0.5f * (a + b2 + c + d2);
-        rv0[rvi0] = x + 0.86f * (a - s);
-        rv1[rvi1] = x + 0.86f * (b2 - s);
-        rv2[rvi2] = x + 0.86f * (c - s);
-        rv3[rvi3] = x + 0.86f * (d2 - s);
+        rv0[rvi0] = x + fx.rv_fb * (a - s);
+        rv1[rvi1] = x + fx.rv_fb * (b2 - s);
+        rv2[rvi2] = x + fx.rv_fb * (c - s);
+        rv3[rvi3] = x + fx.rv_fb * (d2 - s);
         if (++rvi0 >= RV0) rvi0 = 0;
         if (++rvi1 >= RV1) rvi1 = 0;
         if (++rvi2 >= RV2) rvi2 = 0;
@@ -1237,175 +2114,9 @@ static void chunk(float *l, float *r)
     if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
     if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
 
-    /* ---- the punch-in effects ---- */
-    {
-        float beat_len = 60.0f * SRF / tempo_bpm;        /* samples a beat */
-        int mode = fx.mode;
-        float mix_to = mode >= 0 ? 1.0f : 0.0f;
-        for (i = 0; i < CH; i++) {
-            float x = 0.5f * (l[i] + r[i]), y = 0.0f, w = 1.0f;
-            int frozen = mode >= FL_FX_STUT4 && mode <= FL_FX_STUT32;
-            if (!frozen) {
-                tape[fx.w] = to16(x);
-                fx.w = (fx.w + 1u) & (TAPE_N - 1u);
-            }
-            if (mode >= 0 || fx.mix > 0.0005f) {
-                if (mode >= 0) {
-                    if (fx.seg_len == 0.0f) {            /* a new piece */
-                        float n = mode == FL_FX_STUT4 ? beat_len : mode == FL_FX_STUT8 ? beat_len * 0.5f :
-                                  mode == FL_FX_STUT16 ? beat_len * 0.25f : mode == FL_FX_STUT32 ? beat_len * 0.125f :
-                                  beat_len;
-                        while (n > (float)(TAPE_N - 256u))
-                            n *= 0.5f;
-                        fx.seg_len = n;
-                        fx.seg = 0.0f;
-                        if (frozen) {
-                            fx.anchor = (float)fx.w - n;
-                            fx.speed = 1.0f;
-                        } else if (mode == FL_FX_HALF) {
-                            fx.anchor = (float)fx.w;
-                            fx.speed = 0.5f;
-                        } else if (mode == FL_FX_DOUBLE) {
-                            fx.anchor = (float)fx.w - n;
-                            fx.speed = 2.0f;
-                        } else if (mode == FL_FX_REVERSE) {
-                            fx.anchor = (float)fx.w - 1.0f;
-                            fx.speed = -1.0f;
-                        } else {                         /* FL_FX_STOP: slows to nothing, once */
-                            fx.anchor = (float)fx.w;
-                            fx.speed = 1.0f;
-                            fx.seg_len = 1e9f;
-                        }
-                    }
-                    if (mode == FL_FX_STOP) {
-                        fx.speed *= 0.99992f - 0.00006f * (1.0f - fx.speed);
-                        fx.speed -= 0.000035f;
-                        if (fx.speed < 0.0f)
-                            fx.speed = 0.0f;
-                        fx.anchor += fx.speed;
-                        y = tape_at(fx.anchor) * (fx.speed > 0.25f ? 1.0f : fx.speed * 4.0f);
-                    } else {
-                        float pos = fx.anchor + fx.seg * fx.speed, edge;
-                        y = tape_at(pos);
-                        edge = fx.seg < fx.seg_len - fx.seg ? fx.seg : fx.seg_len - fx.seg;   /* fade each piece's ends */
-                        if (edge < 96.0f)
-                            w = edge * (1.0f / 96.0f);
-                        y *= w;
-                        fx.seg += 1.0f;
-                        if (fx.seg >= fx.seg_len) {
-                            fx.seg = 0.0f;
-                            if (!frozen)
-                                fx.seg_len = 0.0f;       /* the next piece starts from where the music is now */
-                        }
-                    }
-                }
-                fx.mix += (mix_to - fx.mix) * 0.02f;
-                l[i] = l[i] * (1.0f - fx.mix) + y * fx.mix;
-                r[i] = r[i] * (1.0f - fx.mix) + y * fx.mix;
-            }
-        }
-        /* WOBBLE: the tape read a little late, the delay swaying */
-        if ((fx.mask >> FL_FX_WOBBLE & 1u) || fx.wob > 0.001f) {
-            float to = (fx.mask >> FL_FX_WOBBLE & 1u) ? 1.0f : 0.0f, wph = wob_ph;
-            for (i = 0; i < CH; i++) {
-                float dly, y;
-                fx.wob += (to - fx.wob) * 0.002f;
-                wph += 3.1f / SRF;
-                if (wph >= 1.0f)
-                    wph -= 1.0f;
-                dly = 600.0f + 380.0f * sin01(wph) + 90.0f * sin01(wph * 3.7f);
-                y = tape_at((float)fx.w - (float)(CH - i) - dly * fx.wob - 2.0f);
-                l[i] = l[i] * (1.0f - fx.wob) + y * fx.wob;
-                r[i] = r[i] * (1.0f - fx.wob) + y * fx.wob;
-            }
-            wob_ph = wph;
-        }
-        /* the two filters: they sweep while held and spring back */
-        {
-            int lp_on = (int)(fx.mask >> FL_FX_LOWPASS & 1u), hp_on = (int)(fx.mask >> FL_FX_HIPASS & 1u);
-            fx.lp += ((lp_on ? 52.0f : 135.0f) - fx.lp) * (lp_on ? 0.004f : 0.03f);
-            fx.hp += ((hp_on ? 98.0f : 0.0f) - fx.hp) * (hp_on ? 0.004f : 0.03f);
-            if (fx.lp < 133.0f) {
-                float gg = tan_pi(fl_clamp(pitch_hz(fl_clamp(fx.lp, 20.0f, 126.0f)), 30.0f, 15000.0f) * (1.0f / SRF));
-                float k = 0.55f, a1 = 1.0f / (1.0f + gg * (gg + k)), a2 = gg * a1, a3 = gg * a2;
-                int c;
-                for (c = 0; c < 2; c++) {
-                    float *s = c ? r : l, ic1 = fx.lic1[c], ic2 = fx.lic2[c];
-                    for (i = 0; i < CH; i++) {
-                        float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-                        ic1 = v1 + v1 - ic1;
-                        ic2 = v2 + v2 - ic2;
-                        s[i] = v2;
-                    }
-                    fx.lic1[c] = fl_abs(ic1) < 1e-12f ? 0.0f : ic1;
-                    fx.lic2[c] = fl_abs(ic2) < 1e-12f ? 0.0f : ic2;
-                }
-            }
-            if (fx.hp > 2.0f) {
-                float gg = tan_pi(fl_clamp(pitch_hz(fl_clamp(fx.hp, 4.0f, 126.0f)), 10.0f, 15000.0f) * (1.0f / SRF));
-                float k = 0.6f, a1 = 1.0f / (1.0f + gg * (gg + k)), a2 = gg * a1, a3 = gg * a2;
-                int c;
-                for (c = 0; c < 2; c++) {
-                    float *s = c ? r : l, ic1 = fx.hic1[c], ic2 = fx.hic2[c];
-                    for (i = 0; i < CH; i++) {
-                        float v3 = s[i] - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
-                        ic1 = v1 + v1 - ic1;
-                        ic2 = v2 + v2 - ic2;
-                        s[i] = s[i] - k * v1 - v2;
-                    }
-                    fx.hic1[c] = fl_abs(ic1) < 1e-12f ? 0.0f : ic1;
-                    fx.hic2[c] = fl_abs(ic2) < 1e-12f ? 0.0f : ic2;
-                }
-            }
-        }
-        if (fx.mask >> FL_FX_CRUSH & 1u)
-            for (i = 0; i < CH; i++) {
-                if (--fx.hold_n <= 0) {
-                    fx.hold_n = 6;
-                    fx.hold[0] = (float)(int32_t)(l[i] * 12.0f + (l[i] < 0.0f ? -0.5f : 0.5f)) * (1.0f / 12.0f);
-                    fx.hold[1] = (float)(int32_t)(r[i] * 12.0f + (r[i] < 0.0f ? -0.5f : 0.5f)) * (1.0f / 12.0f);
-                }
-                l[i] = fx.hold[0];
-                r[i] = fx.hold[1];
-            }
-        if (fx.mask >> FL_FX_ROBOT & 1u)
-            for (i = 0; i < CH; i++) {
-                float m;
-                fx.robot += 233.0f / SRF;
-                if (fx.robot >= 1.0f)
-                    fx.robot -= 1.0f;
-                m = 0.15f + 0.85f * sin01(fx.robot);
-                l[i] *= m;
-                r[i] *= m;
-            }
-        {
-            int gate_on = (int)(fx.mask >> FL_FX_GATE & 1u), pump_on = (int)(fx.mask >> FL_FX_PUMP & 1u);
-            float bp = beat_pos;
-            for (i = 0; i < CH; i++) {
-                float g = 1.0f, t;
-                bp += beat_inc;
-                if (bp >= 1.0f)
-                    bp -= 1.0f;
-                if (gate_on) {
-                    t = bp * 4.0f;
-                    t -= (float)(int32_t)t;
-                    g = t < 0.5f ? 1.0f : 0.0f;
-                }
-                fx.gate += (g - fx.gate) * 0.06f;
-                g = 1.0f;
-                if (pump_on) {
-                    t = bp * 1.7f;
-                    g = t > 1.0f ? 1.0f : t * t;
-                }
-                fx.pump += (g - fx.pump) * 0.03f;
-                if (fx.gate < 0.999f || fx.pump < 0.999f) {
-                    l[i] *= fx.gate * fx.pump;
-                    r[i] *= fx.gate * fx.pump;
-                }
-            }
-            beat_pos = bp;
-        }
-    }
+    /* the punch-in effects: those of the tape, then the rest */
+    fx_tape(l, r);
+    fx_chain(l, r);
 
     /* the click, on top of everything */
     if (click_env > 0.0005f) {

@@ -47,8 +47,10 @@ whole sound editor: what a knob does is printed above it on the screen, and no t
 1. One control, one gesture, one job. The whole map is one file, `app/fl_ctl.def`; the screen's labels and the
    manual's table are made from it, and `tools/controls.py check` fails the build when two controls share a job.
 2. The four knobs belong to the chosen part. Held FX turns them into the four levels and the white keys into the
-   sixteen effects: one layer, nothing else hidden.
-3. Anything that latches (an effect, a chord change, a roll) lets go with one press of HOME.
+   sixteen effect keys. An effect key held down turns the knobs into that effect's own: three values, and knob 4 as
+   its lock; SELECT puts another effect on the key. What the knobs are is always written above them.
+3. Anything that stays on (a locked effect, a chord change, a roll) lets go with one press of HOME. An effect key
+   that has been changed goes back to how it came with HOME while it is held.
 4. Nothing is lost by a wrong press: clearing a part and recording over it can both be taken back with REC held.
 5. What moves on the screen is measured, not animated: the playhead is the audio clock's position, a creature moves
    when its part makes a sound, a key lights because its note fits the chord that is sounding now.

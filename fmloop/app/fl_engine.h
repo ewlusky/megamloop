@@ -10,16 +10,30 @@
 enum { FL_DRUMS, FL_BASS, FL_CHORDS, FL_LEAD };
 #define FL_NKNOB 4
 #define FL_NDRUM 16
-#define FL_NFX 16
-enum { FL_FX_STUT4, FL_FX_STUT8, FL_FX_STUT16, FL_FX_STUT32, FL_FX_HALF, FL_FX_DOUBLE, FL_FX_REVERSE, FL_FX_STOP,
-       FL_FX_LOWPASS, FL_FX_HIPASS, FL_FX_CRUSH, FL_FX_GATE, FL_FX_PUMP, FL_FX_ECHO, FL_FX_ROBOT, FL_FX_WOBBLE };
+/* The punch-in effects: a pool of twenty-four. Each has three values of its own, each value a number 0..n-1 (a
+ * place on a list of named values, or a plain amount). The first nine use the tape (the last three quarters of a
+ * second of the music): one of those at a time, the newest. The others can all be on together. */
+enum { FL_FX_REPEAT, FL_FX_BOUNCE, FL_FX_HALF, FL_FX_DOUBLE, FL_FX_REVERSE, FL_FX_STOP, FL_FX_SCRATCH, FL_FX_SHUFFLE,
+       FL_FX_FREEZE,
+       FL_FX_LOWPASS, FL_FX_HIPASS, FL_FX_SWEEP, FL_FX_CRUSH, FL_FX_DRIVE, FL_FX_GATE, FL_FX_PUMP, FL_FX_ECHO,
+       FL_FX_WASH, FL_FX_ROBOT, FL_FX_WOBBLE, FL_FX_FLANGE, FL_FX_BUILD, FL_FX_SOLO, FL_FX_HARMONY, FL_NFXT };
+#define FL_FX_NTAPE FL_FX_LOWPASS       /* the effects below this one use the tape */
+#define FL_NFXP 3
+typedef struct {
+    const char *name;                   /* nine letters at most */
+    uint8_t n, def;                     /* how many values; the one it starts with */
+    const char *const *list;            /* the values' names (nine letters at most), or 0: an amount, shown as a bar */
+} fl_fxpar;
+typedef struct {
+    const char *name;
+    fl_fxpar p[FL_NFXP];
+} fl_fxdef;
 #define FL_NSRC 4                       /* who plays a note: 0 the keys, 1..3 the loops' layers and the band */
 
 void fl_eng_init(void);
 int fl_eng_npatch(int part);
 const char *fl_eng_patch_name(int part, int idx);
 const char *fl_eng_drum_name(int drum);
-const char *fl_eng_fx_name(int fx);
 void fl_eng_patch(int part, int idx);            /* the part's sound, with that sound's own knob settings */
 int fl_eng_patch_now(int part);
 void fl_eng_knob(int part, int k, float v);      /* knob k of the part, 0..1 */
@@ -34,8 +48,13 @@ void fl_eng_drum(int drum, float vel);
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_click(int accent);
 void fl_eng_click_level(float v);
-void fl_eng_fx(int fx, int on);
-uint32_t fl_eng_fx_mask(void);
+const fl_fxdef *fl_eng_fx_def(int type);
+const char *fl_eng_fx_name(int type);
+const char *fl_eng_fx_val(int type, int k, int v, char *buf);    /* value v of its knob k as the screen shows it; buf: 4 bytes */
+void fl_eng_fx_par(int type, int k, int v);      /* knob k (0..2) of an effect: 0..n-1 */
+int fl_eng_fx_par_now(int type, int k);
+void fl_eng_fx(int type, int on);
+uint32_t fl_eng_fx_mask(void);                   /* the effects that are on, a bit each */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */

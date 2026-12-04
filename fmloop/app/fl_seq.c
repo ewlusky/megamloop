@@ -107,7 +107,8 @@ static uint16_t roll_period, pads;
 static uint8_t drum_t[FL_NDRUM];
 static int8_t prog_playing = -1;
 static uint8_t prog_was;
-static uint16_t fx_now;
+static uint32_t fx_now;                 /* the effects that are on in the engine, a bit each */
+static uint32_t fx_stamp[FL_NFXKEY], fx_clock;   /* when each effect key was last pressed: the newest leads */
 
 static void say(int m)
 {
@@ -116,6 +117,7 @@ static void say(int m)
     FL.msg_ms = FL.now_ms;
 }
 void fl_seq_say(int msg) { say(msg); }
+static char *put(char *d, const char *s);
 static void tempo_apply(void);
 void fl_seq_latency(int ms)
 {
@@ -686,14 +688,69 @@ static void step(void)
 }
 
 /* ---------------------------------------------------------------- the jobs --- */
+/* The effect keys that are down or locked, into the engine. Two keys may hold the same effect with different values
+ * (three REPEATs of different lengths come that way): the one pressed last gives the effect its values. */
+static const uint8_t FX_HOME[FL_NFXKEY] = {
+    FL_FX_REPEAT, FL_FX_REPEAT, FL_FX_REPEAT, FL_FX_BOUNCE, FL_FX_HALF, FL_FX_SCRATCH, FL_FX_REVERSE, FL_FX_STOP,
+    FL_FX_LOWPASS, FL_FX_HIPASS, FL_FX_CRUSH, FL_FX_GATE, FL_FX_PUMP, FL_FX_ECHO, FL_FX_BUILD, FL_FX_SOLO};
+static void fx_type(int key, int type)   /* the key holds this effect, with the values the effect starts with */
+{
+    const fl_fxdef *d = fl_eng_fx_def(type);
+    int k;
+    FL.fx_slot[key].type = (uint8_t)type;
+    for (k = 0; k < FL_NFXP; k++)
+        FL.fx_slot[key].v[k] = d->p[k].def;
+}
+static void fx_home(int key)             /* the key as it came */
+{
+    fx_type(key, FX_HOME[key]);
+    if (key < 3)                         /* the three REPEATs: a quarter, an eighth, a sixteenth */
+        FL.fx_slot[key].v[0] = (uint8_t)(1 + 2 * key);
+}
 static void fx_apply(void)
 {
-    uint16_t want = FL.fx_held | FL.fx_latch, ch = want ^ fx_now;
-    int i;
-    for (i = 0; i < FL_NFX; i++)
-        if (ch >> i & 1u)
-            fl_eng_fx(i, want >> i & 1u);
+    uint16_t act = FL.fx_held | FL.fx_latch;
+    uint32_t want = 0;
+    int8_t lead[FL_NFXT];
+    int i, k;
+    for (i = 0; i < FL_NFXT; i++)
+        lead[i] = -1;
+    for (i = 0; i < FL_NFXKEY; i++)
+        if (act >> i & 1u) {
+            int t = FL.fx_slot[i].type;
+            if (lead[t] < 0 || fx_stamp[i] > fx_stamp[lead[t]])
+                lead[t] = (int8_t)i;
+        }
+    for (i = 0; i < FL_NFXT; i++)
+        if (lead[i] >= 0) {
+            for (k = 0; k < FL_NFXP; k++)
+                fl_eng_fx_par(i, k, FL.fx_slot[lead[i]].v[k]);
+            want |= 1u << i;
+        }
+    for (i = 0; i < FL_NFXT; i++)
+        if ((want ^ fx_now) >> i & 1u)
+            fl_eng_fx(i, (int)(want >> i & 1u));
     fx_now = want;
+}
+static void fx_refocus(void)             /* the knobs belong to the effect key pressed last of those still down */
+{
+    int i, best = -1;
+    for (i = 0; i < FL_NFXKEY; i++)
+        if ((FL.fx_held >> i & 1u) && (best < 0 || fx_stamp[i] > fx_stamp[best]))
+            best = i;
+    FL.fx_focus = (uint8_t)(best + 1);
+}
+const char *fl_seq_fx_label(int key, char *buf)
+{
+    const fl_fxslot *sl = &FL.fx_slot[key & 15];
+    const char *v;
+    char *d;
+    if (sl->type != FL_FX_REPEAT)
+        return fl_eng_fx_name(sl->type);
+    v = fl_eng_fx_val(sl->type, 0, sl->v[0], buf);       /* "1/8": the three REPEATs are told apart as REPEAT 8 */
+    d = put(buf, "REPEAT ");
+    put(d, v[0] == '1' && v[1] == '/' ? v + 2 : v);
+    return buf;
 }
 static void live_chord(int k, int32_t heard)
 {
@@ -720,19 +777,15 @@ static void key_down(int k, uint32_t ms, int32_t heard)
         key_up(k, heard);
     memset(h, 0, sizeof *h);
     FL.keys_down |= 1u << k;
-    if (FL.fx_layer) {                   /* the white keys are the sixteen effects */
+    if (FL.fx_layer) {                   /* the white keys are the sixteen effect keys: on while down, and the knobs
+                                            are that effect's own (knob 4 locks it) */
         if (wi < 0)
             return;
-        if (FL.fx_latch >> wi & 1u)
-            FL.fx_latch &= (uint16_t)~(1u << wi);
-        else if (twice) {
-            FL.fx_latch |= (uint16_t)(1u << wi);
-            say(FL_MSG_LATCH);
-        } else {
-            FL.fx_held |= (uint16_t)(1u << wi);
-            h->role = R_FX;
-            h->note = (uint8_t)wi;
-        }
+        FL.fx_held |= (uint16_t)(1u << wi);
+        h->role = R_FX;
+        h->note = (uint8_t)wi;
+        fx_stamp[wi] = ++fx_clock;
+        FL.fx_focus = (uint8_t)(wi + 1);
         fx_apply();
         return;
     }
@@ -810,6 +863,7 @@ static void key_up(int k, int32_t heard)
         break;
     case R_FX:
         FL.fx_held &= (uint16_t)~(1u << h->note);
+        fx_refocus();
         fx_apply();
         break;
     case R_ROLL:
@@ -1051,6 +1105,7 @@ static void reset_latched(void)
     int p;
     FL.fx_latch = 0;
     FL.fx_held = 0;
+    FL.fx_focus = 0;
     fx_apply();
     FL.mods_latch = 0;
     FL.mods_held = 0;
@@ -1157,7 +1212,12 @@ static void btn_up(int b, int32_t heard)
         break;
     case FL_B_HOME:
         if (!fired) {
-            if (FL.setup)
+            if (FL.fx_focus) {           /* an effect key is held: that key as it came */
+                fx_home(FL.fx_focus - 1);
+                fx_apply();
+                FL.msg_fx = (uint8_t)(FL.fx_focus - 1);
+                say(FL_MSG_ASNEW);
+            } else if (FL.setup)
                 FL.setup = 0;
             else
                 reset_latched();
@@ -1186,7 +1246,14 @@ static void holds(uint32_t now, int32_t heard)
             say(FL_MSG_STYLE);
         } else if (b == FL_B_HOME && t >= 2000u) {
             bfired |= 1u << b;
-            new_song();
+            if (FL.fx_layer || FL.fx_focus) {    /* with FX: all sixteen effect keys as they came, and nothing else */
+                int k;
+                for (k = 0; k < FL_NFXKEY; k++)
+                    fx_home(k);
+                fx_apply();
+                say(FL_MSG_FXNEW);
+            } else
+                new_song();
         }
     }
 }
@@ -1215,6 +1282,34 @@ static void turn(int e, int d)
     int part = FL.part, i;
     if (!d)
         return;
+    if (FL.fx_focus && (e == FL_E_SELECT || e >= FL_E_K1)) {     /* an effect key is held: these five are its own */
+        int key = FL.fx_focus - 1;
+        fl_fxslot *sl = &FL.fx_slot[key];
+        uint16_t bit = (uint16_t)(1u << key);
+        if (e == FL_E_SELECT) {          /* another effect for this key, round the pool */
+            fx_type(key, ((sl->type + d) % FL_NFXT + FL_NFXT) % FL_NFXT);
+            fx_stamp[key] = ++fx_clock;
+            FL.msg_fx = (uint8_t)key;    /* (the key a word is about is set with the word: one still on the
+                                            screen keeps its own) */
+            say(FL_MSG_FXSWAP);
+        } else if (e == FL_E_K4) {       /* to the right: locked; to the left: free */
+            if (d > 0 && !(FL.fx_latch & bit)) {
+                FL.fx_latch |= bit;
+                FL.msg_fx = (uint8_t)key;
+                say(FL_MSG_LOCK);
+            } else if (d < 0 && (FL.fx_latch & bit)) {
+                FL.fx_latch &= (uint16_t)~bit;
+                FL.msg_fx = (uint8_t)key;
+                say(FL_MSG_FREE);
+            }
+        } else {
+            i = e - FL_E_K1;
+            sl->v[i] = (uint8_t)clampi(sl->v[i] + d, 0, fl_eng_fx_def(sl->type)->p[i].n - 1);
+            fx_stamp[key] = ++fx_clock;  /* (the key being turned leads its effect) */
+        }
+        fx_apply();
+        return;
+    }
     if (FL.setup) {
         if (e == FL_E_SELECT)
             FL.setup_row = (uint8_t)clampi(FL.setup_row + d, 0, FL_NSET - 1);
@@ -1252,10 +1347,12 @@ static void lights(void)
 {
     uint32_t b = 0, m = 0, d = 0, bb = 0, bd = 0;
     int k, p, part = FL.part;
-    if (FL.fx_layer) {
-        for (k = 0; k < 16; k++) {
-            if ((FL.fx_held | FL.fx_latch) >> k & 1u)
+    if (FL.fx_layer || FL.fx_focus) {    /* the effect keys: bright while down, half when locked, dim otherwise */
+        for (k = 0; k < FL_NFXKEY; k++) {
+            if (FL.fx_held >> k & 1u)
                 b |= 1u << WK[k];
+            else if (FL.fx_latch >> k & 1u)
+                m |= 1u << WK[k];
             else
                 d |= 1u << WK[k];
         }
@@ -1370,9 +1467,10 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
     for (i = 0; i < FL_NDRUM; i++)
         if (drum_t[i] && !--drum_t[i])
             FL.drum_lit &= (uint16_t)~(1u << i);
-    {
-        int32_t t = FL.tick + 4 * FL_BAR;
-        fl_eng_sync((float)(t % FL_PPQ) * (1.0f / (float)FL_PPQ));
+    {                                    /* the engine's clock (GATE, PUMP): the beat of the bar; stopped, a clock
+                                            that goes on, so that they go on too */
+        int32_t t = FL.run ? FL.tick + 4 * FL_BAR : free_tick;
+        fl_eng_sync((float)(t % FL_BAR) * (1.0f / (float)FL_PPQ));
     }
     for (off = 0; off + CH <= n; off += CH) {
         while (qa_r != qa_w) {
@@ -1504,6 +1602,16 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_NOUNDO: return "NOTHING THERE";
     case FL_MSG_LOOP: d = putn(buf, FL.tr[p].bars); put(d, " BAR LOOP"); return buf;
     case FL_MSG_SAVED: return "SONG SAVED";
+    case FL_MSG_FXSWAP: return fl_seq_fx_label(FL.msg_fx, buf);
+    case FL_MSG_LOCK:
+    case FL_MSG_FREE:
+    case FL_MSG_ASNEW: {
+        char name[12];
+        d = put(buf, fl_seq_fx_label(FL.msg_fx, name));
+        put(d, FL.msg == FL_MSG_LOCK ? " LOCKED" : FL.msg == FL_MSG_FREE ? " FREE" : " AS NEW");
+        return buf;
+    }
+    case FL_MSG_FXNEW: return "EFFECTS AS NEW";
     default: return "";
     }
 }
@@ -1537,6 +1645,12 @@ int fl_seq_save(uint8_t *b, int max)
             b[n++] = (uint8_t)(e->len & 255); b[n++] = (uint8_t)(e->len >> 8);
             b[n++] = e->note; b[n++] = e->vel; b[n++] = e->take; b[n++] = e->flags & FL_EV_MODS;
         }
+    }
+    b[n++] = 'F'; b[n++] = 'X'; b[n++] = FL_NFXKEY;      /* (version 1.0 stops reading before this) */
+    for (i = 0; i < FL_NFXKEY; i++) {
+        b[n++] = FL.fx_slot[i].type;
+        for (k = 0; k < FL_NFXP; k++)
+            b[n++] = FL.fx_slot[i].v[k];
     }
     return n;
 }
@@ -1594,6 +1708,20 @@ int fl_seq_load(const uint8_t *b, int len)
         T->done = -1;
         recount(T);
     }
+    for (i = 0; i < FL_NFXKEY; i++)      /* the effect keys: as the song has them, or (a song of version 1.0) as they come */
+        fx_home(i);
+    if (n + 3 <= len && b[n] == 'F' && b[n + 1] == 'X') {
+        int cnt = b[n + 2];
+        n += 3;
+        for (i = 0; i < cnt && n + 1 + FL_NFXP <= len; i++, n += 1 + FL_NFXP)
+            if (i < FL_NFXKEY && b[n] < FL_NFXT) {
+                fx_type(i, b[n]);
+                for (k = 0; k < FL_NFXP; k++)
+                    if (b[n + 1 + k] < fl_eng_fx_def(b[n])->p[k].n)
+                        FL.fx_slot[i].v[k] = b[n + 1 + k];
+            }
+    }
+    fx_apply();
     tempo_apply();
     fl_eng_click_level((float)FL.click_lvl * 0.1f);
     return n;
@@ -1634,6 +1762,11 @@ void fl_seq_init(void)
     prog_playing = -1;
     prog_was = 0;
     fx_now = 0;
+    fx_clock = 0;
+    for (k = 0; k < FL_NFXKEY; k++) {
+        fx_stamp[k] = 0;
+        fx_home(k);
+    }
     memset(drum_t, 0, sizeof drum_t);
     tempo_apply();
     fl_eng_click_level(0.6f);

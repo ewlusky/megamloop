@@ -206,20 +206,37 @@ int main(int argc, char **argv)
     run_to(t0 + 10 * FL_BAR + 1300);
     shot("lead-grown");
 
-    /* the effects: one held, one that stays */
+    /* the effect keys: one locked with knob 4, one held with its own knobs turned, one given another effect; then
+       FX alone (the four levels); then what stays when FX is let go */
     add(world, 1, FL_B_FX, 1);
     run_ms(60);
     add(world, 0, wk(3), 1);
-    add(world + 2000, 0, wk(3), 0);
-    add(world + 6000, 0, wk(3), 1);
-    add(world + 9000, 0, wk(3), 0);
-    run_ms(400);
+    run_ms(200);
+    turn(FL_E_K4, 1);
+    run_ms(200);
+    add(world, 0, wk(3), 0);
+    run_ms(200);
     add(world, 0, wk(9), 1);
+    run_ms(100);
+    turn(FL_E_K1, -8);
+    turn(FL_E_K3, 2);
     run_ms(300);
     shot("effects");
     add(world, 0, wk(9), 0);
-    add(world, 1, FL_B_FX, 0);
+    run_ms(100);
+    add(world, 0, wk(15), 1);
+    run_ms(100);
+    turn(FL_E_SELECT, -3);
+    run_ms(300);
+    shot("effect-swapped");
+    add(world, 1, FL_B_HOME, 1);                 /* HOME: that key as it came */
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 0);
+    run_ms(200);
+    add(world, 0, wk(15), 0);
     run_ms(1300);
+    shot("effect-levels");
+    add(world, 1, FL_B_FX, 0);
+    run_ms(300);
     shot("effect-stays");
 
     /* DRUMS asleep */

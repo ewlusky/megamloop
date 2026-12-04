@@ -302,6 +302,7 @@ static uint32_t fa_text_sum(const char *s)
 }
 static struct {
     uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART];
+    uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
 } fa_sp;
@@ -359,6 +360,23 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
             fa_ts(t, FL.tr[p].bars == 1 ? " BAR" : " BARS");
         }
     fa_ts(t, any ? "." : "NO LOOPS YET.");
+    for (p = 0, any = 0; p < FL_NFXKEY; p++)             /* the effects that are locked on */
+        if (FL.fx_latch >> p & 1u) {
+            char nb[12];
+            fa_ts(t, any++ ? ", " : " LOCKED: ");
+            fa_ts(t, fl_seq_fx_label(p, nb));
+        }
+    if (any)
+        fa_ts(t, ".");
+}
+/* two of SOLO's values are written short to fit the screen: said, they are whole */
+static const char *fa_fx_word(const char *s)
+{
+    if (!strcmp(s, "DRUM+BASS"))
+        return "DRUMS AND BASS";
+    if (!strcmp(s, "CHRD+LEAD"))
+        return "CHORDS AND LEAD";
+    return s;
 }
 static void fa_speak(uint32_t now)
 {
@@ -387,7 +405,7 @@ static void fa_speak(uint32_t now)
                 fa_ts(&t, " ");
             }
             fa_ts(&t, m);
-            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG)
+            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
             else
                 ann_say(t.t, 0, ANN_NOW);
@@ -429,17 +447,28 @@ static void fa_speak(uint32_t now)
             }
         }
         if ((fx & ~fa_sp.fx) && !said) {             /* an effect that has just come on */
-            for (i = 0; i < 16; i++)
+            for (i = 0; i < FL_NFXKEY; i++)
                 if ((fx & ~fa_sp.fx) >> i & 1u) {
                     fa_ts(&t, t.n ? ", " : "");
-                    fa_ts(&t, fl_eng_fx_name(i));
+                    fa_ts(&t, fl_seq_fx_label(i, buf));
                 }
             ann_say(t.t, 0, ANN_NOW);
             said = 1;
         }
+        if (FL.fx_focus && FL.fx_focus == fa_sp.fx_focus && FL.fx_slot[FL.fx_focus - 1].type == fa_sp.fx_type && !said) {
+            const fl_fxslot *sl = &FL.fx_slot[FL.fx_focus - 1];      /* a knob of the effect key held: "CUTOFF 12" */
+            for (i = 0; i < FL_NFXP && !said; i++)
+                if (sl->v[i] != fa_sp.fx_v[i]) {
+                    fa_ts(&t, fl_eng_fx_def(sl->type)->p[i].name);
+                    fa_ts(&t, " ");
+                    fa_ts(&t, fa_fx_word(fl_eng_fx_val(sl->type, i, sl->v[i], buf)));
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                }
+        }
         if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
             for (i = 0; i < 4 && !said; i++) {
-                if (FL.fx_layer && FL.level[i] != fa_sp.level[i]) {
+                if (FL.fx_layer && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
                     fa_ts(&t, FA_PART[i]);
                     fa_ts(&t, " LEVEL ");
                     fa_ti(&t, FL.level[i]);
@@ -467,6 +496,12 @@ static void fa_speak(uint32_t now)
     fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(FL.setup_row, buf)) : 0u;
     fa_sp.msg_ms = FL.msg_ms;
     fa_sp.fx = fx;
+    fa_sp.fx_focus = FL.fx_focus;
+    if (FL.fx_focus) {
+        fa_sp.fx_type = FL.fx_slot[FL.fx_focus - 1].type;
+        for (i = 0; i < FL_NFXP; i++)
+            fa_sp.fx_v[i] = FL.fx_slot[FL.fx_focus - 1].v[i];
+    }
     for (i = 0; i < 4; i++) {
         fa_sp.knob[i] = (uint8_t)fa_knob32(part, i);
         fa_sp.level[i] = FL.level[i];
@@ -630,6 +665,14 @@ int app_expect(const char *what, int *got)
         *got = FL.fx_held | FL.fx_latch;
     else if (!strcmp(what, "fxlatch"))
         *got = FL.fx_latch;
+    else if (!strcmp(what, "fxon"))                  /* the effects sounding, a bit each of the pool's twenty-four */
+        *got = (int)fl_eng_fx_mask();
+    else if (!strcmp(what, "fxkey"))                 /* the effect key whose knobs the knobs are, 1..16; 0: none */
+        *got = FL.fx_focus;
+    else if (!strcmp(what, "fxtype"))                /* what that key holds, its place in the pool; -1: no key held */
+        *got = FL.fx_focus ? FL.fx_slot[FL.fx_focus - 1].type : -1;
+    else if (!strncmp(what, "fxval", 5))             /* fxval0..2: that key's three values */
+        *got = FL.fx_focus && p < FL_NFXP ? FL.fx_slot[FL.fx_focus - 1].v[p] : -1;
     else if (!strcmp(what, "voices"))
         *got = fl_eng_voices();
     else if (!strcmp(what, "saves"))

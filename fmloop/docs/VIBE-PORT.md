@@ -37,7 +37,8 @@ The FM-1's map is `app/fl_ctl.def`, and the rule holds on the VIBE FM too: one c
 | FMLOOP on the FM-1 | On the VIBE FM |
 | --- | --- |
 | SEL, ENV, LFO, EDIT: the four parts | pads 1 to 4, as LOOPTRON's four tracks are today (and SHIFT + F1 to F4 without pads) |
-| FX held + white keys: sixteen effects | pads 5 to 16 for twelve of them without holding anything; the other four stay on FX held |
+| FX held + white keys: sixteen effect keys | pads 5 to 16 for twelve of them without holding anything; the other four stay on FX held |
+| An effect key held: knobs 1 to 3 its values, knob 4 its lock, SELECT another effect | a pad held: encoders 1 to 3 its values, encoder 4 its lock, DATA another effect (DATA is the progression only while no pad is held) |
 | REC, PLAY, KEEP, STYLE, CLICK | REC, PLAY, and F keys with their names on the screen above them |
 | Knobs 1 to 4: the chosen part's four values | encoders 1 to 4 on one page a part; no second page with the same values |
 | ALGORITHM: the progression; PRESETS: the sound | DATA: the progression; B: the sound (as LOOPTRON's B chooses it) |

@@ -2,7 +2,7 @@
  *
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
- * mode     PLAY (the main page), FX (while FX is held), SETUP (the GLO page)
+ * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), SETUP (the GLO page)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
  * gesture  TAP, HOLD (held down: 0.6 s for REC and ARP, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
@@ -29,9 +29,9 @@ CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chos
 CTL(PLAY, ARP,    HOLD, ANY,    STYLE_OFF,    "STYLE OFF", "the chosen part stops playing by itself")
 CTL(PLAY, SEQ,    TAP,  ANY,    CLICK,        "CLICK",    "the metronome on or off (the count before a recording always clicks)")
 CTL(PLAY, GLO,    TAP,  ANY,    SETUP_OPEN,   "SETUP",    "open the setup page")
-CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything latched lets go: effects, chord changes; the octaves go home")
+CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything locked or latched lets go: effects, chord changes; the octaves go home")
 CTL(PLAY, HOME,   HOLD, ANY,    NEW_SONG,     "NEW SONG", "held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back)")
-CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the keys are effects, the four knobs are the four levels")
+CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the white keys are the sixteen effect keys, the four knobs are the four levels")
 CTL(PLAY, OCTDN,  TAP,  ANY,    OCT_DOWN,     "OCT-",     "the chosen part an octave lower")
 CTL(PLAY, OCTUP,  TAP,  ANY,    OCT_UP,       "OCT+",     "the chosen part an octave higher")
 CTL(PLAY, SELECT, TURN, ANY,    TEMPO,        "TEMPO",    "the tempo, 40 to 240 beats a minute")
@@ -65,13 +65,22 @@ CTL(PLAY, WHITE,  PRESS, LEAD,  L_NOTES,      "NOTES",    "play the lead")
 CTL(PLAY, BLACK,  PRESS, LEAD,  L_SHARPS,     "NOTES",    "the notes between")
 
 /* ---- FX: while FX is held ------------------------------------------------------------------------------ */
-CTL(FX,   WHITE,  PRESS, ANY,   FX_PUNCH,     "EFFECT",   "an effect for as long as the key is down")
-CTL(FX,   WHITE,  DTAP, ANY,    FX_LATCH,     "LATCH",    "the effect stays on until tapped again (HOME lets all go)")
+CTL(FX,   WHITE,  PRESS, ANY,   FX_PUNCH,     "EFFECT",   "the key's effect for as long as the key is down; while it is down the controls of the next table are its own")
 CTL(FX,   K1,     TURN, ANY,    LEVEL_DRUMS,  "DRUMS",    "the drums' level")
 CTL(FX,   K2,     TURN, ANY,    LEVEL_BASS,   "BASS",     "the bass level")
 CTL(FX,   K3,     TURN, ANY,    LEVEL_CHORDS, "CHORDS",   "the chords' level")
 CTL(FX,   K4,     TURN, ANY,    LEVEL_LEAD,   "LEAD",     "the lead's level")
+CTL(FX,   HOME,   HOLD, ANY,    FX_FACTORY,   "ALL AS NEW", "held two seconds: all sixteen effect keys get back the effects and the values they came with (the loops are left alone)")
 CTL(FX,   MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
+
+/* ---- FXKEY: while an effect key is held (FX itself may be let go once the key is down) ------------------ */
+CTL(FXKEY, K1,    TURN, ANY,    FX_VALUE1,    "FIRST",    "the effect's first value; its name and where it stands are on the screen")
+CTL(FXKEY, K2,    TURN, ANY,    FX_VALUE2,    "SECOND",   "its second value")
+CTL(FXKEY, K3,    TURN, ANY,    FX_VALUE3,    "THIRD",    "its third value")
+CTL(FXKEY, K4,    TURN, ANY,    FX_LOCK,      "LOCK",     "to the right: the effect stays on when the key is let go; to the left: it is free again (HOME lets every lock go)")
+CTL(FXKEY, SELECT, TURN, ANY,   FX_SWAP,      "EFFECT",   "another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once")
+CTL(FXKEY, HOME,  TAP,  ANY,    FX_ASNEW,     "AS NEW",   "this key gets back the effect and the values it came with")
+CTL(FXKEY, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SETUP: the GLO page (the keys go on playing) ------------------------------------------------------- */
 CTL(SETUP, SELECT, TURN, ANY,   SETUP_ROW,    "ROW",      "which setting")

@@ -1,6 +1,7 @@
 # FMLOOP in the host simulator: a screen reader listens (fm1-reader). The screen is a picture, so the app says in
 # words what changes on it: where things stand, the part chosen, a sound, a value as it settles, a recording as it
-# starts and closes, a chord played by hand, an effect, the setup page.
+# starts and closes, a chord played by hand, an effect key with its values and its lock, the
+# setup page.
 wait 700
 master 4096
 listen
@@ -55,14 +56,49 @@ wait 300
 tap REC
 wait 400
 said DRUMS 1 BAR LOOP
-# an effect, and the one press that lets everything go
+# an effect key: its name as it comes on, a value of its own as it settles, the lock, another effect put on the key
 press FX
 key w7 down
 wait 100
 said TAPE STOP
 key w7 up
+wait 100
+key w8 down
+wait 100
+said LOW PASS
+turn K1 4
+wait 400
+said CUTOFF 10
+turn K3 1
+wait 400
+said SWEEP 1/2
+turn K4 1
+wait 100
+said LOW PASS LOCKED
+key w8 up
+wait 100
+key w14 down
+wait 100
+said BUILD
+turn SELECT 1
+wait 400
+said SOLO
+turn K1 4
+wait 400
+said PART DRUMS AND BASS
+tap HOME
+wait 100
+said BUILD AS NEW
+key w14 up
 release FX
 wait 100
+# "say everything" names what is locked; HOME, the one press that lets everything go
+where
+said LOCKED: LOW PASS.
+tap HOME
+wait 100
+where
+unsaid LOCKED
 # stopping; where things stand now
 tap PLAY
 said STOPPED

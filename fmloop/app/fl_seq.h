@@ -19,6 +19,7 @@
 #define FL_NOTES 512                    /* notes a loop can hold */
 #define FL_NKEY 27                      /* the FM-1's keys, F3 (MIDI 53) to G5 */
 #define FL_KEY0 53
+#define FL_NFXKEY 16                    /* the white keys: while FX is held each holds an effect */
 
 enum { FL_B_FX, FL_B_SEL, FL_B_ENV, FL_B_LFO, FL_B_EDIT, FL_B_GLO, FL_B_HOME, FL_B_SAVE, FL_B_ARP, FL_B_SEQ,
        FL_B_PLAY, FL_B_REC, FL_B_OCTDN, FL_B_OCTUP, FL_NB };
@@ -55,7 +56,12 @@ typedef struct {
 
 enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG_WIPED, FL_MSG_BACK, FL_MSG_FULL,
        FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT, FL_MSG_CLICK,
-       FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED };
+       FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED,
+       FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW };
+/* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
+typedef struct {
+    uint8_t type, v[FL_NFXP];
+} fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
 enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_LAT, FL_NSET };
 
@@ -70,6 +76,7 @@ typedef struct {
     uint8_t lat_ms;                     /* key to ear, for where a recorded note lands */
     uint8_t prog;                       /* the progression, 0 FREE */
     uint8_t level[FL_NPART];            /* 0..32 */
+    fl_fxslot fx_slot[FL_NFXKEY];       /* what each effect key holds */
     fl_track tr[FL_NPART];
     /* ---- now ---- */
     uint8_t part;                       /* the chosen part */
@@ -84,13 +91,14 @@ typedef struct {
     uint8_t chord_deg, chord_mods, chord_live;
     uint8_t mods_held, mods_latch;
     int8_t prog_step;                   /* the progression's step that plays, -1 none */
-    /* effects */
+    /* effects: the keys held, the keys locked; the key whose effect the knobs turn (1..16, 0: none is held) */
     uint16_t fx_held, fx_latch;
+    uint8_t fx_focus;
     /* the page */
     uint8_t setup;                      /* the setup page is open */
     uint8_t setup_row;
     uint8_t fx_layer;                   /* FX is held */
-    uint8_t msg, msg_part;              /* a word to show for a moment, and when it was said */
+    uint8_t msg, msg_part, msg_fx;      /* a word to show for a moment (about which part, which effect key), and when */
     uint32_t msg_ms;
     uint32_t now_ms;
     uint32_t keys_down;
@@ -122,7 +130,8 @@ const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);
 const char *fl_seq_msg_text(char *buf);
 int fl_seq_white(int key);              /* a key's place among the white keys 0..15, or -1 */
+const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15 holds, as the screen names it; buf: 12 bytes */
 /* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
 int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
-#define FL_SONG_MAX (64 + FL_NPART * (16 + FL_NOTES * 8))
+#define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + FL_NPART * (16 + FL_NOTES * 8))
