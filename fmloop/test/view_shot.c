@@ -267,6 +267,25 @@ int main(int argc, char **argv)
     add(world, 0, 10, 0);
     run_ms(200);
 
+    /* the sections: SEQ tapped in the middle of a bar, B waits for the line and the drums fill up to it; then B,
+       which is the same as A; then SEQ held: the part buttons as A, B, C and FILL */
+    {
+        int32_t line = (FL.tick / FL_BAR + 1) * FL_BAR;
+        run_to(line + 1500);
+        tap(FL_B_SEQ);
+        run_to(line + 2900);
+        shot("section-waits");
+        while (FL.sec != 1)
+            run_ms(20);
+        run_ms(260);
+        shot("section-b");
+        add(world, 1, FL_B_SEQ, 1);
+        run_ms(700);
+        shot("sections-held");
+        add(world, 1, FL_B_SEQ, 0);
+        run_ms(100);
+    }
+
     /* the setup page */
     tap(FL_B_GLO);
     turn(FL_E_SELECT, 2);

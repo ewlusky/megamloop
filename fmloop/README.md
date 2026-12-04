@@ -6,12 +6,14 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.1.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+**Status: version 1.2.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
-FM-1's memory. Version 1.1 adds the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects.
-It passes its checks here and in fm1-base's simulator, and its package runs in the
-[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu); it has not been on the hardware yet. The table under "Timing"
-says which numbers were measured on the hardware, on which version, and which are still the design's.
+FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
+it passes its checks here and in fm1-base's simulator, and its package runs in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). Version 1.2 adds the sections A, B and C with drum fills
+between them, and a metronome that falls silent once the drums give the time; it passes its checks here. Neither
+1.1 nor 1.2 has been on the hardware yet. The table under "Timing" says which numbers were measured on the hardware,
+on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -30,6 +32,9 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
    are the notes of the chord sounding now.
 8. Hold **FX** and press white keys to throw effects at the whole band. While a key is down the knobs are that
    effect's own, and a twist of knob 4 to the right locks it on. **HOME** lets everything go.
+9. Tap **SEQ**. The drums play a fill, and on the next bar line you are in **section B**, which starts out the
+   same as A. Change something there (another beat with ARP, another progression with ALGORITHM, a loop wiped and
+   played anew) and B is its own. Tap SEQ again to go back.
 
 Or let the band play: turn **ALGORITHM** to pick a chord progression, press **ARP** on the drums and on the bass to
 give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
@@ -54,7 +59,8 @@ at the place the audio has reached, taken from the same clock the sound is made 
 
 ## Recording
 
-- **From a stop**, REC counts one bar in and then records. The click is on from the start.
+- **From a stop**, REC counts one bar in and then records. The click sounds for the count, and after it for as
+  long as no drums give the time (CLICK on the setup page: OFF, AUTO, ON).
 - **While playing**, REC is an on/off switch: on, what you play is added to the chosen part; off, you play for free.
 - **The first loop of a part** sets its length: 1 to 16 bars, rounded to the nearest bar when you press REC. Parts
   can have different lengths.
@@ -109,6 +115,38 @@ ARP steps the chosen part through the ways it can play by itself; ARP held turns
 | BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP (all follow the chord sounding) |
 | CHORDS | BLOCK, STRUM, ARP, UP DOWN, PULSE, PUSH (how a chord is played, by hand or by the progression) |
 | LEAD | ARP, FAST ARP, TWINKLE (the lead plays the notes of the chord sounding, by itself) |
+
+## Sections
+
+A song has three sections, **A**, **B** and **C**: a verse, a chorus and a bridge, or a groove, its variation and a
+breakdown. Each section has its own four loops, its own beat, bass line and styles (ARP), its own sleeping parts and
+its own chord progression. The sounds, the knobs, the levels, the octaves, the tempo, the key and the effect keys
+belong to the whole song.
+
+- **Tap SEQ**: the drums play a **fill**, and on the next bar line the song is in the other section, from its top.
+  The other section is the one you were in before; the first time, B. Tapped again before the line, the change is
+  called off. Where the drums are silent or asleep in both sections there is no fill, only the change.
+- **Hold SEQ** and the four part buttons are **A, B, C** and **FILL**: SEL, ENV and LFO go to that section at the
+  next bar line with no fill, EDIT plays a fill and the song stays where it is. The screen shows the four while SEQ
+  is down. Held and let go with nothing pressed, SEQ does nothing: a look.
+- **Stopped**, a change is made at once, so a section can be set up before it is played.
+
+**A section starts out the same as the one you came to it from.** Go to B for the first time and nothing drops out:
+B plays A's loops, and the screen says `B=A`. The first thing you change in B (a note recorded, a loop wiped, another
+beat, another progression, a part put to sleep) makes B its own: from then on A and B go their own ways, and B's
+letter stands on white. So the way to a chorus is: build the verse, tap SEQ, and change what should be different.
+
+**The fill** takes the kit for the rest of the bar, whatever beat or drum loop was playing, gets louder as it goes
+and ends in a crash on the "one". There are three (a snare roll, down the toms, stops), played in turn, in the beat's
+own swing. A fill asked for late in the bar is short.
+
+**Recording goes with you.** With REC on, a change of section ends what was being recorded at the bar line (a first
+take becomes a loop there), and REC stays on for the same part in the new section.
+
+**SEQ and HOME held two seconds**: only the section you are in keeps its loops; the other two are the same as it
+again. That is how B and C are started afresh from a verse that has grown. The same hold once more gives the other
+two theirs back, as long as nothing has been changed in them since. HOME held alone is still a new song, in
+section A.
 
 ## Effects
 
@@ -225,7 +263,8 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
 | ARP |  | STYLE | the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios |
 | ARP held |  | STYLE OFF | the chosen part stops playing by itself |
-| SEQ |  | CLICK | the metronome on or off (the count before a recording always clicks) |
+| SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once |
+| SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
 | HOME |  | RESET | everything locked or latched lets go: effects, chord changes; the octaves go home |
 | HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
@@ -286,6 +325,17 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | HOME |  | AS NEW | this key gets back the effect and the values it came with |
 | MASTER |  | VOLUME | the volume |
 
+### While SEQ is held
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| SEL |  | A | to section A at the next bar line, with no fill (the section you are in: a change that waits is called off) |
+| ENV |  | B | to section B at the next bar line |
+| LFO |  | C | to section C at the next bar line |
+| EDIT |  | FILL | the drums play a fill to the end of the bar; the song stays where it is |
+| HOME held |  | ONLY THIS | held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back |
+| MASTER |  | VOLUME | the volume |
+
 ### The setup page (GLO)
 
 | Control | Part | Name | What it does |
@@ -297,7 +347,6 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | PLAY |  | PLAY | start from the top, or stop |
 | MASTER |  | VOLUME | the volume |
 
-
 ## The setup page (GLO)
 
 | Row | Values | What it is |
@@ -307,7 +356,8 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KEYS | IN KEY, PIANO | IN KEY (as it comes): the white keys of BASS and LEAD play the scale of the key, whatever the key, and a black key the half step above its neighbour. PIANO: the keys are the notes printed on them |
 | SNAP | OFF, 1/32, 1/16, 1/8 | recorded notes are moved to the nearest step, or left where they were played |
 | COUNT IN | OFF, 1 BAR, 2 BARS | the count before a recording from a stop |
-| CLICK | 0 to 10 | how loud the metronome is |
+| CLICK | OFF, AUTO, ON | the metronome while the song plays. AUTO (as it comes): it clicks until drums give the time (a beat, or a drum loop, that is awake) and comes back when they stop. The count before a recording always clicks |
+| CLICK LEVEL | 0 to 10 | how loud the metronome is |
 | LATENCY | 0 to 40 MS | how long the FM-1 takes from a key to its sound. A recorded note is stored that much earlier, so it plays back where you played it. 14 until it has been measured on a real FM-1 |
 
 The page also shows the processor load and the number of audio blocks that came late.
@@ -317,6 +367,8 @@ The page also shows the processor load and the number of audio blocks that came 
 - **PLAY**: dim green when stopped; green on every beat when playing; red on every beat during the count; red while
   recording, with the green beat on top.
 - **The part buttons**: the chosen part is bright; a part that has a loop or plays by itself glows.
+- **SEQ**: blinks while a change of section waits for the bar line, and is bright during a fill. While it is held,
+  SEL, ENV and LFO show the section the song is in, and EDIT a fill.
 - **The keys**: on DRUMS the drums as they play; on CHORDS the white key of the chord sounding and the black keys
   whose change is on; on BASS and LEAD the root of the chord sounding now (bright), its other notes (half bright) and
   the notes of the scale that sit well beside them (dim); with FX or an effect key held, the sixteen effect keys: bright
@@ -324,20 +376,24 @@ The page also shows the processor load and the number of audio blocks that came 
 
 ## The song is kept
 
-Stop, leave the FM-1 alone for four seconds, and the song (four loops, sounds, knobs, tempo, key, band, the sixteen
-effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is switched on again.
-The writing is done only when nothing sounds, because writing to this memory stops the sound for a moment, and it
-is given up the moment you touch anything. Two copies are kept in turn, so that switching off in the middle of a
-write loses nothing older.
+Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, knobs, tempo, key,
+band, the sixteen effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
+switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
+memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
+so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
+it is: it is section A.
 
 **HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
+
+The song's place in the memory is FMLOOP's own choice, and another firmware may use the same place. After another
+firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP then starts a new one.
 
 ## A screen reader
 
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, a held effect key's
-value, its lock and the effect put on it, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+value, its lock and the effect put on it, a change of section, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
 which only that page shows. While no reader listens nothing is sent.
 
 ## MIDI
@@ -365,7 +421,7 @@ FMLOOP keeps its own measurements, and gives them to a computer that asks over U
 come last:
 
 ```
-fmloop 1.1 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
+fmloop 1.2 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
@@ -385,8 +441,8 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
 | `tools/device_calls.py` | the firmware's sources call nothing of the C library but memset and memcpy, which is all the FM-1 has |
 | `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
-| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, lights, where notes land |
-| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing; the screen reader's words |
+| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, lights, where notes land, songs of older versions |
+| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
 
@@ -399,8 +455,8 @@ makes the `.fwsc` package.
 | File | What it is |
 | --- | --- |
 | `app/fl_engine.c` | the sound: voices, drums, the band's effects. Knows nothing of the FM-1 |
-| `app/fl_music.c` | scales, chords, progressions, beats, bass lines |
-| `app/fl_seq.c` | the clock, the loops, what every control does, the lights |
+| `app/fl_music.c` | scales, chords, progressions, beats, fills, bass lines |
+| `app/fl_seq.c` | the clock, the loops, the sections, what every control does, the lights |
 | `app/fl_view.c`, `app/fl_art.h` | the picture; the pixel art is made by `tools/gen_art.py` |
 | `app/fl_ctl.def` | the control map |
 | `app/app.c` | the only file that talks to fm1-base: keys in, sound out, the screen, the song in flash |

@@ -100,14 +100,15 @@ void app_overload(void) { fa_over_n = fa_over_n + 1u; }
 void app_panic(void) { fl_eng_all_off(-1); }
 
 /* ------------------------------------------------------------------ the song --- */
-/* The song (settings, sounds, knobs, the four loops) lives in the flash's data area as two copies; the newer whole one
- * counts. It is written by itself a few seconds after the song stops and all is quiet, and only when it differs from
+/* The song (settings, sounds, knobs, the loops of its sections) lives in the flash's data area as two copies; the
+ * newer whole one counts. It is written by itself a few seconds after the song stops and all is quiet, and only when it differs from
  * what is there: an erase stops the sound for 8 to 17 ms, so nothing is written while anything sounds. A write is
  * spread over frames (a sector or a kilobyte each) and given up the moment a key or a button is touched; the copy it
  * was writing has no heading yet, so the older one still counts. */
 #define FA_SONG_A 0x97000u
-#define FA_SONG_B 0x9C000u
-#define FA_SONG_SECTORS 5u
+#define FA_SONG_B 0xA4000u
+#define FA_SONG_OLD_B 0x9C000u           /* where versions 1.0 and 1.1 kept their second copy (their songs were shorter) */
+#define FA_SONG_SECTORS 13u
 #define FA_SONG_MAGIC 0x31534C46u        /* "FLS1" */
 #define FA_QUIET_MS 4000u
 typedef struct {
@@ -147,14 +148,18 @@ static int fa_song_at(uint32_t base, fa_head *h)     /* 1: a whole song is there
 }
 static void fa_song_load(void)
 {
-    fa_head a, b, *h;
-    int va = fa_song_at(FA_SONG_A, &a), vb = fa_song_at(FA_SONG_B, &b);
-    uint32_t base;
-    if (!va && !vb)
+    static const uint32_t AT[3] = {FA_SONG_A, FA_SONG_B, FA_SONG_OLD_B};
+    fa_head h, best = {0, 0, 0, 0};
+    uint32_t base = 0;
+    int i;
+    for (i = 0; i < 3; i++)              /* the newest whole one, wherever it is */
+        if (fa_song_at(AT[i], &h) && (!base || (int32_t)(h.seq - best.seq) > 0)) {
+            base = AT[i];
+            best = h;
+        }
+    if (!base)
         return;
-    base = va && (!vb || (int32_t)(a.seq - b.seq) > 0) ? FA_SONG_A : FA_SONG_B;
-    h = base == FA_SONG_A ? &a : &b;
-    if (fl_seq_load(plat_data(base) + sizeof *h, (int)h->len) <= 0) {     /* not a song this version reads: a new one */
+    if (fl_seq_load(plat_data(base) + sizeof h, (int)best.len) <= 0) {    /* not a song this version reads: a new one */
         fl_eng_init();
         fl_seq_init();
         fl_seq_latency(FA_LATENCY_MS);
@@ -162,8 +167,8 @@ static void fa_song_load(void)
     }
     fa_sv.have = 1;
     fa_sv.cur = base;
-    fa_sv.seq = h->seq;
-    fa_sv.crc_saved = h->crc;
+    fa_sv.seq = best.seq;
+    fa_sv.crc_saved = best.crc;
 }
 static void fa_song_step(uint32_t now, uint32_t held)
 {
@@ -189,7 +194,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
             return;                      /* the flash has this song already */
         if (!fa_sv.have && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars)
             return;                      /* (a first song with no loop yet: nothing worth a write) */
-        fa_sv.dst = fa_sv.have && fa_sv.cur == FA_SONG_A ? FA_SONG_B : FA_SONG_A;      /* never the copy that counts */
+        /* never the copy that counts, nor over it: a song at A can reach as far as the old second copy */
+        fa_sv.dst = fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A;
         fa_sv.at = 0;
         fa_sv.state = SV_ERASE;
         return;
@@ -339,6 +345,15 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
     fa_speak_part(t, FL.part);
     fa_ts(t, ". ");
     fa_ts(t, FL.rec ? (FL.run == 1 ? "COUNTING IN" : "RECORDING") : FL.run ? "PLAYING" : "STOPPED");
+    fa_ts(t, ". SECTION ");
+    {
+        char sec[2] = {(char)('A' + FL.sec), 0}, src[2] = {(char)('A' + fl_seq_sec_src()), 0};
+        fa_ts(t, sec);
+        if (sec[0] != src[0]) {
+            fa_ts(t, ", THE SAME AS ");
+            fa_ts(t, src);
+        }
+    }
     fa_ts(t, ". ");
     fa_ti(t, FL.tempo);
     fa_ts(t, " BPM. KEY ");
@@ -651,6 +666,18 @@ int app_expect(const char *what, int *got)
         *got = FL.click;
     else if (!strcmp(what, "setup"))
         *got = FL.setup;
+    else if (!strcmp(what, "sec"))                   /* the section the song is in, 0..2 */
+        *got = FL.sec;
+    else if (!strcmp(what, "secnext"))               /* the one it goes to at the next bar line, 1..3; 0: it stays */
+        *got = FL.sec_next;
+    else if (!strcmp(what, "secown"))                /* the sections with loops of their own, a bit each */
+        *got = FL.sec_own;
+    else if (!strcmp(what, "secsrc"))                /* the section whose loops play */
+        *got = fl_seq_sec_src();
+    else if (!strcmp(what, "fill"))
+        *got = FL.fill;
+    else if (!strcmp(what, "clickon"))               /* the metronome sounds */
+        *got = fl_seq_click_on();
     else if (!strcmp(what, "latency"))
         *got = FL.lat_ms;
     else if (!strcmp(what, "chord"))                 /* the chord that sounds: its root's note 0..11, -1 none yet */

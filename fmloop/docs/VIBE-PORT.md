@@ -39,7 +39,8 @@ The FM-1's map is `app/fl_ctl.def`, and the rule holds on the VIBE FM too: one c
 | SEL, ENV, LFO, EDIT: the four parts | pads 1 to 4, as LOOPTRON's four tracks are today (and SHIFT + F1 to F4 without pads) |
 | FX held + white keys: sixteen effect keys | pads 5 to 16 for twelve of them without holding anything; the other four stay on FX held |
 | An effect key held: knobs 1 to 3 its values, knob 4 its lock, SELECT another effect | a pad held: encoders 1 to 3 its values, encoder 4 its lock, DATA another effect (DATA is the progression only while no pad is held) |
-| REC, PLAY, KEEP, STYLE, CLICK | REC, PLAY, and F keys with their names on the screen above them |
+| REC, PLAY, KEEP, STYLE | REC, PLAY, and F keys with their names on the screen above them |
+| SEQ tapped: the other section, with a fill; SEQ held: the part buttons are A, B, C and FILL | four F keys named A, B, C and FILL, with nothing to hold; the section that waits for the bar line blinks. The sections are in `fl_seq.c`, which does not know the FM-1 |
 | Knobs 1 to 4: the chosen part's four values | encoders 1 to 4 on one page a part; no second page with the same values |
 | ALGORITHM: the progression; PRESETS: the sound | DATA: the progression; B: the sound (as LOOPTRON's B chooses it) |
 | The key lights that follow the chord | the same masks; the VIBE FM's keys can show colour, so root, chord note and scale note can be three colours, not three brightnesses |

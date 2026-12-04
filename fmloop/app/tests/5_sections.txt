@@ -1,0 +1,150 @@
+# FMLOOP in the host simulator: the sections. SEQ goes to B at the bar line with a drum fill; B is the same as A
+# until something is changed in it; SEQ held makes the four part buttons A, B, C and FILL; the song keeps its
+# sections through a restart.
+wait 700
+master 4096
+expect sec 0
+expect secown 1
+expect click 1
+# a lead loop of one bar; with no drums yet the click sounds while it plays
+tap REC
+wait 2050
+expect run 2
+expect clickon 1
+tapkey w4
+wait 400
+tapkey w6
+wait 400
+tapkey w8
+wait 400
+tapkey w7
+wait 300
+tap REC
+wait 600
+expect bars3 1
+tap PLAY
+expect run 0
+# a beat for the drums and a progression for the band, and from the top: the drums give the time, the click is quiet
+tap SEL
+tap ARP
+expect style0 1
+turn ALGO 1
+expect prog 1
+tap PLAY
+expect run 2
+wait 300
+expect clickon 0
+expect bar 0
+# SEQ in the first bar: B waits for the bar line, and the drums fill up to it
+tap SEQ
+expect secnext 2
+expect fill 1
+expect sec 0
+wait 300
+shot 01-b-waits.png
+wait 1500
+expect sec 1
+expect secnext 0
+expect fill 0
+expect bar 0
+# B has nothing of its own yet: it plays A's loops, so nothing dropped out
+expect secsrc 0
+expect secown 1
+expect style0 1
+expect bars3 1
+shot 02-b-same-as-a.png
+# another beat in B, and another progression: from the first change on B is its own
+tap ARP
+expect style0 2
+expect secown 3
+expect secsrc 1
+turn ALGO 2
+expect prog 3
+# SEQ held: the four part buttons are A, B, C and FILL. SEL: A at the bar line, with no fill
+press SEQ
+wait 150
+shot 03-seq-held.png
+tap SEL
+release SEQ
+wait 50
+expect secnext 1
+expect fill 0
+expect part 0
+expect mute0 0
+wait 1500
+expect sec 0
+expect style0 1
+expect prog 1
+expect bar 0
+# SEQ held, EDIT: a fill, and the song stays where it is
+press SEQ
+tap EDIT
+release SEQ
+wait 50
+expect fill 1
+expect secnext 0
+wait 300
+shot 04-fill.png
+wait 1500
+expect fill 0
+expect sec 0
+expect bar 1
+# SEQ twice: called off
+tap SEQ
+expect secnext 2
+tap SEQ
+expect secnext 0
+expect sec 0
+# stopped, SEQ changes the section at once
+tap PLAY
+expect run 0
+expect fill 0
+tap SEQ
+expect sec 1
+expect style0 2
+expect prog 3
+# a few seconds of quiet later the song is in the flash, with its sections
+wait 9000
+expect saves >0
+expect savefails 0
+# off and on: the song opens in A, and B is as it was left
+reboot
+wait 700
+expect sec 0
+expect secown 3
+expect style0 1
+expect prog 1
+expect bars3 1
+tap SEQ
+expect sec 1
+expect style0 2
+expect prog 3
+expect bars3 1
+shot 05-after-restart.png
+# and it plays
+peakreset
+tap PLAY
+wait 1500
+expect peak_db_min -30
+tap PLAY
+expect run 0
+# SEQ and HOME held two seconds: only B keeps its loops, and A is the same as it; the same hold again gives A its own back
+press SEQ
+wait 50
+press HOME
+wait 2200
+release HOME
+release SEQ
+expect sec 1
+expect secown 2
+press SEQ
+wait 50
+press HOME
+wait 2200
+release HOME
+release SEQ
+expect secown 3
+tap SEQ
+expect sec 0
+expect style0 1
+expect prog 1

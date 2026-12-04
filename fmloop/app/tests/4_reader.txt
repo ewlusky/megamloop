@@ -5,7 +5,7 @@
 wait 700
 master 4096
 listen
-said FMLOOP. LEAD, HERO. STOPPED. 120 BPM. KEY C MAJOR. NO LOOPS YET.
+said FMLOOP. LEAD, HERO. STOPPED. SECTION A. 120 BPM. KEY C MAJOR. NO LOOPS YET.
 # the parts, and a part put to sleep
 tap SEL
 said DRUMS, CHIP KIT
@@ -118,3 +118,13 @@ wait 400
 said SCALE MINOR
 tap GLO
 said MAIN PAGE
+# the sections: stopped, SEQ goes to B at once; B has nothing of its own yet
+tap SEQ
+said B, SAME AS A
+where
+said SECTION B, THE SAME AS A.
+# a beat for B's drums makes B its own
+tap ARP
+wait 100
+where
+said SECTION B. 

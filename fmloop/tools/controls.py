@@ -70,7 +70,7 @@ def check(rows):
 def table(rows):
     out = []
     for mode, title in (("PLAY", "The main page"), ("FX", "While FX is held"), ("FXKEY", "While an effect key is held"),
-                        ("SETUP", "The setup page (GLO)")):
+                        ("SEQ", "While SEQ is held"), ("SETUP", "The setup page (GLO)")):
         out.append(f"### {title}\n")
         out.append("| Control | Part | Name | What it does |")
         out.append("| --- | --- | --- | --- |")

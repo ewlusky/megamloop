@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from PIL import Image
 
-SIX = ["02-count-in", "05-hatched", "09-chords-later", "12-lead-grown", "13-effects", "20-setup"]
+SIX = ["02-count-in", "05-hatched", "09-chords-later", "12-lead-grown", "13-effects", "20-section-waits"]
 shots = Path(sys.argv[1])
 sheet = Image.new("RGB", (1480, 990), (11, 16, 38))
 for i, name in enumerate(SIX):

@@ -1,11 +1,12 @@
 /* FMLOOP's picture. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky).
  *
- *   HEAD    0..21    play / record, the four beats, the tempo, the key, the progression
+ *   HEAD    0..21    play / record, the four beats, the tempo, the section, the key, the progression
  *   STAGE   22..121  the four creatures, the chord that sounds, the count-in, what was just done
  *   LANES   122..185 the four loops as notes, a playhead through each where the sound is
  *   KNOBS   186..239 the chosen part's sound and what its four knobs do
  * While FX is held LANES shows the sixteen effect keys and KNOBS the four levels; while an effect key is held KNOBS
- * shows that effect: its three values and its lock. The setup page takes STAGE and LANES. */
+ * shows that effect: its three values and its lock. While SEQ is held KNOBS shows the three sections and the fill.
+ * The setup page takes STAGE and LANES. */
 #include "fl_view.h"
 #include "fl_seq.h"
 #include "fl_art.h"
@@ -205,6 +206,8 @@ void fl_view_tick(uint32_t ms)
         was_mute[p] = (uint8_t)mute;
         if (hatch[p])
             hatch[p]--;
+        if (p == FL_DRUMS && FL.fill && frame % 3 == 0)  /* a fill: bits fly off the drummer */
+            spark(30 + (int)(rnd() % 25) - 12, 54, (int)(rnd() % 41) - 20, -(int)(rnd() % 30) - 16, 16, FL_ICON_BIT, FL_COL_GOLD);
         jump = mute ? 0 : (int)(lvl[p] * 34.0f);
         if (jump > 7)
             jump = 7;
@@ -234,6 +237,9 @@ void fl_view_tick(uint32_t ms)
             burst(FL.msg_part, 12, FL_ICON_NOTE, FL_COL_GOLD);
         else if (FL.msg == FL_MSG_LOOP)
             burst(FL.msg_part, 6, FL_ICON_HEART, FL_COL_RED);
+        else if (FL.msg == FL_MSG_SEC)           /* another section: stars from all four */
+            for (p = 0; p < FL_NPART; p++)
+                burst(p, 5, FL_ICON_STAR, FL_PARTCOL[p][3]);
     }
     for (i = 0; i < 10 && FL.chord.name[i] == was_chord[i]; i++)
         if (!was_chord[i])
@@ -311,6 +317,25 @@ static void draw_head(void)
     putn(buf, FL.tempo);
     i = text(64, 4, buf, FL_COL_TEXT, 2);
     text(i + 1, 11, "BPM", FL.click ? FL_COL_DIM : FL_COL_LINE, 1);
+    {                                    /* the section: its letter, on white when it has loops of its own; else
+                                            whose loops it plays. A change that waits for the bar line blinks */
+        int src = fl_seq_sec_src(), own = src == FL.sec;
+        pill(123, 3, 15, 16, own ? FL_COL_TEXT : FL_COL_LINE);
+        buf[0] = (char)('A' + FL.sec);
+        buf[1] = 0;
+        text(126, 4, buf, own ? FL_COL_INK : FL_COL_TEXT, 2);
+        if (FL.sec_next) {
+            uint16_t c = (now >> 7 & 1) ? FL_COL_GOLD : FL_COL_DIM;
+            glyph(140, 8, FL_ICON_PLAY, c, 1);
+            buf[0] = (char)('A' + FL.sec_next - 1);
+            text(147, 8, buf, c, 1);
+        } else if (!own) {
+            buf[0] = '=';
+            buf[1] = (char)('A' + src);
+            buf[2] = 0;
+            text(140, 8, buf, FL_COL_DIM, 1);
+        }
+    }
     put(put(put(buf, fl_key_name(FL.key)), " "), fl_scale_name(FL.scale));
     text_right(W - 4, 2, buf, FL_COL_DIM, 1);
     text_right(W - 4, 12, pr->name, pr->n ? FL_COL_GOLD : FL_COL_LINE, 1);
@@ -324,7 +349,7 @@ static void draw_setup_rows(void)
     text(8, 4, "SETUP", FL_COL_GOLD, 1);
     text_right(W - 8, 4, "SELECT: ROW   PRESETS: CHANGE", FL_COL_DIM, 1);
     for (r = 0; r < FL_NSET; r++) {
-        int y = 16 + r * 12, on = r == FL.setup_row;
+        int y = 16 + r * 10, on = r == FL.setup_row;
         if (on)
             pill(4, y - 2, W - 8, 11, FL_COL_GROUND);
         text(10, y, fl_seq_set_name(r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
@@ -632,6 +657,32 @@ static void draw_knobs(void)
         text_mid(120, 43, "SELECT: OTHER EFFECT  HOME: AS NEW", FL_COL_LINE, 1);
         return;
     }
+    if (FL.seq_held) {                   /* SEQ is held: the four part buttons are the three sections and the fill */
+        static const char *const BN[4] = {"SEL", "ENV", "LFO", "EDIT"};
+        int src = fl_seq_sec_src();
+        text(6, 4, "SECTIONS", FL_COL_GOLD, 1);
+        text_right(W - 6, 4, fl_seq_sec_back() ? "HOME 2 S: THE OTHERS BACK" : "HOME 2 S: ONLY THIS ONE KEPT", FL_COL_LINE, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60, on = i < FL_NSEC ? i == FL.sec : FL.fill, next = i < FL_NSEC && FL.sec_next == i + 1;
+            text_mid(x + 30, 17, BN[i], FL_COL_DIM, 1);
+            if (on || next)
+                pill(x + 8, 26, 44, 13, on ? FL_COL_TEXT : FL_COL_GOLD);
+            if (i == 3)
+                put(buf, "FILL");
+            else {
+                buf[0] = (char)('A' + i);
+                buf[1] = 0;
+                if (!(FL.sec_own >> i & 1)) {    /* nothing of its own yet: the same as the one that plays */
+                    buf[1] = '=';
+                    buf[2] = (char)('A' + src);
+                    buf[3] = 0;
+                }
+            }
+            text_mid(x + 30, 29, buf, on || next ? FL_COL_INK : FL_COL_TEXT, 1);
+        }
+        text_mid(120, 43, "TAP SEQ: THE OTHER ONE, WITH A FILL", FL_COL_LINE, 1);
+        return;
+    }
     if (FL.fx_layer) {
         text(6, 4, "EFFECTS", FL_COL_GOLD, 1);
         text_right(W - 6, 4, "HOLD A KEY: ITS OWN KNOBS", FL_COL_DIM, 1);
@@ -696,11 +747,13 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.run); h = mix(h, FL.rec); h = mix(h, FL.closing ? now >> 8 : 0);
         h = mix(h, FL.run ? (uint32_t)(FL.tick + 4 * FL_BAR) / FL_PPQ : 0);
         h = mix(h, FL.tempo); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.prog); h = mix(h, FL.click);
+        h = mix(h, FL.sec); h = mix(h, (uint32_t)fl_seq_sec_src()); h = mix(h, FL.sec_next);
+        h = mix(h, FL.sec_next ? now >> 7 : 0);
         break;
     case FL_BAND_STAGE:
         if (FL.setup) {
             h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant);
-            h = mix(h, FL.countin); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
+            h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
             break;
         }
         if (FL.fx_held | FL.fx_latch)
@@ -755,7 +808,11 @@ static uint32_t sum_of(int band)
         break;
     default:
         h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
-        h = mix(h, FL.fx_focus);
+        h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held);
+        if (FL.seq_held) {
+            h = mix(h, FL.sec); h = mix(h, FL.sec_own); h = mix(h, FL.sec_next); h = mix(h, FL.fill);
+            h = mix(h, (uint32_t)fl_seq_sec_src()); h = mix(h, (uint32_t)fl_seq_sec_back());
+        }
         if (FL.fx_focus) {
             const fl_fxslot *sl = &FL.fx_slot[FL.fx_focus - 1];
             h = mix(h, sl->type); h = mix(h, sl->v[0]); h = mix(h, sl->v[1]); h = mix(h, sl->v[2]);

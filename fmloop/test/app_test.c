@@ -134,6 +134,42 @@ int main(void)
     restart();
     ok(fa_sv.have && FL.tr[0].bars == 0, "still gone after a restart", FL.tr[0].bars, 0);
 
+    printf("a song that version 1.1 left in its second place: found, and not written over while it counts\n");
+    {
+        static uint8_t old[FL_SONG_MAX];
+        fa_head h;
+        uint32_t n;
+        make_loop();
+        tap(B_PLAY);
+        n = (uint32_t)fl_seq_save(old, (int)sizeof old) - 8u;   /* (without the sections' block: as 1.1 wrote it) */
+        h.magic = FA_SONG_MAGIC;
+        h.seq = fa_sv.seq + 5u;
+        h.len = n;
+        h.crc = fa_crc(old, n);
+        memcpy(st_flash + FA_SONG_OLD_B, &h, sizeof h);
+        memcpy(st_flash + FA_SONG_OLD_B + sizeof h, old, n);
+        st_btn |= 1u << B_HOME;          /* (what is in RAM now is not what is found) */
+        run(2300);
+        st_btn = 0;
+        restart();
+        ok(fa_sv.have && fa_sv.cur == FA_SONG_OLD_B, "found where 1.1 kept it", fa_sv.cur, FA_SONG_OLD_B);
+        ok(FL.tr[0].bars == 2 && FL.sec == 0 && FL.sec_own == 1, "its loop, in section A", FL.tr[0].bars, 2);
+        st_enc[EN_SELECT] = 3;
+        run(12000);
+        ok(fa_sv.saves == 1 && fa_sv.cur == FA_SONG_B, "the next write goes beside it", fa_sv.cur, FA_SONG_B);
+        ok(fa_song_at(FA_SONG_OLD_B, &h), "and the old copy was whole all the while", 0, 0);
+        st_enc[EN_SELECT] = 3;
+        run(12000);
+        ok(fa_sv.saves == 2 && fa_sv.cur == FA_SONG_A, "the one after that to the first place", fa_sv.cur, FA_SONG_A);
+        restart();
+        ok(fa_sv.cur == FA_SONG_A && FL.tr[0].bars == 2, "the newest counts after a restart", fa_sv.cur, FA_SONG_A);
+        st_btn |= 1u << B_HOME;          /* (a new song again for what follows) */
+        run(2300);
+        st_btn = 0;
+        run(10000);
+        restart();
+    }
+
     printf("the screen reader: silent until one listens, then where things stand, then what changes\n");
     ok(st_said_n == 0, "nothing said while no reader listens", st_said_n, 0);
     st_ann_on = 1;
