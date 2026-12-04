@@ -59,6 +59,8 @@ check)
     cp app/fl_art.h "$T/fl_art.h.was"
     "${PYTHON:-python3}" tools/gen_art.py > /dev/null
     cmp app/fl_art.h "$T/fl_art.h.was" || { echo "fmloop/build.sh: app/fl_art.h is not what tools/gen_art.py makes" >&2; exit 1; }
+    echo "== nothing of the C library but memset and memcpy (the FM-1's firmware has no more)"
+    "${PYTHON:-python3}" tools/device_calls.py app/app.c app/fl_seq.c app/fl_engine.c app/fl_music.c app/fl_view.c
     echo "== nothing but single-precision floats, and nothing unused"
     for f in fl_engine fl_seq fl_music fl_view; do
         $CC $W -O2 -Wdouble-promotion -Wfloat-conversion -Werror -c app/$f.c -o "$T/$f.o"

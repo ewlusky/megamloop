@@ -382,6 +382,7 @@ The numbers in this example are made up to show the form; the measured ones are 
 | Check | What it covers |
 | --- | --- |
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
+| `tools/device_calls.py` | the firmware's sources call nothing of the C library but memset and memcpy, which is all the FM-1 has |
 | `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, lights, where notes land |
 | `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing; the screen reader's words |

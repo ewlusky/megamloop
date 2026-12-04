@@ -370,13 +370,13 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
         fa_ts(t, ".");
 }
 /* two of SOLO's values are written short to fit the screen: said, they are whole */
-static const char *fa_fx_word(const char *s)
+static const char *fa_fx_word(int type, int k, int v, char *buf)
 {
-    if (!strcmp(s, "DRUM+BASS"))
+    if (type == FL_FX_SOLO && k == 0 && v == 4)
         return "DRUMS AND BASS";
-    if (!strcmp(s, "CHRD+LEAD"))
+    if (type == FL_FX_SOLO && k == 0 && v == 5)
         return "CHORDS AND LEAD";
-    return s;
+    return fl_eng_fx_val(type, k, v, buf);
 }
 static void fa_speak(uint32_t now)
 {
@@ -461,7 +461,7 @@ static void fa_speak(uint32_t now)
                 if (sl->v[i] != fa_sp.fx_v[i]) {
                     fa_ts(&t, fl_eng_fx_def(sl->type)->p[i].name);
                     fa_ts(&t, " ");
-                    fa_ts(&t, fa_fx_word(fl_eng_fx_val(sl->type, i, sl->v[i], buf)));
+                    fa_ts(&t, fa_fx_word(sl->type, i, sl->v[i], buf));
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
                 }
