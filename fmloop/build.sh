@@ -52,6 +52,9 @@ check)
     W="-std=c99 -Wall -Wextra"
     echo "== the control map"
     "${PYTHON:-python3}" tools/controls.py check
+    echo "== the package's description fits (fm1-base takes 600 characters at most)"
+    "${PYTHON:-python3}" -c 'import re,sys; d=re.search(r"^description\s*=\s*\"(.*)\"\s*$", open("app/fm1.toml").read(), re.M).group(1); sys.exit(0 if len(d) <= 600 and "\"description\": \"" + d + "\"" in open("firmware.json").read() else 1)' ||
+        { echo "fmloop/build.sh: the description in app/fm1.toml is over 600 characters, or firmware.json's differs" >&2; exit 1; }
     echo "== the generated files are current"
     cp app/fl_art.h "$T/fl_art.h.was"
     "${PYTHON:-python3}" tools/gen_art.py > /dev/null
