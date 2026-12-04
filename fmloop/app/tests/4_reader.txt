@@ -1,0 +1,81 @@
+# FMLOOP in the host simulator: a screen reader listens (fm1-reader). The screen is a picture, so the app says in
+# words what changes on it: where things stand, the part chosen, a sound, a value as it settles, a recording as it
+# starts and closes, a chord played by hand, an effect, the setup page.
+wait 700
+master 4096
+listen
+said FMLOOP. LEAD, HERO. STOPPED. 120 BPM. KEY C MAJOR. NO LOOPS YET.
+# the parts, and a part put to sleep
+tap SEL
+said DRUMS, CHIP KIT
+tap ENV
+said BASS, TRI BASS
+tap ENV
+said BASS ASLEEP
+tap ENV
+said BASS AWAKE
+# values are said when they settle: the last of a turn, not every click
+turn PRESET 1
+wait 400
+said BASS PULSE BASS
+turn SELECT 5
+wait 400
+said 125 BPM
+turn K1 2
+wait 400
+said TONE
+turn ALGO 1
+wait 400
+said POP FOUR
+turn ALGO -1
+wait 400
+said FREE
+# a chord played by hand
+tap LFO
+said CHORDS, SOFT PAD
+key w5 down
+wait 300
+said Dm
+key w5 up
+wait 100
+# a recording: the count, the loop as it closes
+tap SEL
+said DRUMS, CHIP KIT
+tap REC
+said COUNT IN, THEN RECORD DRUMS
+wait 1960
+tapkey w0
+wait 410
+tapkey w2
+wait 410
+tapkey w0
+wait 410
+tapkey w2
+wait 300
+tap REC
+wait 400
+said DRUMS 1 BAR LOOP
+# an effect, and the one press that lets everything go
+press FX
+key w7 down
+wait 100
+said TAPE STOP
+key w7 up
+release FX
+wait 100
+# stopping; where things stand now
+tap PLAY
+said STOPPED
+where
+said LOOPS: DRUMS 1 BAR.
+# the setup page
+tap GLO
+said SETUP. KEY C
+turn SELECT 1
+wait 400
+said SCALE MAJOR
+turn PRESET 1
+wait 400
+said SCALE MINOR
+tap GLO
+said MAIN PAGE

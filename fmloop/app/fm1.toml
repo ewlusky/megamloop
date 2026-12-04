@@ -1,0 +1,24 @@
+# FMLOOP for the FM-1: the build's settings (fm1-base tools/build.py reads them)
+name = "FMLOOP"
+id_prefix = "FM-1_952"         # the package identity: dev builds FM-1_95200, releases FM-1_952XXYYZZ
+usb_manufacturer = "ewlusky"
+usb_product = "FMLOOP FM-1"
+usb_serial = true              # a serial number of its own: a computer takes it for a new device, not the firmware before it
+title = "FMLOOP"
+# the sound, the player, the harmony tables and the picture: units of their own at -O2, none of which know the FM-1
+o2 = ["fl_engine.c", "fl_seq.c", "fl_music.c", "fl_view.c"]
+o2_cflags = ["-DFL_LCD_SWAP=1"]  # the picture's colours as the screen takes them (high byte first)
+words = "words.tsv"
+ble = false                    # no radio: its memory and its interrupts are the loops' and the sound's
+usb_audio_out = false          # a computer does not play through the FM-1 (it can still record it over USB)
+ram_layout = "packed"          # one memory budget: the effects' delay lines, the loops and a band of the screen take most of it
+tagline = "a chord synth and loop station with a band of pixel creatures"
+repo = "https://github.com/ewlusky/megamloop"
+licence = "MIT"
+credits = "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita (MPL-2.0)."
+author = "Evan (ewlusky)"
+description = "A loop station you play like a loop pedal: press REC, hear one bar counted in, play, and the loop closes on the bar line. Four parts (drums, bass, chords, lead), each a pixel creature that hatches with its first loop and grows with every layer. On the chord part each white key is a chord of your key and the black keys change it (7th, sus, add9, borrowed chords); the key lights show which notes fit the chord that is sounding. Twenty-nine chord progressions and a band that can play itself, chip sounds with glide and late vibrato, sixteen punch-in effects."
+tags = ["groovebox", "synth", "chords"]
+install = "https://evanlusky.com/fm1/native/"
+site = "https://github.com/ewlusky/megamloop"
+screenshot = "docs/screen.png"
