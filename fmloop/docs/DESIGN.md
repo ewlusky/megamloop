@@ -62,7 +62,9 @@ whole sound editor: what a knob does is printed above it on the screen, and no t
 | Loop length | exact, in whole bars | positions are counted in ticks of the tempo clock (960 a beat), never in elapsed time |
 | Screen | never delays sound | drawing happens in the main loop; the audio and the keys interrupt it |
 
-A 128-frame block (2.9 ms) is a build option to try on a real FM-1 once the load is measured there.
+The block stays at 256 frames: fm1-base's audio path is built around it (its USB audio takes 256-frame halves, and
+every firmware on it uses 256), though the load would allow less. In the FM-1 emulator the whole band with fifteen
+voices and the effects on takes 28 % of a block, so the second core is left alone as well.
 
 ## Sounds
 

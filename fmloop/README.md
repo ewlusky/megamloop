@@ -6,7 +6,8 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.0, built and tested in the FM-1 simulator. Not yet tried on a real FM-1.** The timing numbers on
+**Status: version 1.0. Not yet tried on a real FM-1.** It passes its checks in fm1-base's simulator, and the package
+starts, plays and records in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The timing numbers on
 this page are the design's and the simulator's; the measurements on hardware are still to come.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
@@ -251,6 +252,8 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
+| Processor load | under half a block, so a late block never happens | in the FM-1 emulator: 28 % with the whole band, fifteen voices and effects on; no late block. On hardware: not yet |
+| Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
 
 ## Building and testing
 
