@@ -6,9 +6,11 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.0. Not yet tried on a real FM-1.** It passes its checks in fm1-base's simulator, and the package
-starts, plays and records in the [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The timing numbers on
-this page are the design's and the simulator's; the measurements on hardware are still to come.
+**Status: version 1.0.1. It runs on a real FM-1.** Version 1.0 was installed on one on 4 December 2026 and played
+there, by hand and over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps
+the song in the FM-1's memory. It also passes its checks in fm1-base's simulator and runs in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). The table under "Timing" says which numbers were
+measured on the hardware and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -253,7 +255,9 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | in the FM-1 emulator: 28 % with the whole band, fifteen voices and effects on; no late block. On hardware: not yet |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects |
+| The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
+| The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 353 KB used, 122 KB free (the build's own report) |
 
 ### What the FM-1 says about itself
