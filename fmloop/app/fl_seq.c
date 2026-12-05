@@ -584,8 +584,15 @@ static void track_run(int part, int32_t t0, int32_t dt)
     fl_track *T = &FL.tr[part];
     int32_t len, p0, p1;
     if (!T->bars) {
-        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar)       /* as long as a loop can be */
+        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar) {     /* as long as a loop can be */
             close_take(T, t0 + dt, 1, 1);
+            if (!T->rec && part == FL.part) {    /* it plays now, and REC goes off as if it had been pressed (it
+                                                    stayed lit, PLAY red, while nothing more was recorded, and KEEP
+                                                    refused what was played) */
+                FL.rec = 0;
+                FL.closing = 0;
+            }
+        }
         return;
     }
     len = (int32_t)T->bars * FL.bar;

@@ -190,6 +190,34 @@ static void q_late_close(void)
     }
 }
 
+/* A first take that reaches the longest a loop can be closes by itself. Then REC is off, as if it had been pressed:
+ * the lights and the screen say so, KEEP takes what is played after, and the next REC starts a layer */
+static void q_longest_loop(void)
+{
+    int i, m;
+    static const int METER[2] = {0, 2};
+    printf("a first take that reaches the longest loop: closed, and REC off\n");
+    for (m = 0; m < 2; m++) {
+        fresh();
+        FL.countin = 0;
+        if (METER[m])
+            setup_row(FL_SET_METER, METER[m]);
+        choose(FL_DRUMS);
+        tap(FL_B_REC);
+        for (i = 0; i < 20; i++)
+            key_at(i * FL.bar, K_F3, 100);
+        run_to((m ? 13 : 16) * FL.bar + 500);
+        ok(FL.tr[0].bars == (m ? 13 : 16), "the longest loop", FL.tr[0].bars, m ? 13 : 16);
+        ok(!FL.rec && !(FL.led_btn >> FL_B_REC & 1u), "REC off, and its light", FL.rec, 0);
+        ok(fl_seq_notes(0) == (m ? 13 : 16), "a kick a bar", fl_seq_notes(0), m ? 13 : 16);
+        run_to((m ? 15 : 18) * FL.bar - 300);
+        tap(FL_B_SAVE);                  /* KEEP: the two kicks played after it closed */
+        ok(FL.msg == FL_MSG_KEPT && fl_seq_notes(0) == (m ? 15 : 18), "KEEP takes what was played after",
+           fl_seq_notes(0), m ? 15 : 18);
+        tap(FL_B_PLAY);
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -199,6 +227,7 @@ int main(void)
     q_rec_state_stays();
     q_long_notes_stop();
     q_late_close();
+    q_longest_loop();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else
