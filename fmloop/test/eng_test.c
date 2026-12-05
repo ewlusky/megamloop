@@ -545,7 +545,7 @@ int main(int argc, char **argv)
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
         fl_eng_knob(FL_LEAD, 3, 0.0f);                              /* but no echo: its copies would cross the line too */
         fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
-        render(buf, S * 6 / 5);
+        render(buf, S * 2);                                          /* held two seconds: the slide counts from its end */
         c = stray(buf, 0.03, 0.14, 72);
         check(fabs(c) < 6, "cents astray before the vibrato arrives", "HERO late vibrato", c, 6);
         c = stray(buf, 0.40, 1.10, 72);

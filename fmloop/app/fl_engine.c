@@ -344,7 +344,7 @@ typedef struct {
     float tone, len, vib, trem, glide, drive, tune;
     float send_echo, send_verb, chorus;
     float last[FL_NSRC];
-    uint32_t last_at[FL_NSRC];           /* the chunk each player's last note began */
+    uint32_t last_at[FL_NSRC];           /* the chunk each player's last note began, or let go */
     int8_t mono[FL_NSRC];
     float peak;
     uint8_t first, cap;
@@ -352,7 +352,7 @@ typedef struct {
 } fl_part;
 
 static fl_voice V[NV];
-static uint32_t now_chunk;               /* chunks since the start: how long ago a note began */
+static uint32_t now_chunk;               /* chunks since the start: how long ago a note began or ended */
 static fl_dvoice DV[ND];
 static fl_part P[FL_NPART];
 static uint32_t serial;
@@ -665,6 +665,8 @@ void fl_eng_init(void)
 /* ------------------------------------------------------------------ notes --- */
 static void voice_release(fl_voice *v, int fast)
 {
+    if (v->on == 1 && v->part < FL_NPART)
+        P[v->part].last_at[v->src] = now_chunk;   /* a slide waits from the end of the last note, not its start */
     if (v->on) {
         v->on = 2;
         v->stage = 2;
