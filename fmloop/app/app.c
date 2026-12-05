@@ -655,6 +655,8 @@ int app_expect(const char *what, int *got)
         *got = FL.run;
     else if (!strcmp(what, "rec"))
         *got = FL.rec;
+    else if (!strcmp(what, "closing"))              /* REC let go early: the first loop records on to its line */
+        *got = FL.closing;
     else if (!strcmp(what, "part"))
         *got = FL.part;
     else if (!strcmp(what, "bar"))

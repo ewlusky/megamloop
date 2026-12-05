@@ -1,0 +1,160 @@
+# FMLOOP QA (adversarial): corners a player finds in the first ten minutes, each mended in the QA pass of 1.3 (the
+# bench test/qa_test.c has these and more): the top notes let go stop; a first loop wiped while it closes leaves
+# nothing half-closed; a loop closed on the "one" plays its downbeat; the longest loop closes with REC off; a long
+# note in a loop stops with the song.
+wait 700
+master 4096
+expect part 3
+# 1. the lead three octaves up in KEY F#: G5 maps above the engine's top note. Let go, it stops
+tap OCT+
+tap OCT+
+tap OCT+
+expect oct3 3
+tap GLO
+turn PRESET 6 20
+expect key 6
+tap GLO
+key w15 down
+wait 300
+expect voices 1
+key w15 up
+wait 1500
+expect voices 0
+# the chords three octaves up with ADD9 latched: Cadd9 on the top keys (its ninth above 120), let go, stops
+tap GLO
+turn PRESET -6 20
+expect key 0
+tap GLO
+tap LFO
+expect part 2
+tap OCT+
+tap OCT+
+tap OCT+
+expect oct2 3
+tapkey 15
+tapkey 15
+expect modlatch 8
+key w11 down
+wait 300
+expect voices >3
+key w11 up
+wait 4000
+expect voices 0
+shot 01-top-notes.png
+# 2. the drums: REC from a stop, a bar counted in, kicks; REC let go in the middle of bar two: the loop is two bars,
+# and it records on to its line ("closing")
+tap SEL
+expect part 0
+tap REC
+wait 2050
+expect run 2
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 300
+tap REC
+wait 50
+expect bars0 2
+expect closing 1
+# wiped before the loop has come round: nothing is closing, REC waits for a first note
+press SEL
+wait 900
+release SEL
+wait 50
+expect bars0 0
+expect closing 0
+expect rec 1
+# a new first loop: four snares, REC: it closes, with those four only
+wait 300
+tapkey w2
+wait 410
+tapkey w2
+wait 410
+tapkey w2
+wait 410
+tapkey w2
+wait 300
+tap REC
+wait 2500
+expect rec 0
+expect closing 0
+expect notes0 4
+expect bars0 >0
+shot 02-wiped-while-closing.png
+tap PLAY
+expect run 0
+# 3. the longest loop: 240 a minute (a bar a second), a kick on every bar; at sixteen bars the loop closes by itself
+# and REC goes off
+turn SELECT 120 5
+wait 50
+expect tempo 240
+press SEL
+wait 900
+release SEL
+expect bars0 0
+tap REC
+wait 1050
+expect run 2
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 910
+tapkey w0
+wait 1200
+expect bars0 16
+expect rec 0
+expect notes0 16
+shot 03-longest.png
+tap PLAY
+expect run 0
+# 4. the lead: a note held through a two-bar loop; the song stopped in its second pass: the note stops too
+tap EDIT
+expect part 3
+tap REC
+wait 1050
+expect run 2
+key w4 down
+wait 1850
+key w4 up
+tap REC
+wait 1500
+expect bars3 2
+expect voices >0
+tap PLAY
+wait 600
+expect run 0
+expect voices 0
