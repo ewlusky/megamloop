@@ -13,7 +13,7 @@ SDK="$(cd "${1:?usage: sh fmloop/vibe/build.sh <vibe-fm-sdk> [check]}" && pwd)"
 S="$SDK/fmloop"
 rm -rf "$S"
 mkdir -p "$S" "$HERE/out/vibe"
-cp "$HERE/vibe/main.c" "$HERE/vibe/firmware.json" "$S/"
+cp "$HERE"/vibe/*.c "$HERE"/vibe/*.h "$HERE/vibe/firmware.json" "$S/"
 [ -f "$HERE/vibe/icon.png" ] && cp "$HERE/vibe/icon.png" "$S/"
 for f in fl_engine.c fl_music.c fl_seq.c fl_view.c fl_engine.h fl_music.h fl_seq.h fl_view.h fl_art.h fl_ctl_gen.h; do
     { case $f in *.c) echo "#define FL_VIBE 1      /* (vibe/build.sh: the VIBE FM edition) */";; esac; cat "$HERE/app/$f"; } > "$S/$f"

@@ -17,6 +17,7 @@
 #include "fl_seq.h"
 #include "fl_view.h"
 #include "fl_ctl_gen.h"
+#include "tape.h"
 
 void *memset(void *, int, size_t);
 void *memcpy(void *, const void *, size_t);
@@ -38,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -68,6 +69,7 @@ static void drain(void)                  /* the audio flow */
         case Q_KEY: fl_seq_key(c->id, c->v, ms); break;
         case Q_BTN: fl_seq_button(c->id, c->v, ms); break;
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
+        case Q_TAPE: tape_cmd(c->id); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -81,6 +83,7 @@ static void drain(void)                  /* the audio flow */
 #define RP 512
 #define RN 2048
 static float RK[RP + 1][RT];
+static float host_sr = 48000.0f;
 static float bl[RN], br[RN];
 static int bn, pass;
 static double bpos, bstep;
@@ -112,6 +115,7 @@ static void conv_init(float sr)
     const double PI = 3.14159265358979323846;
     double fc = 0.478 * (sr < ESR ? (double)sr / ESR : 1.0);
     int p, m;
+    host_sr = sr;
     pass = sr > ESR - 1.0f && sr < ESR + 1.0f;
     bstep = (double)ESR / (double)sr;
     for (p = 0; p <= RP; p++) {
@@ -130,6 +134,7 @@ static void conv_init(float sr)
     bpos = pass ? 0.0 : 15.0;
     memset(bl, 0, sizeof bl);
     memset(br, 0, sizeof br);
+    tape_init(sr, bstep, bpos, pass);
 }
 static void eng32(void)                  /* 32 frames more from the engine */
 {
@@ -149,7 +154,8 @@ static void eng32(void)                  /* 32 frames more from the engine */
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 {
     int n, d;
-    (void)in;
+    float mon = TP.mon * TP.mon;
+    tape_input(in, frames);
     for (n = 0; n < frames; n++) {
         int i = (int)bpos;
         float l, r;
@@ -171,6 +177,10 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
                 l += k[m] * xl[m];
                 r += k[m] * xr[m];
             }
+        }
+        if (in) {                        /* what comes in at IN 1, heard as it comes */
+            l += in[n] * mon;
+            r += in[n] * mon;
         }
         out_l[n] = l;
         out_r[n] = r;
@@ -225,9 +235,41 @@ static float acc[VE_COUNT];
 static uint8_t pad_on[16], fkind[6], key_on[VIBE_KEYS];
 static uint32_t midi_held;
 static int touch_pad = -1, touch_col = -1, touch_y;
-
 static void btn(int b, int d) { put(Q_BTN, b, d); }
 static void tap(int b) { btn(b, 1); btn(b, 0); }
+static int k3_down, k3_fired, k3_turned, k3_shift, input_asked;
+static uint32_t k3_t0;
+static const char *const KIND[3] = {"LINE", "MIC", "GUITAR"};
+static void input_on(void)
+{
+    if (!input_asked) {
+        vibe_request(VIBE_REQ_AUDIO_INPUT);
+        input_asked = 1;
+    }
+    vibe_input_mode(0, TP.kind == 1 ? VIBE_IN_MIC : TP.kind == 2 ? VIBE_IN_HIZ : VIBE_IN_LINE);
+}
+static void k3(int d)                    /* the TAPE: tap = rec / close / layer on, off; held 1 s = wipe; SHIFT = mute */
+{
+    if (d) {
+        k3_down = 1;
+        k3_fired = k3_turned = 0;
+        k3_shift = shift;
+        k3_t0 = eng_ms;
+        input_on();
+        return;
+    }
+    k3_down = 0;
+    if (k3_fired || k3_turned)
+        return;
+    if (k3_shift) {
+        put(Q_TAPE, TAPE_MUTE, 0);
+        return;
+    }
+    if (TP.state == TAPE_EMPTY && !FL.run)
+        tap(FL_B_PLAY);                  /* from a stop: the song starts, a bar is counted in */
+    put(Q_TAPE, TAPE_TAP, 0);
+}
+
 static int fl_key(int k)                 /* a VIBE FM key (C to C) as an FM-1 key (F3 to G5): its lowest C is C4 */
 {
     int i = k + 7;
@@ -342,7 +384,15 @@ void vibe_on_event(const vibe_event *e)
         if (!c)
             break;
         acc[k] -= (float)c;
-        if (k <= VE_4)
+        if (k3_down && k <= VE_3) {      /* K3 held: the TAPE's level, what comes in heard, the input's kind */
+            k3_turned = 1;
+            if (k == VE_1) TP.level = vd_clamp(TP.level + (float)c / 32.0f, 0.0f, 1.0f);
+            else if (k == VE_2) TP.mon = vd_clamp(TP.mon + (float)c / 32.0f, 0.0f, 1.0f);
+            else {
+                TP.kind = ((TP.kind + c) % 3 + 3) % 3;
+                input_on();
+            }
+        } else if (k <= VE_4)
             put(Q_TURN, FL_E_K1 + k, c);
         else if (k == VE_B)
             put(Q_TURN, FL_E_PRESET, c);
@@ -371,6 +421,7 @@ void vibe_on_event(const vibe_event *e)
         case VB_OCT_UP: btn(FL_B_OCTUP, e->down); break;
         case VB_K1: btn(FL_B_SAVE, e->down); break;
         case VB_K2: btn(FL_B_GLO, e->down); break;
+        case VB_K3: k3(e->down); break;
         case VB_K4: btn(FL_B_ARP, e->down); break;
         case VB_K5: btn(FL_B_FX, e->down); break;
         case VB_K6: btn(FL_B_SEQ, e->down); break;
@@ -464,7 +515,7 @@ void vibe_on_init(float sample_rate)
     vf_mode(VF_ON_HOLD);                 /* DATA is the progression: ENTER held is FOCUS */
     vibe_stage(stage_fb, STW, STH, 0x0B1020u, 0);
     for (k = 0; k < 6; k++)
-        vibe_label(VB_K1 + k, (const char *const[]){"KEEP", "SETUP", "", "STYLE", "FX", "SEQ"}[k]);
+        vibe_label(VB_K1 + k, (const char *const[]){"KEEP", "SETUP", "TAPE", "STYLE", "FX", "SEQ"}[k]);
 }
 
 /* ======================================================================= the picture (control flow) === */
@@ -473,12 +524,11 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "PADS 1-4", "part; again: mute",
     "PAD 1-4 HELD", "wipe its loop",
     "PADS 5-16", "punch-in effects",
-    "PAD + ENC 1-3", "its three values",
-    "PAD + ENC 4", "lock it / free it",
+    "PAD + ENC 1-4", "its values; 4: lock",
     "PAD + A", "another effect",
     "ENC 1-4", "the part's values",
-    "A", "part (SHIFT: tempo)",
-    "B", "the part's sound",
+    "A / B", "the part / its sound",
+    "SHIFT + A", "the tempo",
     "DATA", "chord progression",
     "REC", "loop; held: undo",
     "F1 F2 F3", "sections A B C",
@@ -486,11 +536,12 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "last pass: a loop",
     "K2 SETUP", "key, scale, meter",
+    "K3 TAPE", "loop IN 1; held: wipe",
+    "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "band; held: off",
     "K5 FX HELD", "16 effects on keys",
     "K6 SEQ", "tap: other section",
     "RETURN", "free; 2 s: new song",
-    "PLAY / STOP", "the song",
 };
 static void lights(void)
 {
@@ -515,6 +566,11 @@ static void lights(void)
     vibe_led_button(VB_K2, 0xFFD166u, FL.setup ? 1.0f : 0.15f);
     vibe_led_button(VB_K4, 0xFFD166u, FL.tr[FL.part].style ? 0.8f : 0.15f);
     vibe_led_button(VB_K1, 0xFFD166u, 0.15f);
+    {
+        int st = TP.state, blink = (int)(FL.now_ms >> 7 & 1u);
+        uint32_t col = st == TAPE_REC || st == TAPE_CLOSING ? 0xFF3040u : st == TAPE_DUB ? 0xFF8A3Du : st == TAPE_PLAY ? 0x40FF70u : st == TAPE_ARMED ? 0xFF3040u : 0xFFD166u;
+        vibe_led_button(VB_K3, col, st == TAPE_EMPTY ? 0.15f : st == TAPE_ARMED || st == TAPE_CLOSING ? (blink ? 1.0f : 0.2f) : TP.mute ? 0.2f : 1.0f);
+    }
 }
 static void blit_pic(uint16_t *fb, int fbw, int x0, int y0, int s)
 {
@@ -614,7 +670,25 @@ static void draw_values(void)
         int x = 10 + c * 115;
         const char *nm = "", *val = 0;
         float v = -1.0f;
-        if (FL.fx_focus) {               /* an effect pad is held: its three values and its lock */
+        if (k3_down) {                   /* K3 held: the TAPE */
+            nm = c == 0 ? "TAPE LEVEL" : c == 1 ? "HEAR IN 1" : c == 2 ? "INPUT" : "LOOP";
+            if (c == 0) v = TP.level;
+            else if (c == 1) v = TP.mon;
+            else if (c == 2) val = KIND[TP.kind];
+            else {
+                char *q = b;
+                if (TP.bars) {
+                    vg_itoa(TP.bars, q);
+                    while (*q) q++;
+                    *q++ = ' ';
+                    *q++ = 'B'; *q++ = 'A'; *q++ = 'R'; *q++ = 'S';
+                    *q = 0;
+                } else {
+                    q[0] = '-'; q[1] = 0;
+                }
+                val = b;
+            }
+        } else if (FL.fx_focus) {        /* an effect pad is held: its three values and its lock */
             int key = FL.fx_focus - 1;
             const fl_fxslot *sl = &FL.fx_slot[key];
             const fl_fxdef *fd = fl_eng_fx_def(sl->type);
@@ -676,13 +750,37 @@ static void draw_fkeys(void)
     }
 }
 
+/* the TAPE in the corner: what it does now, where it is in its loop, what comes in */
+static void draw_tape(int x, int y, int w, int h)
+{
+    static const char *const ST[6] = {"EMPTY", "ARMED", "REC", "CLOSING", "PLAY", "LAYER"};
+    int st = TP.state, blink = (int)(FL.now_ms >> 7 & 1u);
+    uint32_t col = st == TAPE_REC || st == TAPE_CLOSING || (st == TAPE_ARMED && blink) ? C_RED : st == TAPE_DUB ? 0xFF8A3Du : st == TAPE_PLAY ? C_GREEN : C_DIM;
+    vg_round(x, y, w, h, 5, C_BG2);
+    vg_text("TAPE", x + 6, y + 2, VG_SMALL, C_DIM, VG_LEFT);
+    vg_text(TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st], x + w - 5, y + 2, VG_SMALL, col, VG_RIGHT);
+    vg_rect(x + 6, y + h - 10, w - 12, 4, C_LINE);
+    if (st >= TAPE_PLAY)
+        vg_rect(x + 6, y + h - 10, (int)((float)(w - 12) * TP.pos01), 4, col);
+    else if (st == TAPE_REC || st == TAPE_CLOSING)
+        vg_rect(x + 6, y + h - 10, w - 12, 4, col);
+    vg_rect(x + 6, y + h - 4, (int)((float)(w - 12) * vd_clamp(TP.in_peak * 2.0f, 0.0f, 1.0f)), 2, C_GOLD);
+}
+
 void vibe_on_draw(uint16_t *fb)
 {
     uint32_t ms = __atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE);
     int b;
-    char t[8];
     if (q_empty())
         ui_part = FL.part;
+    if (k3_down && !k3_fired && !k3_turned && ms - k3_t0 >= 1000u) {
+        k3_fired = 1;                    /* K3 held a second: the TAPE wiped */
+        put(Q_TAPE, TAPE_WIPE, 0);
+    }
+    {                                    /* from a sound heard to the same sound back in: the host's, or twice LATENCY */
+        int lo = vibe_latency_out(), li = vibe_latency_in();
+        TP.lrt = lo > 0 && li > 0 ? lo + li : (int)((float)FL.lat_ms * 2.0f * host_sr / 1000.0f) + (lo > 0 ? lo : 0);
+    }
     fl_view_tick(ms);
     for (b = 0; b < FL_NBAND; b++)
         if (fl_view_dirty(b))
@@ -704,8 +802,7 @@ void vibe_on_draw(uint16_t *fb)
     /* right: the chosen part and its sound, big; the pad map; the keys that fit the chord */
     vg_text(PART[FL.part], PADS_X + 6, 4, VG_BOLD, rgb(PARTCOL[FL.part]), VG_LEFT);
     vg_text(fl_eng_patch_name(FL.part, fl_eng_patch_now(FL.part)), PADS_X + 6, 15, VG_BIG, C_TEXT, VG_LEFT);
-    vg_text(vg_itoa(FL.tempo, t), 474, 4, VG_BOLD, C_DIM, VG_RIGHT);
-    vg_text(FL.setup ? "SETUP" : FL.fx_layer ? "FX" : FL.seq_held ? "SEQ" : "BPM", 474, 20, VG_SMALL, FL.setup || FL.fx_layer || FL.seq_held ? C_GOLD : C_LINE, VG_RIGHT);
+    draw_tape(392, 3, 84, 31);
     draw_pads(PADS_X, PADS_Y, TILE_W, TILE_H, 0);
     draw_keys(PADS_X, KEYS_Y, 240, 38);
     vf_begin();
