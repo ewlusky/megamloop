@@ -1,6 +1,6 @@
 /* FMLOOP's picture. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky).
  *
- *   HEAD    0..21    play / record, the four beats, the tempo, the section, the key, the progression
+ *   HEAD    0..21    play / record, the bar's beats, the tempo, the section, the key, the progression
  *   STAGE   22..121  the four creatures, the chord that sounds, the count-in, what was just done
  *   LANES   122..185 the four loops as notes, a playhead through each where the sound is
  *   KNOBS   186..239 the chosen part's sound and what its four knobs do
@@ -296,24 +296,27 @@ static int msg_live(void) { return FL.msg && now - FL.msg_ms < 1100u; }
 static void draw_head(void)
 {
     char buf[24];
-    int i, beat = FL.run && FL.tick >= 0 ? (int)(FL.tick / FL_PPQ) & 3 : -1, cnt = fl_seq_countin();
+    int i, beat = fl_seq_pulse(), cnt = fl_seq_countin();
     const fl_prog *pr = fl_prog_get(FL.prog);
+    const fl_meter *mt = fl_meter_get(FL.meter);
     fill(0, 0, W, BH, FL_COL_BG2);
     fill(0, BH - 1, W, 1, FL_COL_LINE);
     if (FL.rec && FL.run != 1)
         glyph(4, 4, FL_ICON_DOT, (now >> 8 & 1) || !FL.closing ? FL_COL_RED : FL_COL_LINE, 2);
-    else if (FL.run == 1) {
-        buf[0] = (char)('0' + cnt);
-        buf[1] = 0;
-        text(5, 4, buf, FL_COL_RED, 2);
+    else if (FL.run == 1) {              /* (two bars of 5/4 are counted from ten: small, to fit) */
+        putn(buf, cnt);
+        if (cnt > 9)
+            text(4, 8, buf, FL_COL_RED, 1);
+        else
+            text(5, 4, buf, FL_COL_RED, 2);
     } else if (FL.run)
         glyph(5, 4, FL_ICON_PLAY, FL_COL_GREEN, 2);
     else
         glyph(4, 4, FL_ICON_STOP, FL_COL_DIM, 2);
-    if (FL.run == 1)
-        beat = (4 - cnt) & 3;
-    for (i = 0; i < 4; i++)
-        fill(22 + i * 9, 7, 7, 7, i == beat ? (i == 0 ? FL_COL_GOLD : FL_COL_TEXT) : FL_COL_LINE);
+    for (i = 0; i < mt->npulse; i++) {   /* a box for each counted beat, as wide as the beat is long: 7/8 is one long, two short */
+        int x0 = 22 + mt->pulse[i] * 36 / mt->steps, x1 = 22 + (i + 1 < mt->npulse ? mt->pulse[i + 1] : mt->steps) * 36 / mt->steps;
+        fill(x0, 7, x1 - x0 - 2, 7, i == beat ? (i == 0 ? FL_COL_GOLD : FL_COL_TEXT) : FL_COL_LINE);
+    }
     putn(buf, FL.tempo);
     i = text(64, 4, buf, FL_COL_TEXT, 2);
     text(i + 1, 11, "BPM", FL.click ? FL_COL_DIM : FL_COL_LINE, 1);
@@ -346,10 +349,13 @@ static void draw_setup_rows(void)
     char buf[16];
     int r;
     fill(0, 0, W, BH, FL_COL_BG);
-    text(8, 4, "SETUP", FL_COL_GOLD, 1);
-    text_right(W - 8, 4, "SELECT: ROW   PRESETS: CHANGE", FL_COL_DIM, 1);
+    text(8, 3, "SETUP", FL_COL_GOLD, 1);
+    if (msg_live() && FL.msg == FL_MSG_NOMETER)  /* (the one word the player says on this page: why the meter stays) */
+        text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_RED, 1);
+    else
+        text_right(W - 8, 3, "SELECT: ROW   PRESETS: CHANGE", FL_COL_DIM, 1);
     for (r = 0; r < FL_NSET; r++) {
-        int y = 16 + r * 10, on = r == FL.setup_row;
+        int y = 15 + r * 9, on = r == FL.setup_row;
         if (on)
             pill(4, y - 2, W - 8, 11, FL_COL_GROUND);
         text(10, y, fl_seq_set_name(r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
@@ -401,8 +407,7 @@ static void draw_stage(void)
 
     /* above them: the count, or the chord that sounds with those that follow, and what was just done */
     if (cnt) {
-        buf[0] = (char)('0' + cnt);
-        buf[1] = 0;
+        putn(buf, cnt);
         text_mid(120 + 3, 8 + 3, buf, FL_COL_INK, 6);
         text_mid(120, 8 - (beat_glow > 4 ? 3 : 0), buf, FL_COL_GOLD, 6);
     } else {
@@ -488,52 +493,74 @@ static int32_t lane_len(int p)
 {
     const fl_track *T = &FL.tr[p];
     if (T->bars)
-        return (int32_t)T->bars * FL_BAR;
+        return (int32_t)T->bars * FL.bar;
     if (T->rec == 2 && FL.run == 2) {            /* a first take: the lane grows a bar at a time */
-        int32_t bars = (FL.tick - T->origin) / FL_BAR + 1;
-        return bars >= 1 && bars <= FL_MAXBARS ? bars * FL_BAR : 0;
+        int32_t bars = (FL.tick - T->origin) / FL.bar + 1;
+        return bars >= 1 && bars <= FL_MAXBARS ? bars * FL.bar : 0;
     }
     if (!plays(p) || p == FL_LEAD)
         return 0;
-    return p == FL_CHORDS ? fl_prog_ticks(fl_prog_get(FL.prog)) : FL_BAR;
+    return p == FL_CHORDS ? fl_prog_ticks(fl_prog_get(FL.prog), FL.meter) : FL.bar;
+}
+/* a bass line's letter as semitones above the root, near enough for the picture */
+static int line_semis(char ch)
+{
+    switch (ch) {
+    case 'T': return 4;
+    case 'F': return 7;
+    case 'S': case '7': return 10;
+    case 'O': return 12;
+    case '9': return 14;
+    case 't': return 16;
+    case 'e': return 17;
+    case 'v': return 22;
+    default: return 0;
+    }
 }
 /* a part with no loop that plays by itself: what it plays, once through, in its darker colour */
 static void lane_plays(int p, int y0, int32_t len)
 {
     uint16_t c = FL.tr[p].mute ? FL_COL_LINE : FL_PARTCOL[p][1];
+    const fl_meter *mt = fl_meter_get(FL.meter);
     int i, r;
-    if (p == FL_DRUMS) {
+    if (p == FL_DRUMS) {                 /* (a bar of the song's meter: the steps of the pattern that it plays) */
         const fl_beat *bt = fl_beat_get(FL.tr[p].style);
         for (r = 0; r < 5 && bt->row[r].drum >= 0; r++)
-            for (i = 0; i < 16; i++)
-                if (bt->row[r].steps[i] != '.')
-                    fill(6 + i * 232 / 16, y0 + 13 - 2 * DROW[bt->row[r].drum & 15], bt->row[r].steps[i] == 'o' ? 2 : 4, 2, c);
+            for (i = 0; i < mt->steps; i++) {
+                char ch = bt->row[r].steps[mt->map[i]];
+                if (ch != '.')
+                    fill(6 + i * 232 / mt->steps, y0 + 13 - 2 * DROW[bt->row[r].drum & 15], ch == 'o' ? 2 : 4, 2, c);
+            }
     } else if (p == FL_BASS) {
         const fl_line *ln = fl_line_get(FL.tr[p].style);
-        for (i = 0; i < 16; i++) {
-            char ch = ln->steps[i];
-            int w = (int)((int32_t)ln->gate * 232 / FL_BAR), x = 6 + i * 232 / 16;
+        int top = 12;                    /* the line's highest note: an octave fills the lane, a wider line is squeezed */
+        for (i = 0; i < 16; i++)
+            if (line_semis(ln->steps[i]) > top)
+                top = line_semis(ln->steps[i]);
+        for (i = 0; i < mt->steps; i++) {
+            char ch = ln->steps[mt->map[i]];
+            int w = (int)((int32_t)ln->gate * 232 / FL.bar), x = 6 + i * 232 / mt->steps;
             if (ch == '.' || !ch)
                 continue;
             if (w < 4)
                 w = 4;
             if (x + w > 238)
                 w = 238 - x;
-            fill(x, y0 + 12 - (ch == 'R' ? 0 : ch == 'T' ? 3 : ch == 'F' ? 5 : ch == 'S' ? 8 : 10), w, 2, c);
+            fill(x, y0 + 12 - line_semis(ch) * 10 / top, w, 2, c);
         }
     } else {
         const fl_prog *pr = fl_prog_get(FL.prog);
-        int32_t acc = 0;
+        int acc = 0;
         for (i = 0; i < pr->n; i++) {
-            int32_t sl = (int32_t)pr->s[i].beats * FL_PPQ;
-            int x0 = 6 + (int)(acc * 232 / len), x1 = 6 + (int)((acc + sl) * 232 / len), on = i == FL.prog_step, k, room;
+            int32_t a0 = fl_prog_pos(FL.meter, acc), a1 = fl_prog_pos(FL.meter, acc + pr->s[i].beats);
+            int x0 = 6 + (int)(a0 * 232 / len), x1 = 6 + (int)(a1 * 232 / len), on = i == FL.prog_step, k, room;
             fl_chord ch;
             fl_chord_build(&ch, FL.key, FL.scale, pr->s[i].deg, pr->s[i].mods);
             pill(x0 + 1, y0 + 2, x1 - x0 - 1, 13, on ? (FL.tr[p].mute ? FL_COL_DIM : FL_PARTCOL[p][0]) : FL_COL_GROUND);
             room = (x1 - x0 - 4) / 6;            /* as much of its name as its box holds */
             for (k = 0; ch.name[k] && k < room; k++)
                 glyph(x0 + 4 + k * 6, y0 + 5, (unsigned char)ch.name[k], on ? FL_COL_INK : FL_COL_DIM, 1);
-            acc += sl;
+            acc += pr->s[i].beats;
         }
     }
 }
@@ -583,7 +610,7 @@ static void draw_lanes(void)
         if (!T->bars && T->rec != 2)
             lane_plays(p, y0, len);
         else {
-            bars = (int)(len / FL_BAR);
+            bars = (int)(len / FL.bar);
             for (i = 1; i < bars; i++)
                 fill(6 + i * 232 / bars, y0 + 1, 1, 15, FL_COL_GROUND);
             if (p == FL_BASS || p == FL_LEAD) {
@@ -745,7 +772,7 @@ static uint32_t sum_of(int band)
     switch (band) {
     case FL_BAND_HEAD:
         h = mix(h, FL.run); h = mix(h, FL.rec); h = mix(h, FL.closing ? now >> 8 : 0);
-        h = mix(h, FL.run ? (uint32_t)(FL.tick + 4 * FL_BAR) / FL_PPQ : 0);
+        h = mix(h, (uint32_t)(fl_seq_pulse() + 1)); h = mix(h, FL.meter); h = mix(h, (uint32_t)fl_seq_countin());
         h = mix(h, FL.tempo); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.prog); h = mix(h, FL.click);
         h = mix(h, FL.sec); h = mix(h, (uint32_t)fl_seq_sec_src()); h = mix(h, FL.sec_next);
         h = mix(h, FL.sec_next ? now >> 7 : 0);
@@ -753,6 +780,7 @@ static uint32_t sum_of(int band)
     case FL_BAND_STAGE:
         if (FL.setup) {
             h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant);
+            h = mix(h, FL.meter); h = mix(h, msg_live() && FL.msg == FL_MSG_NOMETER);
             h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
             break;
         }
@@ -792,7 +820,7 @@ static uint32_t sum_of(int band)
             break;
         }
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
-        h = mix(h, FL.key); h = mix(h, FL.scale);
+        h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.meter);
         for (p = 0; p < FL_NPART; p++) {
             const fl_track *T = &FL.tr[p];
             int32_t len = lane_len(p), pos = fl_seq_heard();

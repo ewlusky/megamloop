@@ -14,8 +14,8 @@
 #include "fl_music.h"
 
 #define FL_PPQ 960                      /* ticks a beat */
-#define FL_BAR (4 * FL_PPQ)
-#define FL_MAXBARS 16
+#define FL_BAR (4 * FL_PPQ)             /* a bar of 4/4. The song's own bar is FL.bar: the METER of the setup page */
+#define FL_MAXBARS 16                   /* (13 in 5/4: a loop's places are counted in sixteen bits) */
 #define FL_NOTES 512                    /* notes a loop can hold */
 #define FL_NKEY 27                      /* the FM-1's keys, F3 (MIDI 53) to G5 */
 #define FL_KEY0 53
@@ -59,19 +59,20 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT,
        FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED,
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
-       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK };
+       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
 } fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
-enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
 enum { FL_CLICK_OFF, FL_CLICK_AUTO, FL_CLICK_ON };
 
 typedef struct {
     /* ---- the song (what is saved) ---- */
     uint16_t tempo;                     /* beats a minute, 40..240 */
     uint8_t key, scale;                 /* 0..11, 0..FL_NSCALE-1 */
+    uint8_t meter;                      /* 0..FL_NMETER-1: 4/4, 3/4, 5/4, 7/8. It can change only while there are no loops */
     uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
     uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
     uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
@@ -95,6 +96,7 @@ typedef struct {
     uint8_t fill;                       /* the drums play a fill to the end of the bar */
     uint8_t seq_held;                   /* SEQ is held: the four part buttons are A, B, C and FILL */
     int32_t tick;                       /* the place in the song (negative while counting in) */
+    int32_t bar;                        /* a bar of the song's meter, in ticks */
     uint8_t beat_flash;                 /* 1 on a beat, 2 on a bar's first: the view takes it and puts 0 back */
     /* the chord that sounds */
     fl_chord chord;
@@ -135,6 +137,7 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
 int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */
 int fl_seq_notes(int part);             /* notes that sound */
 int fl_seq_countin(void);               /* beats left of the count-in, 0 when not counting */
+int fl_seq_pulse(void);                 /* the counted beat of the bar the song is in, 0 the first; -1 when stopped */
 int32_t fl_seq_heard(void);             /* the song's place that is in the air now, ticks: where a playhead belongs */
 const char *fl_seq_style_name(int part);
 const char *fl_seq_set_name(int row);

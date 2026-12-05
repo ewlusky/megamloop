@@ -669,6 +669,12 @@ static void voice_release(fl_voice *v, int fast)
             v->fast = 1;
     }
 }
+#ifdef FL_DEBUG
+void (*fl_eng_heard)(int what, int a, int b);    /* a test's ear: 0 a note (part, note), 1 a drum, 2 a click (accented) */
+#define HEARD(w, a, b) do { if (fl_eng_heard) fl_eng_heard(w, a, b); } while (0)
+#else
+#define HEARD(w, a, b) do { } while (0)
+#endif
 void fl_eng_note_on(int part, int note, float vel, int src, int gate)
 {
     fl_part *pp = &P[part];
@@ -677,6 +683,7 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     float from = (float)note;
     int i, best = -1;
     uint32_t oldest = 0xFFFFFFFFu;
+    HEARD(0, part, note);
     if (part == FL_DRUMS || !p)
         return;
     src &= FL_NSRC - 1;
@@ -770,6 +777,7 @@ void fl_eng_drum(int drum, float vel)
     fl_dvoice *v = 0;
     int i, best = 0;
     uint32_t oldest = 0xFFFFFFFFu;
+    HEARD(1, drum, 0);
     drum &= 15;
     d = &KITS[P[FL_DRUMS].patch].d[drum];
     for (i = 0; i < ND; i++) {
@@ -814,6 +822,7 @@ void fl_eng_drum(int drum, float vel)
 }
 void fl_eng_click(int accent)
 {
+    HEARD(2, accent, 0);
     click_inc = (accent ? 1976.0f : 1319.0f) / SRF;
     click_env = accent ? 1.0f : 0.7f;
     click_ph = 0.0f;

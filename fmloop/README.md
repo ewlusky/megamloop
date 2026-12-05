@@ -6,16 +6,20 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.2.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+**Status: version 1.3.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
 it passes its checks here and in fm1-base's simulator, and its package runs in the
 [FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). Version 1.2 adds the sections A, B and C with drum fills
 between them, and a metronome that falls silent once the drums give the time; it passes its checks here and in
 fm1-base's simulator (five scripts, 221 checks), and its package runs in the FM-1 emulator: the sections change on
-the bar line with their fills, and a song with two sections is back after a restart. Neither 1.1 nor 1.2 has been
-on the hardware yet. The table under "Timing" says which numbers were measured on the hardware,
-on which version, and which are still the design's.
+the bar line with their fills, and a song with two sections is back after a restart. Version 1.3 adds the METER
+(4/4, 3/4, 5/4, and 7/8 counted in three, two and two), the progression HIDEOUT and the bass line CLIMB made for
+7/8, and mends a fault of every version before it: now and then the bass played the last chord's root on the first
+note of a bar. It passes its checks here (the player's 492) and in fm1-base's simulator (six scripts, 273 checks),
+and its package runs in the FM-1 emulator: with METER at 7/8 the band plays HIDEOUT with the bass line CLIMB, the
+click and the picture count long, short, short. None of 1.1, 1.2 and 1.3 has been on the hardware yet. The table
+under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -62,10 +66,11 @@ at the place the audio has reached, taken from the same clock the sound is made 
 ## Recording
 
 - **From a stop**, REC counts one bar in and then records. The click sounds for the count, and after it for as
-  long as no drums give the time (CLICK on the setup page: OFF, AUTO, ON).
+  long as no drums give the time (CLICK on the setup page: OFF, AUTO, ON). The count is the bar's own: four beats in
+  4/4, three in 7/8 (see "Meter").
 - **While playing**, REC is an on/off switch: on, what you play is added to the chosen part; off, you play for free.
-- **The first loop of a part** sets its length: 1 to 16 bars, rounded to the nearest bar when you press REC. Parts
-  can have different lengths.
+- **The first loop of a part** sets its length: 1 to 16 bars (13 in 5/4), rounded to the nearest bar when you press
+  REC. Parts can have different lengths.
 - **KEEP** (SAVE) adds the last pass you played with REC off.
 - **REC held** takes back the last layer, and brings it back. After a wipe it brings the whole loop back.
 - A loop holds 512 notes a part. A full loop says LOOP IS FULL and plays on.
@@ -103,9 +108,15 @@ FREE is none. The next three chords are shown beside the one sounding.
 | The old consoles | BOSS FIGHT, FORTRESS, VICTORY, ANDALUSIA |
 | In the manner of Radiohead | CREEPER, NO ALARMS, KARMA, RIGHT PLACE, EXIT, FISHES, FADE OUT, JUST SO, PYRAMID, HIGH DRY, LUCKY |
 | Film and further out | STARSHIP, LYDIAN LIFT, DORIAN VAMP, ROCK STEPS, DREAM, ICE CAVE |
+| Odd time | HIDEOUT, in the manner of Dorian Concept's "Hide": a minor ninth chord, then the major chords a third, a fifth and a seventh above it (see "Meter") |
 
 Chords you play by hand and a chords loop you recorded sound together with the progression. The chord that began
 last is the one written on the screen, and the one the bass line and the key lights follow.
+
+The progressions are written from the first note of the major scale, so a minor one starts on its sixth step: with
+KEY C and SCALE MAJOR, SAD FOUR is in A minor. HIDEOUT starts on the second step, which makes it Dorian: KEY Eb gives
+F Dorian. Two of its chords have a sixth on top (Eb6, Abmaj13), which no black key makes: those belong to the
+progression.
 
 ### The band (ARP: STYLE)
 
@@ -114,9 +125,46 @@ ARP steps the chosen part through the ways it can play by itself; ARP held turns
 | Part | Styles |
 | --- | --- |
 | DRUMS | FOUR FLOOR, BACKBEAT, BOOM BAP, BREAK, HALF TIME, CHIP RUN, SHUFFLE, TRIBAL, DISCO |
-| BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP (all follow the chord sounding) |
+| BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP, CLIMB (all follow the chord sounding) |
 | CHORDS | BLOCK, STRUM, ARP, UP DOWN, PULSE, PUSH (how a chord is played, by hand or by the progression) |
 | LEAD | ARP, FAST ARP, TWINKLE (the lead plays the notes of the chord sounding, by itself) |
+
+## Meter
+
+**METER** on the setup page (GLO) says how long a bar is and how it is counted:
+
+| METER | A bar | Counted | What the band's patterns do |
+| --- | --- | --- | --- |
+| 4/4 | four beats | 1 2 3 4 | as written |
+| 3/4 | three beats | 1 2 3 | the first three beats of each pattern |
+| 5/4 | five beats | 1 2 3 4 5 | three beats and two: the first three, then the first two again |
+| 7/8 | seven eighths | long, short, short (3 + 2 + 2 eighths) | 4/4 with its fourth eighth left out: the first three eighths, then the second half |
+
+![The setup page with METER at 7/8, and a bar of seven on the main page](docs/meter.png)
+
+Everything keeps to the bar of the meter: the click and the count-in sound the counted beats (in 7/8 three clicks a
+bar, the first of them long), the boxes at the top of the screen are as wide as their beats are long, a loop closes
+on a whole number of those bars, a progression's chords last a bar each, a fill ends on the bar line and a section
+changes there. A chord that lasts half a bar (CANON) gives way where the bar divides: after three eighths in 7/8,
+after three beats in 5/4, after two in 3/4.
+
+The meter belongs to the whole song, and it can change only while the song has no loops, because a loop is so many
+bars long. With a loop anywhere, METER stays and the page says WIPE THE LOOPS FIRST. The band alone (beats, bass
+lines, a progression) changes meter while it plays, from the top of a bar.
+
+**The riff this was made for.** Dorian Concept's "Hide" climbs through its chords in seven: three eighths, two and
+two. To play in its manner:
+
+1. GLO: KEY **Eb** (the notes of F Dorian), METER **7/8**. GLO again.
+2. ALGORITHM all the way to the right: **HIDEOUT**. The chords are Fm9, Abmaj13, Cm9 and Eb6, a bar each.
+3. ENV for the BASS, then ARP until it says **CLIMB**: the root, the fifth and the seventh; the ninth and the tenth;
+   the eleventh and the seventh an octave up. On the first chord that is F2 C3 Eb3, G3 Ab3, Bb3 Eb4.
+4. PLAY. The click counts long, short, short until you give the drums a beat (SEL, then ARP).
+5. EDIT for the LEAD and play over it: the lit keys are the chord's notes, as always.
+
+CLIMB follows any chord in any meter. In 4/4 it rests for an eighth after its third note; in 7/8 that rest is what
+the meter leaves out, and the figure fills the bar. The chords and the figure are written here from a description of
+the piece, not taken from the recording.
 
 ## Sections
 
@@ -355,6 +403,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | --- | --- | --- |
 | KEY | C to B | the key the chords, the progression and the key lights are in |
 | SCALE | MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MIXOLYDIAN, HARMONIC | its scale |
+| METER | 4/4, 3/4, 5/4, 7/8 | how long a bar is and how it is counted (see "Meter"). It changes only while the song has no loops |
 | KEYS | IN KEY, PIANO | IN KEY (as it comes): the white keys of BASS and LEAD play the scale of the key, whatever the key, and a black key the half step above its neighbour. PIANO: the keys are the notes printed on them |
 | SNAP | OFF, 1/32, 1/16, 1/8 | recorded notes are moved to the nearest step, or left where they were played |
 | COUNT IN | OFF, 1 BAR, 2 BARS | the count before a recording from a stop |
@@ -366,8 +415,8 @@ The page also shows the processor load and the number of audio blocks that came 
 
 ## What the lights say
 
-- **PLAY**: dim green when stopped; green on every beat when playing; red on every beat during the count; red while
-  recording, with the green beat on top.
+- **PLAY**: dim green when stopped; green on every counted beat when playing; red on every beat during the count; red
+  while recording, with the green beat on top.
 - **The part buttons**: the chosen part is bright; a part that has a loop or plays by itself glows.
 - **SEQ**: blinks while a change of section waits for the bar line, and is bright during a fill. While it is held,
   SEL, ENV and LFO show the section the song is in, and EDIT a fill.
@@ -379,11 +428,11 @@ The page also shows the processor load and the number of audio blocks that came 
 ## The song is kept
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, knobs, tempo, key,
-band, the sixteen effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
+meter, band, the sixteen effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
 switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
 memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
-it is: it is section A.
+it is: it is section A. A song of version 1.2 or older is in 4/4.
 
 **HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
 
@@ -411,10 +460,10 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, version 1.2: the three sections' loops and the longer song take 66 KB more than 1.1) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |
 
 ### What the FM-1 says about itself
 
@@ -423,7 +472,7 @@ FMLOOP keeps its own measurements, and gives them to a computer that asks over U
 come last:
 
 ```
-fmloop 1.2 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
+fmloop 1.3 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
@@ -443,7 +492,7 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
 | `tools/device_calls.py` | the firmware's sources call nothing of the C library but memset and memcpy, which is all the FM-1 has |
 | `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
-| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, lights, where notes land, songs of older versions |
+| `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
 | `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
@@ -457,7 +506,7 @@ makes the `.fwsc` package.
 | File | What it is |
 | --- | --- |
 | `app/fl_engine.c` | the sound: voices, drums, the band's effects. Knows nothing of the FM-1 |
-| `app/fl_music.c` | scales, chords, progressions, beats, fills, bass lines |
+| `app/fl_music.c` | scales, chords, progressions, meters, beats, fills, bass lines |
 | `app/fl_seq.c` | the clock, the loops, the sections, what every control does, the lights |
 | `app/fl_view.c`, `app/fl_art.h` | the picture; the pixel art is made by `tools/gen_art.py` |
 | `app/fl_ctl.def` | the control map |

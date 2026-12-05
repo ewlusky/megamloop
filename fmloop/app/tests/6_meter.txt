@@ -1,0 +1,130 @@
+# FMLOOP in the host simulator: another meter. METER on the setup page; 7/8 counted long, short, short; the
+# progression HIDEOUT and the bass line CLIMB that were made for it; a loop of seven eighths; the meter stays while
+# a loop is there; the song keeps its meter through a restart.
+wait 700
+master 4096
+expect meter 0
+# the setup page: the third row is METER; three clicks to 7/8
+tap GLO
+turn SELECT 2
+turn PRESET 3
+expect meter 3
+wait 100
+shot 01-meter.png
+# KEY Eb: the notes of F Dorian
+turn SELECT -2
+turn PRESET 3
+expect key 3
+tap GLO
+expect setup 0
+# the progression and the bass line made for it: each the last of its list
+turn ALGO 40 20
+expect prog 30
+tap ENV
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+tap ARP
+expect style1 9
+# from the top: a bar is seven eighths (1750 ms at 120), counted 3 + 2 + 2, and each bar has its chord
+tap PLAY
+expect run 2
+expect bar 0
+expect chord 5
+expect chordn 5
+wait 450
+expect pulse 0
+wait 450
+expect pulse 1
+wait 500
+expect pulse 2
+shot 02-seven-eight.png
+wait 500
+expect bar 1
+expect chord 8
+expect chordn 5
+wait 1750
+expect bar 2
+expect chord 0
+wait 1750
+expect bar 3
+expect chord 3
+expect chordn 4
+wait 1750
+expect bar 4
+expect chord 5
+tap PLAY
+expect run 0
+# a lead loop: three beats of count (long, short, short), then one bar of seven
+tap EDIT
+expect part 3
+tap REC
+expect run 1
+expect countin 3
+wait 900
+expect countin 2
+wait 500
+expect countin 1
+wait 400
+expect run 2
+expect countin 0
+tapkey w4
+wait 400
+tapkey w6
+wait 400
+tapkey w8
+wait 300
+tap REC
+wait 600
+expect bars3 1
+expect rec 0
+expect bar 1
+# a screen reader is told the meter with the rest, and why it stays while a loop is there
+listen
+said 120 BPM, IN 7/8. KEY Eb MAJOR. PROGRESSION HIDEOUT. LOOPS: LEAD 1 BAR.
+tap GLO
+turn SELECT 2
+wait 400
+said METER 7/8
+turn PRESET -1
+wait 300
+said WIPE THE LOOPS FIRST
+expect meter 3
+shot 03-meter-stays.png
+tap GLO
+said MAIN PAGE
+# stopped; a few seconds of quiet later the song is in the flash, with its meter
+tap PLAY
+expect run 0
+wait 9000
+expect saves >0
+expect savefails 0
+reboot
+wait 700
+expect meter 3
+expect key 3
+expect prog 30
+expect style1 9
+expect bars3 1
+# and it plays in seven
+tap PLAY
+wait 2000
+expect bar 1
+tap PLAY
+expect run 0
+# the loop wiped (its button held): now the meter changes, back to 4/4
+press EDIT
+wait 900
+release EDIT
+expect bars3 0
+tap GLO
+turn SELECT 2
+turn PRESET -3
+expect meter 0
+tap GLO
+expect setup 0

@@ -37,6 +37,12 @@ Not someone who wants to program steps.
   other one on the bar line, with a drum fill up to it. A section is the same as the one it was come to from until
   something is changed in it, so a change of section never drops the music, and a chorus is made by changing what
   should be different. (Added in version 1.2, after Evan asked for a main part, a fill and versions B and C.)
+- **A bar that need not be four beats.** METER makes the bar 4/4, 3/4, 5/4 or 7/8 for the whole song. The band's
+  patterns stay written in sixteen steps: a meter is a table that says how many sixteenths its bar has, which of them
+  are counted, where the bar divides, and which step of a pattern each sixteenth plays, so every beat, fill and bass
+  line works in every meter and 7/8 falls in three, two and two. The meter cannot change under a loop. (Added in
+  version 1.3, after Evan asked for the riff of Dorian Concept's "Hide": the progression HIDEOUT and the bass line
+  CLIMB are that request.)
 - **Loops are notes, not audio.** The FM-1 has no audio input and about 460 KB of memory. As notes, a loop costs
   8 bytes a note, can change tempo, key and sound after it is played, and can be drawn note by note with a playhead
   that is the audio's own position.

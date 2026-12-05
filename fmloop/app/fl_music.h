@@ -12,6 +12,7 @@
 #define FL_M_ADD9 8u
 #define FL_M_FLAT 16u                   /* the major chord a half step lower: the borrowed chords */
 #define FL_NMOD 5
+#define FL_M_13TH 32u                   /* a sixth on top. No key has it: only a progression's own chords do */
 
 #define FL_NSCALE 7
 #define FL_CHORD_MAX 6                  /* a bass note and up to five above it */
@@ -19,7 +20,9 @@
 typedef struct {
     uint8_t root;                       /* 0..11, C = 0 */
     uint8_t n;                          /* how many of iv[] count */
-    uint8_t iv[5];                      /* semitones above the root: 0, the third (or fourth), the fifth, then 7th and 9th */
+    uint8_t iv[5];                      /* semitones above the root: 0, the third (or fourth), the fifth, then 7th, 9th, 13th */
+    uint8_t sev, elev;                  /* the seventh and the eleventh a bass line may reach for, sounded by the chord or
+                                           not (where an eleventh would rub against a major third: the fifth above it) */
     uint16_t pcs;                       /* its notes as twelve bits, C = bit 0 */
     char name[10];                      /* "C", "Am7", "Bbmaj7" */
 } fl_chord;
@@ -38,8 +41,24 @@ void fl_guide(const fl_chord *c, int key, int scale, uint16_t *root, uint16_t *t
  * scale, so the C key is always the first note of the key; otherwise the note as it is */
 int fl_map_note(int note, int key, int scale, int in_key);
 
+/* ---- the meter: how long a bar is and how it is counted ---- */
+/* Everything the band plays is written for sixteen sixteenths a bar. A meter says how many sixteenths its bar has,
+ * which of them are counted (the click, the count-in, the beat boxes), where a bar divides in two, and which step of
+ * a sixteen-step pattern each of its sixteenths plays: 7/8 is 4/4 with the fourth eighth left out, so that what is
+ * left falls in groups of 3 + 2 + 2. */
+#define FL_NMETER 4
+#define FL_STEP 240                     /* a sixteenth, in ticks */
+typedef struct {
+    const char *name;                   /* "4/4" */
+    uint8_t steps;                      /* sixteenths a bar */
+    uint8_t npulse, pulse[5];           /* the counted beats: how many, and the sixteenth each begins on */
+    uint8_t half;                       /* the sixteenth where a chord that lasts half a bar gives way to the next */
+    uint8_t map[20];                    /* each sixteenth's step of a sixteen-step pattern */
+} fl_meter;
+const fl_meter *fl_meter_get(int i);    /* 0 is 4/4 */
+
 /* ---- what the band plays from ---- */
-typedef struct { uint8_t deg, mods, beats; } fl_pstep;
+typedef struct { uint8_t deg, mods, beats; } fl_pstep;      /* beats: 4 a bar, 2 half of one, in any meter */
 typedef struct {
     const char *name;
     uint8_t n;                          /* steps; 0: FREE, no progression */
@@ -47,7 +66,10 @@ typedef struct {
 } fl_prog;
 int fl_nprog(void);
 const fl_prog *fl_prog_get(int i);
-int fl_prog_ticks(const fl_prog *p);    /* its length in ticks */
+int32_t fl_prog_pos(int meter, int beats);      /* the ticks from a progression's start to `beats` into it */
+int32_t fl_prog_ticks(const fl_prog *p, int meter);     /* its length in ticks */
+/* the step that plays `at` ticks into the progression (0 .. its length), and the tick that step ends at */
+int fl_prog_step(const fl_prog *p, int meter, int32_t at, int32_t *end);
 
 typedef struct {
     const char *name;
@@ -62,7 +84,9 @@ const fl_beat *fl_fill_get(int i);
 typedef struct {
     const char *name;
     uint16_t gate;                      /* how long a note is held, ticks */
-    char steps[17];                     /* sixteen steps: R root, O the octave, F fifth, T third, S seventh or sixth, . nothing */
+    char steps[17];                     /* sixteen steps: R root, O the octave, F fifth, T third, S seventh or sixth;
+                                           7 the seventh, 9 the ninth, t the tenth, e the eleventh, v the seventh an
+                                           octave up (the wide figures); . nothing */
 } fl_line;
 int fl_nline(void);                     /* 0 is OFF */
 const fl_line *fl_line_get(int i);
