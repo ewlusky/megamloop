@@ -1,0 +1,138 @@
+# FMLOOP for the VIBE FM
+
+A chip band in a loop pedal. Four parts (drums, bass, chords, lead) live on the screen as pixel creatures. You
+play, press REC, and keep playing: the loop closes on the bar by itself, and you stack layers on top or just noodle
+over it. The chord keys light up what fits, the band can play a progression on its own, the song has sections A, B
+and C with fills between them, and sixteen punch-in effects sit on the pads. On the VIBE FM there is a fifth part:
+the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in time with the band.
+
+![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
+
+**Status: version 2.0.0.** This is FMLOOP 1.4.1 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
+same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch, the stage and VIBE FM
+Link. It passes the SDK's `vibe-check` and runs in the [VIBE FM Playground](https://play.thefirmwarehub.com/). There
+is no VIBE Box to try it on yet.
+
+*Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
+
+## The first minute
+
+1. **Pad 1** chooses the DRUMS. The white keys are sixteen drums.
+2. **REC**. The metronome counts one bar in. Play a beat on "one", and press **REC** again when it has come round.
+   It does not have to be on time: the loop closes on the nearest bar line, and the egg on the left hatches.
+3. **Pad 2** chooses the BASS. Play along. Nothing is being recorded, so nothing can go wrong. When it sounds right,
+   **REC**, play it, **REC**.
+4. Played something good with REC off? **K1 KEEP** adds the last pass as if REC had been on. Do not like the last
+   layer? Hold **REC**: it is taken back (hold again: it is back).
+5. **Pad 3** chooses the CHORDS: every white key is a chord that fits. **Pad 4** chooses the LEAD: the lit keys are
+   the notes of the chord sounding now. Hold a long note and the vibrato comes in late; play legato and it glides.
+6. Hold **pads 5 to 16** to throw effects at the whole band. While a pad is held, **encoders 1 to 3** are its values
+   and a twist of **encoder 4** to the right locks it on.
+7. **F2** is section **B**: the drums play a fill and on the next bar line you are there. B starts as a copy of A;
+   change something and it is its own. **F1** goes back to A.
+8. Plug a guitar into **IN 1** and tap **K3 TAPE**. On the next bar line it records; tap again and it plays round
+   in whole bars. Each tap after that adds a layer on or off.
+
+Or let the band play: turn **DATA** to pick a chord progression, press **K4 STYLE** on the drums and on the bass to
+give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
+
+## Controls
+
+| Control | Does |
+| --- | --- |
+| **Keys** | play the chosen part (white keys: drums or chords on those parts) |
+| **Pads 1 to 4** | DRUMS, BASS, CHORDS, LEAD. Pressed again: mute. Held: wipe its loop (REC held brings it back) |
+| **Pads 5 to 16** | punch-in effects while held, several at once |
+| a pad held + **encoders 1 to 3** | that effect's three values |
+| a pad held + **encoder 4** | the lock: right, it stays on when you let go; left, it is free |
+| a pad held + **A** | another effect on that pad, round a pool of twenty-four, heard at once |
+| **Encoders 1 to 4** | the chosen part's four values, named on the screen |
+| **A** · **B** | the part · its sound. **SHIFT + A**: the tempo |
+| **DATA** | the chord progression |
+| **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back) |
+| **PLAY** · **STOP** | start from the top · stop |
+| **F1 F2 F3** | sections **A**, **B**, **C**; the one waiting for the bar line blinks |
+| **F4** · **F5** · **F6** | a **FILL** into the same section · **MUTE** the chosen part · **HELP** |
+| **SHIFT + F1 to F4** | the four parts, as pads 1 to 4 (for a VIBE Box without pads) |
+| **K1 KEEP** | the last pass you played with REC off, added as a layer |
+| **K2 SETUP** | key, scale, meter, keys, snap, count-in, click, latency; **A** chooses the row, **B** the value |
+| **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
+| K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
+| **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio. Held: off |
+| **K5 FX** held + white keys | all sixteen effects on the keys (pads 5 to 16 hold the first twelve). With K5 held, encoders 1 to 4 are the four parts' levels |
+| **K6 SEQ** | tapped: the other section, with a fill. Held + pads 1 to 4: A, B, C, FILL |
+| **OCT − / +** | the keys an octave down or up |
+| **RETURN** | lets every effect lock go. Held 2 s: a new, empty song |
+| **HOME** | the controls on the screen |
+| **Pedal** (switch) | REC: tap to loop, hold to take back |
+| **MIDI in** | notes play the chosen part, folded into the keys' range |
+| **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
+| **Stage** | the picture three times as large, the sixteen pads beside it, the keys below |
+
+## The TAPE
+
+The TAPE loops what comes in at IN 1 in whole bars of the song's clock. It plays inside the engine, so the room, the
+echo and the punch-in effects take it like the four parts, and the pads' REPEAT, REVERSE and TAPE STOP chop it too.
+
+- **Tap K3**: armed (orange). From a stop the song starts and one bar is counted in. It records from the next bar
+  line (red).
+- **Tap again**: it closes on the next bar line and plays round. The bars it holds are on the screen, top right,
+  with a playhead. Up to two and a half minutes.
+- **Each tap after that** switches adding a layer on and off. A layer lands where you played it: the host's input
+  and output latency is taken off, so what you heard and what you played line up.
+- **Held a second**: wiped. **SHIFT + K3**: muted, and unmuted.
+- Change the tempo and the TAPE follows it as a tape would: faster and higher, or slower and lower. At each bar line
+  its place is checked against the band's, so it never drifts.
+- Stop during the first take and the take is lost; stop while adding a layer and the layer ends. The TAPE is not
+  kept with the song.
+
+## The screen
+
+The left half is FMLOOP's own picture, pixel for pixel as on the FM-1: the creatures, the loop lanes with their
+playhead, the chord sounding and the chords to come. The right half is the VIBE FM's: the chosen part and its sound,
+the TAPE's state and level, the sixteen pads in their colours (the effects glow while held and stay lit when locked),
+the keys with the notes that fit the chord lit, and under them the four encoders' values. The F keys' captions sit
+at the bottom.
+
+The pads and keys light up on the hardware the same way: each part in its colour, red while recording, the chord's
+notes on the keys.
+
+**The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
+a pad map and the keys beside it; click or touch them to play. **An FM-1 plugged in under VIBE FM Link** shows the
+picture on its own screen and names its knobs after the chosen part's values.
+
+## What else to read
+
+The music is the FM-1 edition's, and [its manual](../README.md) says how it works in full: the chords and the black
+keys that change them, the progressions, the band's styles, the METER (4/4, 3/4, 5/4, 7/8), the sections and fills,
+the effects and their values, the setup page. Where the FM-1 says SEL, ENV, LFO and EDIT, read pads 1 to 4; for
+ALGORITHM read DATA; for PRESETS read B; for SAVE read K1; for GLO read K2; for ARP read K4.
+
+## Building and testing
+
+With the [VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk) checked out beside it (zig 0.13 on the path, or
+named in `ZIG`):
+
+```sh
+sh fmloop/vibe/build.sh ../vibe-fm-sdk          # fmloop/out/vibe/fmloop.wasm and fmloop.zip
+sh fmloop/vibe/build.sh ../vibe-fm-sdk check    # and the SDK's vibe-check
+```
+
+The script copies this folder and FMLOOP's player (`fmloop/app/fl_*.c`, with `FL_VIBE` defined) into the SDK and
+builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, and
+the engine calls the TAPE after the four parts.
+
+What was checked for 2.0.0:
+
+- `vibe-check`: passes. The audio takes about 1.5 % of a block on average and under 8 % at the 99.9th percentile, the stage
+  draws in 1.5 ms at most, and the song is stored and loaded back.
+- The rate converter: the engine makes 44.1 kHz and a 32-tap windowed sinc brings it to the host's rate. At 48 and
+  96 kHz the band's energy is the same as at 44.1 kHz up to 20 kHz, and what is above 22 kHz is 52 dB down.
+- The TAPE, scripted with a test signal at 44.1 and 48 kHz: a take recorded at 2.548 s plays back at 6.523, 10.524
+  and 14.524 s (a four-second loop, minus the latency taken off), and two layers land the same way, to the sample.
+- The live Playground: it loads with no errors, the band plays, the sections change on the bar line, and the audio
+  runs without gaps.
+
+## Licence
+
+MIT, as the rest of FMLOOP. See [../../LICENSE](../../LICENSE).

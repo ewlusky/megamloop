@@ -151,6 +151,15 @@ static void eng32(void)                  /* 32 frames more from the engine */
     }
     bn += 32;
 }
+static float lim(float x)                /* the band is limited already; IN 1 heard on top of it is kept under 1 too */
+{
+    float a = x < 0.0f ? -x : x, u;
+    if (a <= 0.9f)
+        return x;
+    u = (a - 0.9f) * 10.0f;
+    a = 0.9f + 0.1f * u / (1.0f + u);
+    return x < 0.0f ? -a : a;
+}
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 {
     int n, d;
@@ -182,8 +191,8 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
             l += in[n] * mon;
             r += in[n] * mon;
         }
-        out_l[n] = l;
-        out_r[n] = r;
+        out_l[n] = lim(l);
+        out_r[n] = lim(r);
         bpos += bstep;
     }
     d = (int)bpos - (pass ? 0 : 15);     /* what no output needs any more */
