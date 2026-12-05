@@ -766,6 +766,7 @@ void fl_eng_note_off(int part, int note, int src)
 {
     fl_part *pp = &P[part];
     int i;
+    note = note < 0 ? 0 : note > 120 ? 120 : note;  /* as fl_eng_note_on clamps it, or a note above 120 never stops */
     src &= FL_NSRC - 1;
     for (i = pp->first; i < pp->first + pp->cap; i++)
         if (V[i].on == 1 && V[i].note == note && V[i].src == src && V[i].part == part)
