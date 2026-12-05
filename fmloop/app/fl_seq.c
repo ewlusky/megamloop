@@ -514,6 +514,9 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
         e.flags = (uint8_t)(flags & FL_EV_MODS);
         if (len && T->done >= 0 && ((T->done - at + len) % len) >= len / 2)
             e.flags |= FL_EV_SKIP;       /* it lies a little ahead of the playhead: heard already */
+        if (len && FL.run == 1)          /* played a hair before the "one" of a count: heard already, not again on it
+                                            (an overdub from a stop played it twice, a flam on its first beat) */
+            e.flags |= FL_EV_SKIP;
         if (ev_insert(T, &e) < 0)
             return r;
         if (len && T->done >= 0)
@@ -748,9 +751,12 @@ static void band(int32_t t0, int32_t dt)
 /* ------------------------------------------------------------- the clock --- */
 static void start_reset(void)
 {
-    int p;
+    int p, i;
     clk_acc = 0;
     for (p = 0; p < FL_NPART; p++) {
+        for (i = 0; i < FL.tr[p].n; i++) /* (a note heard ahead of a playhead that stopped before it: not silent the
+                                            next time round) */
+            FL.tr[p].ev[i].flags &= (uint8_t)~FL_EV_SKIP;
         FL.tr[p].done = -1;
         ring_w[p] = 0;
         memset(ring[p], 0, sizeof ring[p]);

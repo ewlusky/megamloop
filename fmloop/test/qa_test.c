@@ -317,6 +317,58 @@ static void q_sections_everywhere(void)
     ok(left_after(6000) == 0, "voices left after the stop", fl_eng_voices(), 0);
 }
 
+/* An overdub from a stop counts a bar in; a note played a hair before the "one" belongs on it. It was heard when it
+ * was played, and must not be played again by the loop on that "one" (a flam) */
+static void q_count_in_overdub(void)
+{
+    int i;
+    printf("an overdub from a stop: a note just before the one is heard once\n");
+    fresh();
+    FL.countin = 0;
+    choose(FL_DRUMS);
+    tap(FL_B_REC);
+    for (i = 0; i < 4; i++)              /* kicks off the beat: nothing on the one */
+        key_at(i * FL_PPQ + 480, K_F3, 100);
+    tap_at(FL_BAR - 60, FL_B_REC);
+    run_to(FL_BAR + 300);
+    tap(FL_B_PLAY);
+    FL.countin = 1;
+    fl_eng_heard = hear_note;
+    nhd = 0;
+    tap(FL_B_REC);
+    ok(FL.run == 1 && FL.tr[0].rec == 3, "counting in to an overdub", FL.run * 10 + FL.tr[0].rec, 13);
+    key_at(-100, K_A3, 100);             /* a snare a hair before the one */
+    run_to(FL_BAR - 200);
+    ok(count_heard(1, 2, -400, 400) == 1, "the snare heard once on the one", count_heard(1, 2, -400, 400), 1);
+    run_to(2 * FL_BAR - 200);
+    ok(count_heard(1, 2, FL_BAR - 200, 2 * FL_BAR - 200) == 1, "and once on the next pass", count_heard(1, 2, FL_BAR - 200, 2 * FL_BAR - 200), 1);
+    tap(FL_B_PLAY);
+    nhd = 0;
+    tap(FL_B_PLAY);                      /* stopped and started: nothing is left out on the first pass */
+    run_to(FL_BAR - 200);
+    ok(count_heard(1, 2, 0, FL_BAR) == 1 && count_heard(1, 0, 0, FL_BAR) == 4, "all of it on the first pass again",
+       count_heard(1, 2, 0, FL_BAR) * 10 + count_heard(1, 0, 0, FL_BAR), 14);
+    tap(FL_B_PLAY);
+    /* SNAP 1/8: a note played just before a step is moved onto it, ahead of the playhead, and marked as heard. The
+     * song stopped before the playhead got there: started again, it is not silent on the first pass */
+    setup_row(FL_SET_QUANT, 3);
+    ok(FL.quant == 3, "SNAP 1/8", FL.quant, 3);
+    tap(FL_B_PLAY);
+    run_to(FL_BAR + 200);
+    tap(FL_B_REC);                       /* an overdub while it plays */
+    key_at(2 * FL_BAR + 900, K_B3, 60);  /* a rim a hair before beat 2: onto it */
+    tap_at(2 * FL_BAR + 905, FL_B_PLAY); /* and stopped right then */
+    run_to(2 * FL_BAR + 1100);
+    run_ms(300);
+    ok(FL.run == 0 && fl_seq_notes(0) == 6, "stopped, the rim kept", fl_seq_notes(0), 6);
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(FL_BAR - 200);
+    ok(count_heard(1, 3, 0, FL_BAR) == 1, "the rim on the first pass", count_heard(1, 3, 0, FL_BAR), 1);
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -327,6 +379,7 @@ int main(void)
     q_long_notes_stop();
     q_late_close();
     q_longest_loop();
+    q_count_in_overdub();
     q_hostile_songs();
     q_sections_everywhere();
     if (fails)
