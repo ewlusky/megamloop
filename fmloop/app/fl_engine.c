@@ -766,6 +766,7 @@ void fl_eng_note_off(int part, int note, int src)
 {
     fl_part *pp = &P[part];
     int i;
+    note = note < 0 ? 0 : note > 120 ? 120 : note;  /* as fl_eng_note_on clamps it, or a note above 120 never stops */
     src &= FL_NSRC - 1;
     for (i = pp->first; i < pp->first + pp->cap; i++)
         if (V[i].on == 1 && V[i].note == note && V[i].src == src && V[i].part == part)
@@ -781,6 +782,14 @@ void fl_eng_all_off(int part)
         for (i = 0; i < ND; i++)
             if (DV[i].on)
                 DV[i].on = 2;            /* a quick fade */
+}
+void fl_eng_release(int part, int src)   /* what one player holds, let go as a key let go would be */
+{
+    int i;
+    src &= FL_NSRC - 1;
+    for (i = 0; i < NV; i++)
+        if (V[i].on == 1 && V[i].src == src && (part < 0 || V[i].part == part))
+            voice_release(&V[i], 0);
 }
 void fl_eng_drum(int drum, float vel)
 {

@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=0a31f39f6cf4d263e34debda6ebf03375c799ffb
 BSP_PIN=7a9d4da25e966b7635b6282f6da87025a4568e7e
-VERSION="${FMLOOP_FM1_VERSION:-1.4}"
+VERSION="${FMLOOP_FM1_VERSION:-1.4.1}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -74,9 +74,15 @@ check)
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"
+    echo "== the player, played adversarially (test/qa_test.c)"
+    $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/qa_test" test/qa_test.c $SRC -lm
+    "$T/qa_test"
     echo "== the app against a stand-in FM-1"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c $SRC -lm
     "$T/app_test"
+    echo "== the app, played adversarially (test/qa_app_test.c)"
+    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c $SRC -lm
+    "$T/qa_app_test"
     echo "== the picture, through a played session"
     $CC $W -O1 -g -fsanitize=address,undefined -o "$T/view_shot" test/view_shot.c app/fl_view.c $SRC -lm
     "$T/view_shot" "$T/shots" | tail -1

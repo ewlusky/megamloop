@@ -79,11 +79,25 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     fa_bn.t0 = t0;
     fa_bn.live = 1;
     while (plat_midi_in(&pkt, &port)) {  /* a keyboard on USB or the MIDI jack plays the FM-1's own keys, F3 to G5 */
+        static uint32_t held;            /* the keys a MIDI note holds down */
         uint32_t st = (pkt >> 8) & 0xF0u, note = (pkt >> 16) & 0x7Fu, vel = (pkt >> 24) & 0x7Fu;
         if ((st == 0x90u || st == 0x80u) && note >= FL_KEY0 && note < FL_KEY0 + FL_NKEY) {
             uint32_t f = plat_lock();    /* (the tick writes the same queue) */
-            fl_seq_key((int)note - FL_KEY0, st == 0x90u && vel != 0u, now);
+            int down = st == 0x90u && vel != 0u;
+            fl_seq_key((int)note - FL_KEY0, down, now);
             plat_unlock(f);
+            if (down)
+                held |= 1u << (note - FL_KEY0);
+            else
+                held &= ~(1u << (note - FL_KEY0));
+        } else if (st == 0xB0u && (note == 120u || note == 123u) && held) {   /* ALL SOUND / NOTES OFF (a DAW's
+                                                                             * stop): what MIDI holds is let go */
+            uint32_t f = plat_lock(), k;
+            for (k = 0; k < FL_NKEY; k++)
+                if (held >> k & 1u)
+                    fl_seq_key((int)k, 0, now);
+            plat_unlock(f);
+            held = 0;
         }
     }
     fl_seq_render(lr, n, (float)master_q12 * (1.0f / 4096.0f), now);
@@ -174,7 +188,9 @@ static void fa_song_step(uint32_t now, uint32_t held)
 {
     fa_head h;
     uint32_t n;
-    if (held || FL.run) {                /* touched or playing: not now */
+    if (held || FL.run || FL.keys_down || (fa_sv.state != SV_IDLE && fl_eng_voices())) {
+                                         /* touched or playing: not now. (A key from MIDI is not on the panel: what the
+                                            player holds, and anything sounding once a write has begun, count too) */
         fa_sv.state = SV_IDLE;
         fa_sv.checked = 0;
         fa_sv.touched = now;
@@ -653,6 +669,8 @@ int app_expect(const char *what, int *got)
         *got = FL.run;
     else if (!strcmp(what, "rec"))
         *got = FL.rec;
+    else if (!strcmp(what, "closing"))              /* REC let go early: the first loop records on to its line */
+        *got = FL.closing;
     else if (!strcmp(what, "part"))
         *got = FL.part;
     else if (!strcmp(what, "bar"))

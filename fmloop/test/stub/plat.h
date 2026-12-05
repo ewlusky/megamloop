@@ -26,7 +26,20 @@ static inline uint32_t plat_ms(void) { return st_ms; }
 static inline uint32_t plat_keys(void) { return st_keys; }
 static inline uint32_t plat_buttons(void) { return st_btn; }
 static inline int32_t plat_enc(int role) { int32_t d = st_enc[role]; st_enc[role] = 0; return d; }
-static inline int plat_midi_in(uint32_t *pkt, int *port) { (void)pkt, (void)port; return 0; }
+extern uint32_t st_midi[32];             /* MIDI in, as USB-MIDI packets (script_run's "midi ss dd dd") */
+extern int st_midi_n;
+static inline int plat_midi_in(uint32_t *pkt, int *port)
+{
+    int i;
+    if (!st_midi_n)
+        return 0;
+    *pkt = st_midi[0];
+    *port = 0;
+    for (i = 1; i < st_midi_n; i++)
+        st_midi[i - 1] = st_midi[i];
+    st_midi_n--;
+    return 1;
+}
 static inline uint32_t plat_lock(void) { return 0; }
 static inline void plat_unlock(uint32_t f) { (void)f; }
 static inline const uint8_t *plat_data(uint32_t off) { return off >= 0x97000u && off < 0xE0000u ? st_flash + off : 0; }

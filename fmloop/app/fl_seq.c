@@ -16,6 +16,13 @@ static fl_track sec_tr[FL_NSEC][FL_NPART];      /* the loops: four for each sect
 fl_seq_t FL = {.tr = sec_tr[0], .bar = FL_BAR};
 
 #define CH 32
+/* The engine sounds a note above 120 as 120 and finds it again by that number when it is let go: a note the keys
+ * hold (no gate: only a note_off ends it) is sent as the engine keeps it, so that the key let go stops it. The top
+ * keys three octaves up in a key far from C (or a chord's ninth up there) went past 120 and hung on. Such a note is
+ * sent an octave lower, not as 120: the same note of the scale and of the chord (the keys lit for a chord's ninth
+ * were D while a C sounded) */
+#define NOTE_TOP 120
+static int top_fold(int n) { while (n > NOTE_TOP) n -= 12; return n; }
 static const int8_t HOME_OCT[FL_NPART] = {0, -2, 0, 1};
 static const int8_t WI[FL_NKEY] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -1, 8, -1, 9, -1, 10, 11, -1, 12, -1, 13, 14, -1, 15};
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
@@ -191,11 +198,16 @@ int fl_seq_sec_src(void) { return sec_src(); }
 /* something of the section the song is in is about to change. Whoever holds a pointer into FL.tr takes it again */
 static void own(void)
 {
+    fl_track *was = FL.tr;
+    int p;
     if (FL.sec_own >> FL.sec & 1u)
         return;
     memcpy(sec_tr[FL.sec], FL.tr, sizeof sec_tr[0]);
     FL.sec_prog[sec_src()] = FL.prog;    /* (the one it was the same as keeps its progression) */
     FL.tr = sec_tr[FL.sec];
+    for (p = 0; p < FL_NPART; p++)       /* a recording goes on in the copy: the parts it was taken from are not being
+                                            recorded (back there, a first take of nothing grew a lane for 16 bars) */
+        was[p].rec = 0;
     FL.sec_own |= (uint8_t)(1u << FL.sec);
     sec_lost &= (uint8_t)~(1u << FL.sec);        /* (what was given up here is written over now) */
 }
@@ -290,10 +302,16 @@ static void take_begin(fl_track *T)
 }
 /* a first take becomes a loop: its length is the nearest whole number of bars to what was played, and its notes are
  * turned so that the loop's bar one falls on a bar one of the song. Returns 1 when REC was let go before the last
- * bar was over: the recording then runs on until the loop comes round */
-static int close_take(fl_track *T, int32_t now, int may_go_on)
+ * bar was over: the recording then runs on until the loop comes round.
+ * plays_on: the song plays on here (REC, another part chosen, the longest loop reached). A loop closed a moment after
+ * its line (REC acts when it is let go: tapped on the "one", that is a tenth of a second later) has already begun its
+ * second pass, and the playhead was past its first notes when it became a loop: they are played now, a little late,
+ * not left out (the downbeat of every loop closed on the beat was silent the first time round) */
+static void fire(int part, fl_ev *e);
+#define CATCH_MS 250                     /* how late a note may still come: later than that, it waits for the next pass */
+static int close_take(fl_track *T, int32_t now, int may_go_on, int plays_on)
 {
-    int32_t span = now - T->origin, len, rot, end;
+    int32_t span = now - T->origin, len, rot, end, late;
     int i, j, bars, any = 0;
     for (i = 0; i < T->n; i++)
         any |= !(T->ev[i].flags & FL_EV_HIDE);
@@ -304,6 +322,11 @@ static int close_take(fl_track *T, int32_t now, int may_go_on)
     bars = (int)((span + FL.bar / 2) / FL.bar);
     bars = clampi(bars, 1, maxbars());
     len = bars * FL.bar;
+    late = (FL.tick > now ? FL.tick : now) - T->origin - len;     /* how far the playhead is into the second pass */
+    if (plays_on && late > 0 && late <= CATCH_MS * FL.tempo * 16 / 1000)
+        for (i = 0; i < T->n; i++)
+            if (T->ev[i].at < late)      /* (a note played after the line lies at len or more: it was heard then) */
+                fire((int)(T - FL.tr), &T->ev[i]);
     rot = ((T->origin % len) + len) % len;
     for (i = 0; i < T->n; i++)
         T->ev[i].at = (uint16_t)(((int32_t)T->ev[i].at + rot) % len);
@@ -356,6 +379,8 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
         return;
     c->n = (uint8_t)fl_chord_voice(&FL.chord, 62 + 12 * (reg + FL.tr[FL_CHORDS].oct), c->notes);
+    for (i = 0; i < c->n; i++)           /* (the engine sounds 120 at most: its note_off must find the same note) */
+        c->notes[i] = (uint8_t)top_fold(c->notes[i]);
     c->on = 1;
     c->style = FL.tr[FL_CHORDS].style;
     c->age = 0;
@@ -491,6 +516,9 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
         e.flags = (uint8_t)(flags & FL_EV_MODS);
         if (len && T->done >= 0 && ((T->done - at + len) % len) >= len / 2)
             e.flags |= FL_EV_SKIP;       /* it lies a little ahead of the playhead: heard already */
+        if (len && FL.run == 1)          /* played a hair before the "one" of a count: heard already, not again on it
+                                            (an overdub from a stop played it twice, a flam on its first beat) */
+            e.flags |= FL_EV_SKIP;
         if (ev_insert(T, &e) < 0)
             return r;
         if (len && T->done >= 0)
@@ -551,8 +579,8 @@ static void fire(int part, fl_ev *e)
         break;
     default:
         if (!T->mute)
-            fl_eng_note_on(part, fl_map_note(e->note, FL.key, FL.scale, FL.in_key), (float)e->vel * (1.0f / 127.0f), 1,
-                           gate(e->len ? e->len : 240));
+            fl_eng_note_on(part, top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)),
+                           (float)e->vel * (1.0f / 127.0f), 1, gate(e->len ? e->len : 240));
         break;
     }
 }
@@ -561,8 +589,15 @@ static void track_run(int part, int32_t t0, int32_t dt)
     fl_track *T = &FL.tr[part];
     int32_t len, p0, p1;
     if (!T->bars) {
-        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar)       /* as long as a loop can be */
-            close_take(T, t0 + dt, 1);
+        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar) {     /* as long as a loop can be */
+            close_take(T, t0 + dt, 1, 1);
+            if (!T->rec && part == FL.part) {    /* it plays now, and REC goes off as if it had been pressed (it
+                                                    stayed lit, PLAY red, while nothing more was recorded, and KEEP
+                                                    refused what was played) */
+                FL.rec = 0;
+                FL.closing = 0;
+            }
+        }
         return;
     }
     len = (int32_t)T->bars * FL.bar;
@@ -718,9 +753,12 @@ static void band(int32_t t0, int32_t dt)
 /* ------------------------------------------------------------- the clock --- */
 static void start_reset(void)
 {
-    int p;
+    int p, i;
     clk_acc = 0;
     for (p = 0; p < FL_NPART; p++) {
+        for (i = 0; i < FL.tr[p].n; i++) /* (a note heard ahead of a playhead that stopped before it: not silent the
+                                            next time round) */
+            FL.tr[p].ev[i].flags &= (uint8_t)~FL_EV_SKIP;
         FL.tr[p].done = -1;
         ring_w[p] = 0;
         memset(ring[p], 0, sizeof ring[p]);
@@ -748,7 +786,7 @@ static void section_go(int s, int32_t at)
             note_end(&held[i].ref, at);
     for (p = 0; p < FL_NPART; p++) {
         if (FL.tr[p].rec == 2)
-            close_take(&FL.tr[p], at, 0);
+            close_take(&FL.tr[p], at, 0, 0);
         FL.tr[p].rec = 0;
     }
     if (FL.closing) {
@@ -1004,7 +1042,7 @@ static void key_down(int k, uint32_t ms, int32_t heard)
     default: {
         int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127);
         h->role = R_NOTE;
-        h->note = (uint8_t)fl_map_note(frame, FL.key, FL.scale, FL.in_key);
+        h->note = (uint8_t)top_fold(fl_map_note(frame, FL.key, FL.scale, FL.in_key));  /* (as the engine keeps it) */
         fl_eng_note_on(part, h->note, 0.8f, 0, 0);
         h->ref = take_note(part, frame, 102, 0, heard);
         break;
@@ -1142,7 +1180,7 @@ static void rec_toggle(int32_t heard)
         T->rec = 0;
         return;
     }
-    if (!FL.closing && T->rec == 2 && close_take(T, heard, 1)) {
+    if (T->rec == 2 && close_take(T, heard, !FL.closing, 1)) {     /* (a first take always closes) */
         FL.closing = 1;
         return;
     }
@@ -1155,7 +1193,7 @@ static void part_select(int p, int32_t heard)
     if (FL.rec) {                        /* the recording goes with the hand */
         fl_track *T = &FL.tr[FL.part];
         if (T->rec == 2)
-            close_take(T, heard, 0);
+            close_take(T, heard, 0, 1);
         T->rec = 0;
         FL.closing = 0;
         arm(&FL.tr[p]);
@@ -1175,7 +1213,7 @@ static void transport(int32_t heard)
     }
     for (p = 0; p < FL_NPART; p++) {
         if (FL.tr[p].rec == 2)
-            close_take(&FL.tr[p], heard, 0);
+            close_take(&FL.tr[p], heard, 0, 0);
         FL.tr[p].rec = 0;
     }
     FL.rec = 0;
@@ -1185,6 +1223,9 @@ static void transport(int32_t heard)
     FL.fill = 0;
     chord_end(1);
     chord_end(2);
+    fl_eng_release(-1, 1);               /* the loops' and the band's notes stop with the song: a note held for bars in
+                                            a loop sang on after the stop for as long as it was held (minutes at 40) */
+    fl_eng_release(-1, 2);
     prog_playing = -1;
     FL.prog_step = -1;
 }
@@ -1275,7 +1316,7 @@ static void undo(int32_t heard)
             return;
         }
         if (T->rec == 2)
-            close_take(T, heard, 0);
+            close_take(T, heard, 0, 0);
         T->rec = 0;
         FL.rec = 0;
         FL.closing = 0;
@@ -1335,10 +1376,14 @@ static void wipe(int p, int quiet)
     if (!T->bars_was)
         T->n = 0;
     T->rec = 0;
+    if (p == FL.part)                    /* (a first loop that was closing is gone: REC must not end the next one as if
+                                            it were that, leaving it unclosed, its notes kept to come back later) */
+        FL.closing = 0;
     if (FL.rec && p == FL.part)
         arm(T);
     if (p == FL_CHORDS)
         chord_end(1);
+    fl_eng_release(p, 1);                /* (its notes that are sounding go with it) */
     if (!quiet)
         say(FL_MSG_WIPED);
 }
@@ -1473,6 +1518,8 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
                     chord_end(1);
                     chord_end(2);
                 }
+                fl_eng_release(b - FL_B_SEL, 1);         /* asleep: its long notes do not sing on */
+                fl_eng_release(b - FL_B_SEL, 2);
             }
             say(FL_MSG_MUTE);
         }
@@ -1526,7 +1573,8 @@ static void holds(uint32_t now, int32_t heard)
                 FL.tr[FL.part].style = 0;
             }
             say(FL_MSG_STYLE);
-        } else if (b == FL_B_HOME && t >= 2000u) {
+        } else if (b == FL_B_HOME && t >= 2000u && !FL.setup) {   /* (on SETUP, HOME is BACK only: a long press
+                                                             * there must not wipe the song) */
             bfired |= 1u << b;
             if (FL.seq_held)                     /* with SEQ: only this section keeps its loops */
                 section_only();
