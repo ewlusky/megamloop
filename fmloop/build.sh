@@ -80,6 +80,9 @@ check)
     echo "== the app against a stand-in FM-1"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c $SRC -lm
     "$T/app_test"
+    echo "== the app, played adversarially (test/qa_app_test.c)"
+    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c $SRC -lm
+    "$T/qa_app_test"
     echo "== the picture, through a played session"
     $CC $W -O1 -g -fsanitize=address,undefined -o "$T/view_shot" test/view_shot.c app/fl_view.c $SRC -lm
     "$T/view_shot" "$T/shots" | tail -1

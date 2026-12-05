@@ -174,7 +174,9 @@ static void fa_song_step(uint32_t now, uint32_t held)
 {
     fa_head h;
     uint32_t n;
-    if (held || FL.run) {                /* touched or playing: not now */
+    if (held || FL.run || FL.keys_down || (fa_sv.state != SV_IDLE && fl_eng_voices())) {
+                                         /* touched or playing: not now. (A key from MIDI is not on the panel: what the
+                                            player holds, and anything sounding once a write has begun, count too) */
         fa_sv.state = SV_IDLE;
         fa_sv.checked = 0;
         fa_sv.touched = now;
