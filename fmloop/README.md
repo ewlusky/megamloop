@@ -6,7 +6,7 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.4.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+**Status: version 1.4.1, the release: 1.4 with the fixes of a QA pass (listed at the end).** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
 it passes its checks here and in fm1-base's simulator, and its package runs in the
@@ -458,7 +458,8 @@ which only that page shows. While no reader listens nothing is sent.
 
 ## MIDI
 
-Notes 53 to 79 (F3 to G5) arriving by USB or the TRS input play the FM-1's own keys, on the chosen part. FMLOOP sends
+Notes 53 to 79 (F3 to G5) arriving by USB or the TRS input play the FM-1's own keys, on the chosen part. ALL NOTES
+OFF and ALL SOUND OFF (CC 123 and 120, what a DAW sends when it stops) let go of every key a note holds. FMLOOP sends
 no MIDI yet and does not follow MIDI clock.
 
 ## Timing
@@ -527,3 +528,20 @@ makes the `.fwsc` package.
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
 no code or samples of either are used, and every sound is made by the firmware.
+
+## Changes in 1.4.1 (the QA pass)
+
+1.4's sounds and controls, unchanged; what a player could trip over is mended:
+
+- The top notes stop when let go: LEAD or BASS in KEY F# three octaves up, or Cadd9 on CHORDS at the top, used to
+  hang for good (and the song could not be saved while they sounded). Notes above the engine's top now sound an
+  octave lower instead of all as a C.
+- A first loop let go early and wiped before its bar line no longer stays half-closed.
+- A loop closed by a tap of REC on the "one" plays its downbeat the first time round.
+- The longest first loop (16 bars; 13 in 5/4) closes with REC's light off and KEEP working.
+- Long notes stop with the song, and when their part sleeps or is wiped (at 40 BPM they rang for over a minute).
+- Recording in a section that is the same as another leaves that other one alone.
+- An overdub counted in from a stop does not play its first note twice; with SNAP a moved note is not silent.
+- A note held from MIDI holds off the song's write (no holes in the sound); ALL NOTES OFF is obeyed.
+- HOME held on the SETUP page only goes back (it used to start a NEW SONG there).
+
