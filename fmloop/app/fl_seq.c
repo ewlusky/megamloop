@@ -16,6 +16,10 @@ static fl_track sec_tr[FL_NSEC][FL_NPART];      /* the loops: four for each sect
 fl_seq_t FL = {.tr = sec_tr[0], .bar = FL_BAR};
 
 #define CH 32
+/* The engine sounds a note above 120 as 120 and finds it again by that number when it is let go: a note the keys
+ * hold (no gate: only a note_off ends it) is sent as the engine keeps it, so that the key let go stops it. The top
+ * keys three octaves up in a key far from C (or a chord's ninth up there) went past 120 and hung on */
+#define NOTE_TOP 120
 static const int8_t HOME_OCT[FL_NPART] = {0, -2, 0, 1};
 static const int8_t WI[FL_NKEY] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -1, 8, -1, 9, -1, 10, 11, -1, 12, -1, 13, 14, -1, 15};
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
@@ -356,6 +360,9 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
         return;
     c->n = (uint8_t)fl_chord_voice(&FL.chord, 62 + 12 * (reg + FL.tr[FL_CHORDS].oct), c->notes);
+    for (i = 0; i < c->n; i++)           /* (the engine sounds 120 at most: its note_off must find the same note) */
+        if (c->notes[i] > NOTE_TOP)
+            c->notes[i] = NOTE_TOP;
     c->on = 1;
     c->style = FL.tr[FL_CHORDS].style;
     c->age = 0;
@@ -1004,7 +1011,7 @@ static void key_down(int k, uint32_t ms, int32_t heard)
     default: {
         int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127);
         h->role = R_NOTE;
-        h->note = (uint8_t)fl_map_note(frame, FL.key, FL.scale, FL.in_key);
+        h->note = (uint8_t)clampi(fl_map_note(frame, FL.key, FL.scale, FL.in_key), 0, NOTE_TOP);  /* (as the engine keeps it) */
         fl_eng_note_on(part, h->note, 0.8f, 0, 0);
         h->ref = take_note(part, frame, 102, 0, heard);
         break;

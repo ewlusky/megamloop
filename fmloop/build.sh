@@ -74,6 +74,9 @@ check)
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"
+    echo "== the player, played adversarially (test/qa_test.c)"
+    $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/qa_test" test/qa_test.c $SRC -lm
+    "$T/qa_test"
     echo "== the app against a stand-in FM-1"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c $SRC -lm
     "$T/app_test"
