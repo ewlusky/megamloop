@@ -158,3 +158,26 @@ tap PLAY
 wait 600
 expect run 0
 expect voices 0
+# 6. MIDI ALL NOTES OFF (CC 123, what a DAW sends when it stops) and ALL SOUND OFF (CC 120) let go every key a MIDI
+#    note holds. Until the QA pass they were ignored: a cable pulled mid-note left the note on.
+midi 90 3C 64
+wait 300
+expect voices 1
+midi B0 7B 00
+wait 1500
+expect voices 0
+midi 90 3E 64
+wait 300
+expect voices 1
+midi B0 78 00
+wait 1500
+expect voices 0
+# 7. SETUP: HOME held two seconds goes back to the main page and nothing else (it used to start a NEW SONG there)
+tap GLO
+expect setup 1
+press HOME
+wait 2300
+release HOME
+wait 100
+expect setup 0
+expect bars3 2

@@ -134,6 +134,20 @@ int main(int argc, char **argv)
                 st_enc[i] += s;
                 run(c[0] ? (uint32_t)atoi(c) : 80u);
             }
+        } else if (!strcmp(cmd, "midi")) {         /* midi [PORT] ss dd dd (hex), as fm1-base's simulator takes it */
+            char *w[3] = { a, b, c }, *t;
+            unsigned v[3] = { 0, 0, 0 };
+            int o = (a[0] >= 'G' && a[0] <= 'Z') ? 1 : 0, j;   /* (USB, BLE, TRS: a port's name first) */
+            if (o) {
+                char d[64] = {0};
+                sscanf(line, "%*s %*s %*s %*s %63s", d);
+                strcpy(a, b), strcpy(b, c), strcpy(c, d);
+            }
+            for (j = 0; j < 3; j++)
+                v[j] = (unsigned)strtoul(w[j], &t, 16);
+            if (st_midi_n < 32)
+                st_midi[st_midi_n++] = (v[0] >> 4) | v[0] << 8 | (v[1] & 0x7Fu) << 16 | (v[2] & 0x7Fu) << 24;
+            run(2);
         } else if (!strcmp(cmd, "master")) {
             uint32_t m = (uint32_t)atoi(a);
             st_master = m * m >> 12;

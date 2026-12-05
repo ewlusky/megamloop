@@ -1573,7 +1573,8 @@ static void holds(uint32_t now, int32_t heard)
                 FL.tr[FL.part].style = 0;
             }
             say(FL_MSG_STYLE);
-        } else if (b == FL_B_HOME && t >= 2000u) {
+        } else if (b == FL_B_HOME && t >= 2000u && !FL.setup) {   /* (on SETUP, HOME is BACK only: a long press
+                                                             * there must not wipe the song) */
             bfired |= 1u << b;
             if (FL.seq_held)                     /* with SEQ: only this section keeps its loops */
                 section_only();
