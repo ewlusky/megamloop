@@ -369,6 +369,71 @@ static void q_count_in_overdub(void)
     fl_eng_heard = 0;
 }
 
+/* On every part: a loop, a layer on it, REC held takes the layer back, held again brings it back, and a layer
+ * recorded with a key still down when REC is held. What each pass plays is listened to, not only counted */
+static int pass_heard(int part, int32_t from)
+{
+    run_to(from + FL_BAR - 120);
+    return part == FL_DRUMS ? count_heard(1, 0, from - 60, from + FL_BAR - 60) + count_heard(1, 2, from - 60, from + FL_BAR - 60)
+                            : count_heard(0, part, from - 60, from + FL_BAR - 60);
+}
+static void q_undo_every_part(void)
+{
+    static const char *nm[FL_NPART] = {"drums", "bass", "chords", "lead"};
+    int p, i, h0, h1, k;
+    char what[96];
+    printf("a layer taken back and brought back, on every part, listened to\n");
+    for (p = 0; p < FL_NPART; p++) {
+        int base = p == FL_DRUMS ? K_F3 : K_C4, top = p == FL_DRUMS ? K_A3 : K_G4;
+        fresh();
+        FL.countin = 0;
+        choose(p);
+        fl_eng_heard = hear_note;
+        nhd = 0;
+        tap(FL_B_REC);
+        for (i = 0; i < 4; i++)
+            key_at(i * FL_PPQ + 10, p == FL_DRUMS ? base : (int[]){K_C4, K_D4, K_E4, K_F4}[i], 200);
+        tap_at(FL_BAR - 60, FL_B_REC);
+        run_to(FL_BAR + 300);
+        snprintf(what, sizeof what, "%s: a loop of four", nm[p]);
+        ok(FL.tr[p].bars == 1 && fl_seq_notes(p) == 4, what, fl_seq_notes(p), 4);
+        h0 = pass_heard(p, 2 * FL_BAR);
+        tap(FL_B_REC);                   /* a layer: two more */
+        key_at(3 * FL_BAR + 480, top, 200);
+        key_at(3 * FL_BAR + 1440, top, 200);
+        tap_at(4 * FL_BAR - 60, FL_B_REC);
+        run_to(4 * FL_BAR + 300);
+        snprintf(what, sizeof what, "%s: the layer on it", nm[p]);
+        ok(fl_seq_notes(p) == 6 && FL.tr[p].takes == 2, what, fl_seq_notes(p) * 10 + FL.tr[p].takes, 62);
+        h1 = pass_heard(p, 5 * FL_BAR);
+        snprintf(what, sizeof what, "%s: the layer heard", nm[p]);
+        ok(h1 > h0, what, h1, h0 + 1);
+        hold(FL_B_REC, 700);             /* taken back */
+        snprintf(what, sizeof what, "%s: taken back, heard as before it", nm[p]);
+        k = pass_heard(p, 7 * FL_BAR);
+        ok(fl_seq_notes(p) == 4 && k == h0, what, k, h0);
+        hold(FL_B_REC, 700);             /* brought back */
+        snprintf(what, sizeof what, "%s: brought back, heard with it", nm[p]);
+        k = pass_heard(p, 9 * FL_BAR);
+        ok(fl_seq_notes(p) == 6 && k == h1, what, k, h1);
+        tap(FL_B_REC);                   /* a layer with a key held down through REC held */
+        add(when(10 * FL_BAR + 480), 0, top, 1);
+        run_to(10 * FL_BAR + 600);
+        hold(FL_B_REC, 700);
+        key_now(top, 0);
+        run_ms(200);
+        snprintf(what, sizeof what, "%s: a layer taken back with a key down", nm[p]);
+        ok(!FL.rec && FL.tr[p].rec == 0 && fl_seq_notes(p) == 6, what, fl_seq_notes(p), 6);
+        k = pass_heard(p, 12 * FL_BAR);
+        snprintf(what, sizeof what, "%s: and heard as before it", nm[p]);
+        ok(k == h1, what, k, h1);
+        tap(FL_B_PLAY);
+        snprintf(what, sizeof what, "%s: stopped, nothing sounds", nm[p]);
+        ok(left_after(8000) == 0, what, fl_eng_voices(), 0);
+        fl_eng_heard = 0;
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -380,6 +445,7 @@ int main(void)
     q_late_close();
     q_longest_loop();
     q_count_in_overdub();
+    q_undo_every_part();
     q_hostile_songs();
     q_sections_everywhere();
     if (fails)
