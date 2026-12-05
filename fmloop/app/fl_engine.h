@@ -46,6 +46,7 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate);   /* gate
 void fl_eng_note_off(int part, int note, int src);
 void fl_eng_drum(int drum, float vel);
 void fl_eng_all_off(int part);                   /* -1: every part */
+void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */
 void fl_eng_click(int accent);
 void fl_eng_click_level(float v);
 const fl_fxdef *fl_eng_fx_def(int type);

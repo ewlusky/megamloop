@@ -1197,6 +1197,9 @@ static void transport(int32_t heard)
     FL.fill = 0;
     chord_end(1);
     chord_end(2);
+    fl_eng_release(-1, 1);               /* the loops' and the band's notes stop with the song: a note held for bars in
+                                            a loop sang on after the stop for as long as it was held (minutes at 40) */
+    fl_eng_release(-1, 2);
     prog_playing = -1;
     FL.prog_step = -1;
 }
@@ -1354,6 +1357,7 @@ static void wipe(int p, int quiet)
         arm(T);
     if (p == FL_CHORDS)
         chord_end(1);
+    fl_eng_release(p, 1);                /* (its notes that are sounding go with it) */
     if (!quiet)
         say(FL_MSG_WIPED);
 }
@@ -1488,6 +1492,8 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
                     chord_end(1);
                     chord_end(2);
                 }
+                fl_eng_release(b - FL_B_SEL, 1);         /* asleep: its long notes do not sing on */
+                fl_eng_release(b - FL_B_SEL, 2);
             }
             say(FL_MSG_MUTE);
         }

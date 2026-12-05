@@ -771,6 +771,14 @@ void fl_eng_all_off(int part)
             if (DV[i].on)
                 DV[i].on = 2;            /* a quick fade */
 }
+void fl_eng_release(int part, int src)   /* what one player holds, let go as a key let go would be */
+{
+    int i;
+    src &= FL_NSRC - 1;
+    for (i = 0; i < NV; i++)
+        if (V[i].on == 1 && V[i].src == src && (part < 0 || V[i].part == part))
+            voice_release(&V[i], 0);
+}
 void fl_eng_drum(int drum, float vel)
 {
     const fl_drum *d;

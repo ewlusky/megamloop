@@ -11,6 +11,11 @@ static int left_after(double ms)
     run_ms(ms);
     return fl_eng_voices();
 }
+static void choose(int part)             /* (the chosen part's own button would put it to sleep) */
+{
+    if (FL.part != part)
+        tap(FL_B_SEL + part);
+}
 
 /* A note the keys play is clamped by the engine to 120 when it starts; the key let go must find that voice again.
  * The highest keys, octaves up and a key far from C (IN KEY) pass 120: the voice must not hang on. */
@@ -22,7 +27,7 @@ static void q_top_notes(void)
         if (p == FL_CHORDS)
             continue;
         fresh();
-        tap(FL_B_SEL + p);
+        choose(p);
         tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP);
         setup_row(FL_SET_KEY, 6);        /* F#: the white keys go up to the F# scale's fifth, above G */
         ok(FL.key == 6, "KEY F#", FL.key, 6);
@@ -114,6 +119,45 @@ static void q_rec_state_stays(void)
     tap(FL_B_PLAY);
 }
 
+/* A note held for bars goes into its loop that long. The song stopped, a part put to sleep or wiped: what its loop
+ * was sounding stops with it (a key the hand still holds sings on). Before, a long loop note sang on after the stop for
+ * as long as it had been held: seconds at 120, more than a minute at 40, and the song could not be written meanwhile */
+static void q_long_notes_stop(void)
+{
+    printf("a long note in a loop stops with the song, the sleep, the wipe\n");
+    fresh();
+    FL.countin = 0;
+    choose(FL_LEAD);                     /* a two-bar lead loop: one note held through both bars */
+    tap(FL_B_REC);
+    key_at(10, K_C4, 2 * FL_BAR - 120);
+    tap_at(2 * FL_BAR - 60, FL_B_REC);
+    run_to(2 * FL_BAR + 300);
+    ok(FL.tr[FL_LEAD].bars == 2 && fl_seq_notes(FL_LEAD) == 1, "a two-bar loop of one note", FL.tr[FL_LEAD].bars, 2);
+    ok(ev(FL_LEAD, 0)->len > FL_BAR, "the note is held for more than a bar", ev(FL_LEAD, 0)->len, FL_BAR);
+    run_to(4 * FL_BAR + 500);            /* (its second pass: see q_late_close for the first) */
+    ok(fl_eng_voices() >= 1, "it sounds", fl_eng_voices(), 1);
+    tap(FL_B_PLAY);
+    ok(left_after(800) == 0, "stopped: it has stopped too", fl_eng_voices(), 0);
+    tap(FL_B_PLAY);                      /* again, and the lead put to sleep (EDIT tapped: it is the chosen part) */
+    run_ms(500);
+    ok(fl_eng_voices() >= 1, "it sounds again", fl_eng_voices(), 1);
+    tap(FL_B_EDIT);
+    ok(FL.tr[FL_LEAD].mute == 1, "the lead asleep", FL.tr[FL_LEAD].mute, 1);
+    ok(left_after(800) == 0, "asleep: silent", fl_eng_voices(), 0);
+    tap(FL_B_EDIT);
+    run_to(4 * FL_BAR + 500);            /* round again: awake, it sounds; wiped, it stops */
+    ok(fl_eng_voices() >= 1, "awake: it sounds", fl_eng_voices(), 1);
+    hold(FL_B_EDIT, 900);
+    ok(FL.tr[FL_LEAD].bars == 0, "wiped", FL.tr[FL_LEAD].bars, 0);
+    ok(left_after(800) == 0, "wiped: silent", fl_eng_voices(), 0);
+    key_now(K_E4, 1);                    /* a key held through the stop sings on until it is let go */
+    run_ms(200);
+    tap(FL_B_PLAY);
+    ok(fl_eng_voices() == 1, "the held key sings on", fl_eng_voices(), 1);
+    key_now(K_E4, 0);
+    ok(left_after(800) == 0, "let go: silent", fl_eng_voices(), 0);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -121,6 +165,7 @@ int main(void)
     q_top_notes();
     q_wipe_while_closing();
     q_rec_state_stays();
+    q_long_notes_stop();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else
