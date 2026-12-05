@@ -132,18 +132,18 @@ typedef struct {
 #define NOARP {0, 0, 0}, 0
 static const fl_patch LEADS[] = {
     /* name       wa        wb       pw     ratio det  mix   fm  fmd   pwm      att     dec    sus   rel   st filt   cut  reso fenv fdec  kt   vibr  vib   vdel  glide sweep     arp            lvl   k3    k4    tone */
-    {"HERO",      W_PULSE,  W_PULSE, 0.25f, 1, 0,  0,    0, 0,   0, 0,     0.002f, 0.30f, 0.75f, 0.06f, 1, F_OFF, 0, 0, 0, 0, 0,   5.8f, 0.28f, 0.22f, 0.0f, 0, 0,    NOARP,         0.221f, 0.0f, 0.22f, T_PW},
-    {"SWEEP",     W_PULSE,  W_PULSE, 0.30f, 1, 0,  0,    0, 0,   0.9f, 0.20f, 0.002f, 0.40f, 0.80f, 0.08f, 1, F_OFF, 0, 0, 0, 0, 0, 5.5f, 0.18f, 0.30f, 0.0f, 0, 0,    NOARP,         0.192f, 0.0f, 0.20f, T_PW},
-    {"SQUARE",    W_PULSE,  W_PULSE, 0.50f, 1, 0,  0,    0, 0,   0, 0,     0.002f, 0.25f, 0.70f, 0.05f, 1, F_OFF, 0, 0, 0, 0, 0,   5.8f, 0.20f, 0.25f, 0.0f, 0, 0,    NOARP,         0.195f, 0.0f, 0.15f, T_PW},
-    {"BLEND",     W_PULSE,  W_TRI,   0.25f, 1, 0,  0.9f, 0, 0,   0, 0,     0.003f, 0.35f, 0.80f, 0.07f, 1, F_OFF, 0, 0, 0, 0, 0,   5.6f, 0.22f, 0.24f, 0.0f, 0, 0,    NOARP,         0.222f, 0.0f, 0.20f, T_MIX},
-    {"TRIANGLE",  W_TRI,    W_PULSE, 0.25f, 2, 0,  0.0f, 0, 0,   0, 0,     0.004f, 0.40f, 0.90f, 0.08f, 0, F_OFF, 0, 0, 0, 0, 0,   5.4f, 0.24f, 0.20f, 0.0f, 0, 0,    NOARP,         0.249f, 0.0f, 0.25f, T_MIX},
-    {"FOUR BIT",  W_TRI4,   W_PULSE, 0.12f, 2, 0,  0.0f, 0, 0,   0, 0,     0.001f, 0.20f, 1.00f, 0.03f, 0, F_OFF, 0, 0, 0, 0, 0,   6.0f, 0.20f, 0.26f, 0.0f, 0, 0,    NOARP,         0.244f, 0.0f, 0.12f, T_MIX},
+    {"HERO",      W_PULSE,  W_PULSE, 0.25f, 1, 0,  0,    0, 0,   0, 0,     0.002f, 0.30f, 0.75f, 0.06f, 1, F_OFF, 0, 0, 0, 0, 0,   6.5f, 0.45f, 0.16f, 0.0f, 0, 0,    NOARP,         0.221f, 0.35f, 0.22f, T_PW},
+    {"SWEEP",     W_PULSE,  W_PULSE, 0.30f, 1, 0,  0,    0, 0,   0.9f, 0.20f, 0.002f, 0.40f, 0.80f, 0.08f, 1, F_OFF, 0, 0, 0, 0, 0, 6.0f, 0.32f, 0.22f, 0.0f, 0, 0,    NOARP,         0.192f, 0.30f, 0.20f, T_PW},
+    {"SQUARE",    W_PULSE,  W_PULSE, 0.50f, 1, 0,  0,    0, 0,   0, 0,     0.002f, 0.25f, 0.70f, 0.05f, 1, F_OFF, 0, 0, 0, 0, 0,   6.5f, 0.36f, 0.18f, 0.0f, 0, 0,    NOARP,         0.195f, 0.30f, 0.15f, T_PW},
+    {"BLEND",     W_PULSE,  W_TRI,   0.25f, 1, 0,  0.9f, 0, 0,   0, 0,     0.003f, 0.35f, 0.80f, 0.07f, 1, F_OFF, 0, 0, 0, 0, 0,   6.2f, 0.36f, 0.20f, 0.0f, 0, 0,    NOARP,         0.222f, 0.25f, 0.20f, T_MIX},
+    {"TRIANGLE",  W_TRI,    W_PULSE, 0.25f, 2, 0,  0.0f, 0, 0,   0, 0,     0.004f, 0.40f, 0.90f, 0.08f, 0, F_OFF, 0, 0, 0, 0, 0,   6.0f, 0.36f, 0.18f, 0.0f, 0, 0,    NOARP,         0.249f, 0.30f, 0.25f, T_MIX},
+    {"FOUR BIT",  W_TRI4,   W_PULSE, 0.12f, 2, 0,  0.0f, 0, 0,   0, 0,     0.001f, 0.20f, 1.00f, 0.03f, 0, F_OFF, 0, 0, 0, 0, 0,   6.5f, 0.32f, 0.20f, 0.0f, 0, 0,    NOARP,         0.244f, 0.25f, 0.12f, T_MIX},
     {"ARPY",      W_PULSE,  W_PULSE, 0.12f, 1, 0,  0,    0, 0,   0, 0,     0.001f, 0.25f, 0.70f, 0.06f, 1, F_OFF, 0, 0, 0, 0, 0,   5.8f, 0.0f,  0.25f, 0.0f, 0, 0,    {0, 7, 12}, 22, 0.321f, 0.0f, 0.25f, T_PW},
     {"ECHOES",    W_PULSE,  W_PULSE, 0.50f, 1, 0,  0,    0, 0,   0, 0,     0.001f, 0.14f, 0.25f, 0.10f, 1, F_OFF, 0, 0, 0, 0, 0,   5.8f, 0.10f, 0.20f, 0.0f, 0, 0,    NOARP,         0.211f, 0.0f, 0.60f, T_PW},
     {"SAWTOOTH",  W_SAW,    W_SAW,   0.50f, 1, 9,  0.8f, 0, 0,   0, 0,     0.004f, 0.50f, 0.70f, 0.12f, 0, F_LP, 86, 0.25f, 18, 0.35f, 0.5f, 5.5f, 0.20f, 0.28f, 0.04f, 0, 0, NOARP,       0.324f, 0.30f, 0.25f, T_CUT},
     {"BELL",      W_FM,     W_SINE,  0.50f, 3.5f, 0, 0,  2.6f, 0.9f, 0, 0, 0.001f, 1.40f, 0.00f, 0.50f, 0, F_OFF, 0, 0, 0, 0, 0,   5.0f, 0.0f,  0.30f, 0.0f, 0, 0,    NOARP,         0.270f, 0.0f, 0.35f, T_FM},
-    {"WHISTLE",   W_SINE,   W_SINE,  0.50f, 2, 0,  0.06f, 0, 0,  0, 0,     0.025f, 0.30f, 0.85f, 0.10f, 0, F_OFF, 0, 0, 0, 0, 0,   6.2f, 0.35f, 0.14f, 0.05f, 0, 0,   NOARP,         0.234f, 0.35f, 0.30f, T_MIX},
-    {"ZAPPER",    W_PULSE,  W_PULSE, 0.33f, 1, 0,  0,    0, 0,   0, 0,     0.001f, 0.20f, 0.65f, 0.05f, 1, F_OFF, 0, 0, 0, 0, 0,   6.5f, 0.22f, 0.20f, 0.0f, 12, 0.035f, NOARP,       0.213f, 0.0f, 0.20f, T_PW},
+    {"WHISTLE",   W_SINE,   W_SINE,  0.50f, 2, 0,  0.06f, 0, 0,  0, 0,     0.025f, 0.30f, 0.85f, 0.10f, 0, F_OFF, 0, 0, 0, 0, 0,   6.2f, 0.54f, 0.14f, 0.05f, 0, 0,   NOARP,         0.234f, 0.35f, 0.30f, T_MIX},
+    {"ZAPPER",    W_PULSE,  W_PULSE, 0.33f, 1, 0,  0,    0, 0,   0, 0,     0.001f, 0.20f, 0.65f, 0.05f, 1, F_OFF, 0, 0, 0, 0, 0,   6.5f, 0.30f, 0.20f, 0.0f, 12, 0.035f, NOARP,       0.213f, 0.0f, 0.20f, T_PW},
 };
 static const fl_patch BASSES[] = {
     {"TRI BASS",  W_TRI4,   W_PULSE, 0.25f, 2, 0,  0.0f, 0, 0,   0, 0,     0.001f, 1.00f, 1.00f, 0.04f, 0, F_OFF, 0, 0, 0, 0, 0,   5, 0, 0, 0.0f, 0, 0,               NOARP,         0.347f, 0.0f, 0.0f, T_MIX},
@@ -313,11 +313,12 @@ typedef struct {
     const fl_patch *p;
     float vel;
     float pitch, target;
-    float pha, phb, lfo, vibph, vibg;
+    float pha, phb, lfo, vibph, vibg, tg; /* tg: the tremolo's gain at the end of the last chunk */
     float env, eout;
     float fenv, fmenv, sweep;
     float ic1, ic2;
     uint32_t age;                        /* chunks since the note began */
+    uint32_t vib0;                       /* the chunk the late vibrato counts from: a slide restarts it */
     int32_t gate;
     uint32_t serial;
 } fl_voice;
@@ -340,9 +341,10 @@ typedef struct {
     float knob[FL_NKNOB];
     float level, lvl_now, mute;
     /* worked out from the knobs */
-    float tone, len, vib, glide, drive, tune;
+    float tone, len, vib, trem, glide, drive, tune;
     float send_echo, send_verb, chorus;
     float last[FL_NSRC];
+    uint32_t last_at[FL_NSRC];           /* the chunk each player's last note began, or let go */
     int8_t mono[FL_NSRC];
     float peak;
     uint8_t first, cap;
@@ -350,6 +352,7 @@ typedef struct {
 } fl_part;
 
 static fl_voice V[NV];
+static uint32_t now_chunk;               /* chunks since the start: how long ago a note began or ended */
 static fl_dvoice DV[ND];
 static fl_part P[FL_NPART];
 static uint32_t serial;
@@ -519,7 +522,8 @@ static void part_apply(fl_part *pp, int part)
         break;
     default:
         pp->len = 1.0f;
-        pp->vib = k[1] * 0.9f;
+        pp->vib = k[1] * 0.9f;                                /* semitones: 0.45 halfway, as a Mega Man lead */
+        pp->trem = k[1] > 0.5f ? (k[1] - 0.5f) * 1.2f : 0.0f; /* past halfway the level wobbles too, up to 60 % */
         pp->glide = k[2] * k[2] * 0.4f;
         pp->send_echo = k[3] * 0.75f;
         pp->send_verb = 0.06f + k[3] * 0.1f;
@@ -661,6 +665,8 @@ void fl_eng_init(void)
 /* ------------------------------------------------------------------ notes --- */
 static void voice_release(fl_voice *v, int fast)
 {
+    if (v->on == 1 && v->part < FL_NPART)
+        P[v->part].last_at[v->src] = now_chunk;   /* a slide waits from the end of the last note, not its start */
     if (v->on) {
         v->on = 2;
         v->stage = 2;
@@ -694,11 +700,14 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
             V[vi].target = (float)note;
             V[vi].note = (uint8_t)note;
             V[vi].gate = gate;
+            V[vi].vib0 = V[vi].age;      /* and its late vibrato waits again, as on a new note */
+            V[vi].vibg = 0.0f;
             pp->last[src] = (float)note;
+            pp->last_at[src] = now_chunk;
             return;
         }
-        if (pp->last[src] >= 0.0f)
-            from = pp->last[src];
+        if (pp->last[src] >= 0.0f && now_chunk - pp->last_at[src] < (uint32_t)(1.5f * CTL_RATE))
+            from = pp->last[src];        /* a note after a long rest starts clean */
     }
     if (part == FL_BASS)                 /* one bass note at a time from each player */
         for (i = pp->first; i < pp->first + pp->cap; i++)
@@ -748,8 +757,10 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     v->pha = (float)(rng() & 0xFFFFu) * (1.0f / 65536.0f) * (p->wa == W_SAW ? 1.0f : 0.0f);
     v->phb = (float)(rng() & 0xFFFFu) * (1.0f / 65536.0f) * (p->wb == W_SAW ? 1.0f : 0.0f);
     v->lfo = (float)(rng() & 0xFFFFu) * (1.0f / 65536.0f);
+    v->tg = 1.0f;
     pp->mono[src] = (int8_t)best;
     pp->last[src] = (float)note;
+    pp->last_at[src] = now_chunk;
 }
 void fl_eng_note_off(int part, int note, int src)
 {
@@ -1057,10 +1068,10 @@ static void voice_run(fl_voice *v)
         pitch += (float)p->arp[((uint32_t)((float)v->age * (p->arp_rate / CTL_RATE))) % 3u];
     {
         float depth = v->part == FL_LEAD ? pp->vib : p->vib;
-        if (depth > 0.001f) {
-            float t = (float)v->age * (1.0f / CTL_RATE) - p->vib_delay;
+        if (depth > 0.001f || (v->part == FL_LEAD && pp->trem > 0.001f)) {
+            float t = (float)(v->age - v->vib0) * (1.0f / CTL_RATE) - p->vib_delay;
             if (t > 0.0f) {
-                v->vibg = t > 0.18f ? 1.0f : t * (1.0f / 0.18f);
+                v->vibg = t > 0.1f ? 1.0f : t * 10.0f;
                 pitch += depth * v->vibg * sin01(v->vibph);
                 v->vibph += p->vib_rate / CTL_RATE;
                 if (v->vibph >= 1.0f)
@@ -1162,8 +1173,14 @@ static void voice_run(fl_voice *v)
         e1 = (float)(int32_t)(e1 * 15.0f + 0.5f) * (1.0f / 15.0f);
     v->eout = e1;
     g *= p->level * (0.35f + 0.65f * v->vel);
-    e0 *= g;
-    e1 *= g;
+    {
+        float tg = 1.0f;                 /* the lead's late tremolo: the level dips with the vibrato's own swing */
+        if (v->part == FL_LEAD && pp->trem > 0.001f)
+            tg = 1.0f - pp->trem * v->vibg * (0.5f + 0.5f * sin01(v->vibph + 0.25f));
+        e0 *= g * v->tg;
+        e1 *= g * tg;
+        v->tg = tg;
+    }
     de = (e1 - e0) * (1.0f / CHF);
     {
         float *o = bus[v->part];
@@ -1936,6 +1953,7 @@ static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
     int i, p;
+    now_chunk++;
     for (p = 0; p < FL_NPART; p++)
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;

@@ -5,7 +5,7 @@ FMLOOP is the rebuild of LOOPTRON's FM-1 edition. This page was written before t
 ## Who it is for
 
 Someone who used to put a guitar riff on a loop pedal and stack parts on top, who loves the Mega Man kind of chip
-lead (glide, vibrato that arrives late), and who wants to pick the FM-1 up and be inside a tune within ten seconds.
+lead (a slide into each note and a vibrato that arrives late, as in the Mega Man games; since 1.4 both on by default, with a tremolo past halfway on the vibrato knob), and who wants to pick the FM-1 up and be inside a tune within ten seconds.
 Not someone who wants to program steps.
 
 ## The one gesture
