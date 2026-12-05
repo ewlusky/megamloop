@@ -16,9 +16,10 @@ fm1-base's simulator (five scripts, 221 checks), and its package runs in the FM-
 the bar line with their fills, and a song with two sections is back after a restart. Version 1.3 adds the METER
 (4/4, 3/4, 5/4, and 7/8 counted in three, two and two), the progression HIDEOUT and the bass line CLIMB made for
 7/8, and mends a fault of every version before it: now and then the bass played the last chord's root on the first
-note of a bar. It passes its checks here (the player's 492, a sixth simulator script). None of 1.1, 1.2 and 1.3 has
-been on the hardware yet. The table under "Timing" says which numbers were measured on the hardware, on which
-version, and which are still the design's.
+note of a bar. It passes its checks here (the player's 492) and in fm1-base's simulator (six scripts, 273 checks),
+and its package runs in the FM-1 emulator: with METER at 7/8 the band plays HIDEOUT with the bass line CLIMB, the
+click and the picture count long, short, short. None of 1.1, 1.2 and 1.3 has been on the hardware yet. The table
+under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -459,10 +460,10 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, version 1.2: the three sections' loops and the longer song take 66 KB more than 1.1) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |
 
 ### What the FM-1 says about itself
 
