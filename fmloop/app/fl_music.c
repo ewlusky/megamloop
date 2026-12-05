@@ -73,6 +73,14 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
         c->iv[c->n++] = (uint8_t)sev;
     if (mods & FL_M_ADD9)
         c->iv[c->n++] = 14;
+    if ((mods & FL_M_13TH) && c->n < 5)
+        c->iv[c->n++] = 21;
+    /* what a bass line may reach for above the chord: its seventh as above, and the scale's own fourth an octave up
+     * (a borrowed chord: the raised one) unless that sits a half step over a major third */
+    c->sev = (uint8_t)sev;
+    c->elev = (uint8_t)((mods & FL_M_FLAT) ? 18 : 12 + (s[(d + 3) % 7] + 12 - s[d]) % 12);
+    if (third == 4 && c->elev == 17)
+        c->elev = 19;
     c->pcs = 0;
     for (i = 0; i < c->n; i++)
         c->pcs |= (uint16_t)(1u << ((root + c->iv[i]) % 12));
@@ -85,7 +93,9 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
     {
         int minor = third == 3, dim = third == 3 && fifth == 6, aug = third == 4 && fifth == 8, sus = third == 5;
         int has7 = (mods & FL_M_7TH) != 0, has9 = (mods & FL_M_ADD9) != 0;
-        if (has7 && has9)
+        if ((mods & FL_M_13TH) && !has9)     /* a sixth on top: C6, Cmaj13 (with a ninth too, the ninth names it) */
+            q = !has7 ? (minor ? "m6" : "6") : minor ? "m13" : sev == 11 ? "maj13" : "13";
+        else if (has7 && has9)
             q = sus ? "9sus" : dim ? "m9b5" : minor ? (sev == 11 ? "mM9" : "m9") : sev == 11 ? "maj9" : "9";
         else if (has7)
             q = sus ? "7sus" : dim ? (sev == 9 ? "dim7" : "m7b5") : minor ? (sev == 11 ? "mM7" : "m7") :
@@ -167,6 +177,8 @@ int fl_map_note(int note, int key, int scale, int in_key)
 #define SU FL_M_SUS
 #define A9 FL_M_ADD9
 #define FT FL_M_FLAT
+#define TH FL_M_13TH
+/* (a song keeps its progression by its place in this list: new ones go at the end) */
 static const fl_prog PROGS[] = {
     {"FREE", 0, {{0, 0, 0}}},
     /* the plain ones */
@@ -203,15 +215,45 @@ static const fl_prog PROGS[] = {
     {"ROCK STEPS", 4, {{I_, 0, 4}, {VII, FT, 4}, {VI, FT, 4}, {VII, FT, 4}}},
     {"DREAM", 4, {{I_, S7, 4}, {IV, S7, 4}, {I_, S7, 4}, {IV, FL | S7, 4}}},
     {"ICE CAVE", 4, {{VI, A9, 4}, {IV, S7, 4}, {VI, FT | S7, 4}, {III, FL, 4}}},
+    /* in the manner of Dorian Concept's "Hide": a Dorian minor ninth, then the major chords a third, a fifth and a
+     * seventh above it with their sixths on top (KEY Eb for F Dorian). Made for METER 7/8 and the bass line CLIMB */
+    {"HIDEOUT", 4, {{II, S7 | A9, 4}, {IV, S7 | TH, 4}, {VI, S7 | A9, 4}, {I_, TH, 4}}},
 };
 int fl_nprog(void) { return (int)(sizeof PROGS / sizeof PROGS[0]); }
 const fl_prog *fl_prog_get(int i) { return &PROGS[i < 0 || i >= fl_nprog() ? 0 : i]; }
-int fl_prog_ticks(const fl_prog *p)
+
+/* ------------------------------------------------------------------ meters --- */
+static const fl_meter METERS[FL_NMETER] = {
+    {"4/4", 16, 4, {0, 4, 8, 12}, 8, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}},
+    {"3/4", 12, 3, {0, 4, 8}, 8, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}},
+    /* three beats and two: the first three of a pattern, then its first two again */
+    {"5/4", 20, 5, {0, 4, 8, 12, 16}, 12, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7}},
+    /* 3 + 2 + 2 eighths: a pattern's first three eighths, then its second half */
+    {"7/8", 14, 3, {0, 6, 10}, 6, {0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15}},
+};
+const fl_meter *fl_meter_get(int i) { return &METERS[i < 0 || i >= FL_NMETER ? 0 : i]; }
+int32_t fl_prog_pos(int meter, int beats)
 {
-    int i, t = 0;
+    const fl_meter *m = fl_meter_get(meter);
+    return ((int32_t)(beats >> 2) * m->steps + ((beats & 2) ? m->half : 0)) * FL_STEP;
+}
+int32_t fl_prog_ticks(const fl_prog *p, int meter)
+{
+    int i, b = 0;
     for (i = 0; i < p->n; i++)
-        t += p->s[i].beats * 960;
-    return t;
+        b += p->s[i].beats;
+    return fl_prog_pos(meter, b);
+}
+int fl_prog_step(const fl_prog *p, int meter, int32_t at, int32_t *end)
+{
+    int i, b = 0;
+    for (i = 0; i < p->n; i++) {
+        b += p->s[i].beats;
+        *end = fl_prog_pos(meter, b);
+        if (at < *end)
+            return i;
+    }
+    return p->n ? p->n - 1 : 0;
 }
 
 /* ------------------------------------------------------------------ beats --- */
@@ -252,6 +294,9 @@ static const fl_line LINES[] = {
     {"PUSH", 620, "R.....R.....F..."},
     {"GALLOP", 200, "R.RRR.RRR.RRR.RR"},
     {"CHIP ARP", 200, "ROFOROFOROFOROFO"},
+    /* up through the chord and past its octave in eighths, three and two and two: root, fifth, seventh; ninth, tenth;
+     * eleventh, seventh. In 7/8 the rest falls away and the figure fills the bar */
+    {"CLIMB", 440, "R.F.7...9.t.e.v."},
 };
 int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
 const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }

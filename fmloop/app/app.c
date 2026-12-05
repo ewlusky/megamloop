@@ -356,7 +356,12 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
     }
     fa_ts(t, ". ");
     fa_ti(t, FL.tempo);
-    fa_ts(t, " BPM. KEY ");
+    fa_ts(t, " BPM");
+    if (FL.meter) {                      /* (said only when it is not four in a bar) */
+        fa_ts(t, ", IN ");
+        fa_ts(t, fl_meter_get(FL.meter)->name);
+    }
+    fa_ts(t, ". KEY ");
     fa_ts(t, fl_key_name(FL.key));
     fa_ts(t, " ");
     fa_ts(t, fl_scale_name(FL.scale));
@@ -651,7 +656,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "part"))
         *got = FL.part;
     else if (!strcmp(what, "bar"))
-        *got = FL.tick < 0 ? -1 : (int)(FL.tick / FL_BAR);
+        *got = FL.tick < 0 ? -1 : (int)(FL.tick / FL.bar);
     else if (!strcmp(what, "countin"))
         *got = fl_seq_countin();
     else if (!strcmp(what, "tempo"))
@@ -660,6 +665,10 @@ int app_expect(const char *what, int *got)
         *got = FL.key;
     else if (!strcmp(what, "scale"))
         *got = FL.scale;
+    else if (!strcmp(what, "meter"))                 /* 0 4/4, 1 3/4, 2 5/4, 3 7/8 */
+        *got = FL.meter;
+    else if (!strcmp(what, "pulse"))                 /* the counted beat of the bar the song is in; -1 stopped */
+        *got = fl_seq_pulse();
     else if (!strcmp(what, "prog"))
         *got = FL.prog;
     else if (!strcmp(what, "click"))

@@ -152,8 +152,8 @@ static void sorted(const char *what)
             }
         if (T->bars)
             for (i = 0; i < T->n; i++)
-                if (T->ev[i].at >= T->bars * FL_BAR) {
-                    ok(0, "a note past the loop's end", T->ev[i].at, T->bars * FL_BAR);
+                if (T->ev[i].at >= T->bars * FL.bar) {
+                    ok(0, "a note past the loop's end", T->ev[i].at, T->bars * FL.bar);
                     break;
                 }
     }
@@ -164,6 +164,45 @@ static void sorted(const char *what)
 enum { K_F3 = 0, K_G3 = 2, K_A3 = 4, K_B3 = 6, K_C4 = 7, K_CS4 = 8, K_D4 = 9, K_DS4 = 10, K_E4 = 11, K_F4 = 12, K_FS4 = 13,
        K_G4 = 14, K_GS4 = 15, K_A4 = 16, K_AS4 = 17, K_B4 = 18, K_C5 = 19 };
 
+/* what the engine was asked to sound, with the place in the song it was asked at */
+extern void (*fl_eng_heard)(int what, int a, int b);
+typedef struct { int32_t tick; int what, a; } heard_t;
+static heard_t hd[4096];
+static int nhd;
+static void hear(int what, int a, int b)
+{
+    (void)b;
+    if (nhd < 4096) {
+        hd[nhd].tick = FL.tick;
+        hd[nhd].what = what;
+        hd[nhd++].a = a;
+    }
+}
+/* the n-th thing of a kind heard from tick `from` on (what 0: a note of part `sel`; 1: drum `sel`; 2: any click) */
+static const heard_t *heard(int what, int sel, int32_t from, int n)
+{
+    static const heard_t none = {-99999, -1, -1};
+    int i;
+    for (i = 0; i < nhd; i++) {
+        if (hd[i].what != what || hd[i].tick < from - 4)
+            continue;
+        if (what == 0 && (hd[i].a >> 8) != sel)
+            continue;
+        if (what == 1 && hd[i].a != sel)
+            continue;
+        if (!n--)
+            return &hd[i];
+    }
+    return &none;
+}
+static void hear_note(int what, int a, int b) { hear(what, what == 0 ? a << 8 | b : a, 0); }
+static int count_heard(int what, int sel, int32_t from, int32_t to)
+{
+    int n = 0;
+    while (heard(what, sel, from, n)->what >= 0 && heard(what, sel, from, n)->tick < to - 4)
+        n++;
+    return n;
+}
 static void t_latency(void)
 {
     int i;
@@ -378,6 +417,8 @@ static void t_prog(void)
     tap(FL_B_SEL); tap(FL_B_ARP);        /* a beat */
     tap(FL_B_ENV); tap(FL_B_ARP); tap(FL_B_ARP);   /* a bass line */
     is("the bass line", fl_seq_style_name(FL_BASS), "EIGHTHS");
+    fl_eng_heard = hear_note;
+    nhd = 0;
     tap(FL_B_PLAY);
     for (i = 0; i < 4; i++) {
         run_to(i * FL_BAR + 1900);
@@ -387,6 +428,12 @@ static void t_prog(void)
     }
     run_to(4 * FL_BAR + 200);
     is("round again", FL.chord.name, "C");
+    for (i = 0; i < 5; i++) {            /* C, E, F, F, C: the bass is on the new chord's root from its first note */
+        static const int ROOT[5] = {36, 40, 41, 41, 36};
+        ok((heard(0, FL_BASS, i * FL_BAR, 0)->a & 255) == ROOT[i], "the bass on the bar's first note",
+           heard(0, FL_BASS, i * FL_BAR, 0)->a & 255, ROOT[i]);
+    }
+    fl_eng_heard = 0;
     hold(FL_B_ARP, 700);
     ok(FL.tr[FL_BASS].style == 0, "ARP held: the bass line off", FL.tr[FL_BASS].style, 0);
     hold(FL_B_HOME, 2100);
@@ -783,6 +830,215 @@ static void t_sections(void)
     fl_eng_dump();
 }
 
+static void setup_row(int row, int d)    /* the setup page: that row changed by d, and back to the main page */
+{
+    tap(FL_B_GLO);
+    turn(FL_E_SELECT, -20);
+    turn(FL_E_SELECT, row);
+    turn(FL_E_PRESET, d);
+    tap(FL_B_GLO);
+}
+static void style_to(int part, const char *name)
+{
+    int i;
+    if (FL.part != part)                 /* (the chosen part's own button would put it to sleep) */
+        tap(FL_B_SEL + part);
+    for (i = 0; i < 12 && strcmp(fl_seq_style_name(part), name); i++)
+        tap(FL_B_ARP);
+    is("the style", fl_seq_style_name(part), name);
+}
+static void t_meter(void)
+{
+    static const int CLIMB[7] = {41, 48, 51, 55, 56, 58, 63};      /* F2 C3 Eb3, G3 Ab3, Bb3 Eb4 */
+    static const char *const WANT[4] = {"Fm9", "Abmaj13", "Cm9", "Eb6"};
+    static const int ROOT[4] = {41, 44, 36, 39};
+    static uint8_t song[FL_SONG_MAX];
+    fl_chord c;
+    char mb[32];
+    int i, n, bar;
+    printf("meters: 7/8 in three and two and two, 3/4, 5/4; the chords and the climbing bass of HIDEOUT\n");
+    /* the chords by themselves, in Eb (F Dorian's notes) */
+    fl_chord_build(&c, 3, 0, 1, FL_M_7TH | FL_M_ADD9);
+    is("the second step's ninth chord", c.name, "Fm9");
+    ok(c.n == 5 && c.sev == 10 && c.elev == 17, "its seventh and eleventh for the bass", c.sev * 100 + c.elev, 1017);
+    fl_chord_build(&c, 3, 0, 3, FL_M_7TH | FL_M_13TH);
+    is("the fourth step with a sixth on top", c.name, "Abmaj13");
+    ok(c.n == 5 && c.iv[4] == 21 && c.sev == 11 && c.elev == 18, "its notes, and the raised eleventh", c.sev * 100 + c.elev, 1118);
+    ok(c.pcs == (1u << 8 | 1u << 0 | 1u << 3 | 1u << 7 | 1u << 5), "Ab C Eb G F", c.pcs, 0);
+    fl_chord_build(&c, 3, 0, 0, FL_M_13TH);
+    is("the first step with a sixth", c.name, "Eb6");
+    ok(c.n == 4 && c.elev == 19, "no eleventh over a major third: the fifth above", c.elev, 19);
+    fl_chord_build(&c, 0, 0, 5, FL_M_13TH);
+    is("a minor chord with a sixth", c.name, "Am6");
+
+    /* 7/8 */
+    fresh();
+    fl_eng_heard = hear_note;
+    setup_row(FL_SET_METER, 3);
+    ok(FL.meter == 3 && FL.bar == 3360, "METER: 7/8, a bar of seven eighths", FL.bar, 3360);
+    is("as the setup page names it", fl_seq_set_value(FL_SET_METER, mb), "7/8");
+    setup_row(FL_SET_KEY, 3);
+    is("KEY", fl_key_name(FL.key), "Eb");
+    for (n = 0; n < fl_nprog(); n++)
+        if (!strcmp(fl_prog_get(n)->name, "HIDEOUT"))
+            break;
+    ok(n == fl_nprog() - 1, "HIDEOUT is the list's last (songs keep a progression by its place)", n, fl_nprog() - 1);
+    turn(FL_E_ALGO, n);
+    is("ALGORITHM chose", fl_prog_get(FL.prog)->name, "HIDEOUT");
+    style_to(FL_BASS, "CLIMB");
+    ok(FL.tr[FL_BASS].style == fl_nline() - 1, "CLIMB is the last bass line", FL.tr[FL_BASS].style, fl_nline() - 1);
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(4 * 3360 + 600);
+    for (bar = 0; bar < 4; bar++) {
+        int32_t t0 = bar * 3360;
+        ok(count_heard(0, FL_BASS, t0, t0 + 3360) == 7, "seven bass notes a bar", count_heard(0, FL_BASS, t0, t0 + 3360), 7);
+        for (i = 0; i < 7; i++) {
+            const heard_t *h = heard(0, FL_BASS, t0, i);
+            near("a bass note on its eighth", h->tick, t0 + i * 480, TOL);
+            if (bar == 0)
+                ok((h->a & 255) == CLIMB[i], "F2 C3 Eb3, G3 Ab3, Bb3 Eb4", h->a & 255, CLIMB[i]);
+        }
+        ok((heard(0, FL_BASS, t0, 0)->a & 255) == ROOT[bar], "the bar's root", heard(0, FL_BASS, t0, 0)->a & 255, ROOT[bar]);
+    }
+    ok((heard(0, FL_BASS, 4 * 3360, 0)->a & 255) == 41, "round again after four bars of seven", heard(0, FL_BASS, 4 * 3360, 0)->a & 255, 41);
+    /* the click (no drums: AUTO sounds it) on the three counted beats, the first one marked */
+    ok(count_heard(2, 0, 0, 3360) == 3, "three clicks a bar", count_heard(2, 0, 0, 3360), 3);
+    near("the long beat", heard(2, 0, 0, 0)->tick, 0, TOL);
+    near("the first short one", heard(2, 0, 0, 1)->tick, 1440, TOL);
+    near("the second", heard(2, 0, 0, 2)->tick, 2400, TOL);
+    ok(heard(2, 0, 0, 0)->a == 1 && heard(2, 0, 0, 1)->a == 0, "only the bar's first is marked", heard(2, 0, 0, 0)->a, 1);
+    near("and the next bar's first", heard(2, 0, 3360, 0)->tick, 3360, TOL);
+    /* the chords of the four bars */
+    tap(FL_B_PLAY);
+    tap(FL_B_PLAY);
+    for (bar = 0; bar < 4; bar++) {
+        run_to(bar * 3360 + 1700);
+        is("the chord of the bar", FL.chord.name, WANT[bar]);
+        ok(FL.prog_step == bar, "step", FL.prog_step, bar);
+    }
+    run_to(4 * 3360 + 1000);
+    ok(fl_seq_pulse() == 0, "the long beat lasts three eighths", fl_seq_pulse(), 0);
+    run_to(4 * 3360 + 1500);
+    ok(fl_seq_pulse() == 1, "then the second", fl_seq_pulse(), 1);
+    run_to(4 * 3360 + 2500);
+    ok(fl_seq_pulse() == 2, "and the third", fl_seq_pulse(), 2);
+    /* a beat in 7/8: the pattern's first three eighths, then its second half (BACKBEAT: kick 0, snare 4 | kick 8, 10, snare 12) */
+    tap(FL_B_PLAY);
+    style_to(FL_DRUMS, "BACKBEAT");
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(3360 + 400);
+    ok(count_heard(1, 0, 0, 3360) == 3, "three kicks", count_heard(1, 0, 0, 3360), 3);
+    near("the kick that begins the second group", heard(1, 0, 0, 1)->tick, 1440, TOL);
+    near("the one after it", heard(1, 0, 0, 2)->tick, 1920, TOL);
+    near("the snare of the long beat", heard(1, 2, 0, 0)->tick, 960, TOL);
+    near("the snare of the last", heard(1, 2, 0, 1)->tick, 2400, TOL);
+    ok(count_heard(1, 5, 0, 3360) == 7, "seven hats", count_heard(1, 5, 0, 3360), 7);
+    ok(count_heard(2, 0, 0, 3360) == 0, "the drums give the time: no click", count_heard(2, 0, 0, 3360), 0);
+    /* a fill ends on the bar line of seven, and the section changes there */
+    run_to(3360 + 700);
+    tap(FL_B_SEQ);
+    ok(FL.fill == 1 && FL.sec_next == 2, "SEQ: a fill, and B at the line", FL.sec_next, 2);
+    run_to(2 * 3360 - 300);
+    ok(FL.fill == 1 && FL.sec == 0, "not yet", FL.sec, 0);
+    {
+        int32_t prev = FL.tick;
+        while (FL.tick >= prev) {
+            prev = FL.tick;
+            block();
+        }
+        near("the clock began again where the bar of seven ended", prev, 2 * 3360, 14);
+    }
+    ok(FL.sec == 1 && !FL.fill, "in B", FL.sec, 1);
+    tap(FL_B_PLAY);
+
+    /* a loop in 7/8: counted in with three beats, one bar long, and round */
+    fresh();
+    setup_row(FL_SET_METER, 3);
+    nhd = 0;
+    tap(FL_B_REC);
+    ok(FL.run == 1 && fl_seq_countin() == 3, "three beats of count", fl_seq_countin(), 3);
+    run_to(-1800);
+    ok(fl_seq_countin() == 2, "two left", fl_seq_countin(), 2);
+    run_to(-500);
+    ok(fl_seq_countin() == 1, "one left", fl_seq_countin(), 1);
+    ok(count_heard(2, 0, -3360, 0) == 3, "three clicks counted in", count_heard(2, 0, -3360, 0), 3);
+    key_at(0, K_C4, 300);
+    key_at(1440, K_E4, 300);
+    key_at(2400, K_G4, 300);
+    tap_at(3360 + 40, FL_B_REC);
+    run_to(3360 + 700);
+    ok(FL.tr[FL_LEAD].bars == 1 && fl_seq_notes(FL_LEAD) == 3, "a loop of one bar of seven", FL.tr[FL_LEAD].bars, 1);
+    near("the note on the second beat", ev(FL_LEAD, 1)->at, 1440, TOL);
+    near("the note on the third", ev(FL_LEAD, 2)->at, 2400, TOL);
+    sorted("in order");
+    nhd = 0;
+    run_to(3 * 3360 + 200);
+    near("the loop comes round every seven eighths", heard(0, FL_LEAD, 2 * 3360 - 2 * TOL, 0)->tick, 2 * 3360, 2 * TOL);
+    near("and its second note with it", heard(0, FL_LEAD, 2 * 3360 - 2 * TOL, 1)->tick, 2 * 3360 + 1440, 2 * TOL);
+    /* the meter stays while there is a loop */
+    setup_row(FL_SET_METER, -3);
+    ok(FL.meter == 3 && FL.msg == FL_MSG_NOMETER, "a loop: the meter stays", FL.meter, 3);
+    is("and the screen says why", fl_seq_msg_text(mb), "WIPE THE LOOPS FIRST");
+    /* the song keeps its meter */
+    n = fl_seq_save(song, sizeof song);
+    ok(n > 0 && song[8] >> 4 == 3 && (song[8] & 3) == FL.quant, "saved: the meter beside SNAP, where older versions do not look",
+       song[8], 0x30 | FL.quant);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.meter == 3 && FL.bar == 3360, "loaded: 7/8", FL.meter, 3);
+    ok(FL.tr[FL_LEAD].bars == 1 && fl_seq_notes(FL_LEAD) == 3 && ev(FL_LEAD, 2)->at > 2300, "and its loop", fl_seq_notes(FL_LEAD), 3);
+    song[8] = (uint8_t)(0x70 | (song[8] & 3));
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.meter == 0 && FL.bar == FL_BAR, "a meter this version does not know: 4/4", FL.meter, 0);
+    /* wiped: now it changes, and the wiped loop is not brought back into bars it does not fit */
+    fresh();
+    ok(fl_seq_load(song, n) == n, "loaded again", 0, 0);
+    setup_row(FL_SET_METER, 1);          /* (it was read as 4/4: to 3/4) */
+    ok(FL.meter == 0, "a loop: the meter stays", FL.meter, 0);
+    hold(FL_B_EDIT, 900);
+    ok(FL.tr[FL_LEAD].bars == 0 && FL.tr[FL_LEAD].undo == 3, "wiped (REC held would bring it back)", FL.tr[FL_LEAD].undo, 3);
+    setup_row(FL_SET_METER, 1);
+    ok(FL.meter == 1 && FL.bar == 2880, "now 3/4", FL.bar, 2880);
+    hold(FL_B_REC, 700);
+    ok(FL.tr[FL_LEAD].bars == 0 && FL.msg == FL_MSG_NOUNDO, "the old loop is gone for good", FL.tr[FL_LEAD].bars, 0);
+
+    /* 3/4: three beats, the pattern's first three */
+    style_to(FL_DRUMS, "FOUR FLOOR");
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(2 * 2880 + 300);
+    ok(count_heard(1, 0, 0, 2880) == 3, "three kicks a bar in 3/4", count_heard(1, 0, 0, 2880), 3);
+    near("the next bar's first kick", heard(1, 0, 2880, 0)->tick, 2880, TOL);
+    /* the meter changed while the band plays and no loop is there: the bar begins again */
+    setup_row(FL_SET_METER, 1);
+    ok(FL.meter == 2 && FL.bar == 4800 && FL.run == 2, "5/4, still playing", FL.bar, 4800);
+    ok(FL.tick < 2000, "from the top of a bar", FL.tick, 0);
+    nhd = 0;
+    run_to(2 * 4800 + 300);
+    ok(count_heard(1, 0, 4800, 9600) == 5, "five kicks a bar in 5/4", count_heard(1, 0, 4800, 9600), 5);
+    tap(FL_B_PLAY);
+    hold(FL_B_ARP, 700);                 /* the beat off: the click counts */
+    nhd = 0;
+    tap(FL_B_REC);
+    ok(fl_seq_countin() == 5, "five beats of count", fl_seq_countin(), 5);
+    run_to(100);
+    ok(count_heard(2, 0, -4800, 0) == 5, "five clicks", count_heard(2, 0, -4800, 0), 5);
+    /* as long as a loop can be in 5/4: thirteen bars (a note's place is sixteen bits) */
+    turn(FL_E_SELECT, 200);
+    key_at(200, K_C4, 300);
+    key_at(12 * 4800 + 4000, K_E4, 300);
+    run_to(13 * 4800 + 600);
+    ok(FL.tr[FL_DRUMS].bars == 13, "thirteen bars, closed by itself", FL.tr[FL_DRUMS].bars, 13);
+    near("its last note in its place", ev(FL_DRUMS, 1)->at, 12 * 4800 + 4000, TOL);
+    sorted("in order");
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+    run_ms(6000);
+    ok(fl_eng_voices() == 0, "silence after the stop", fl_eng_voices(), 0);
+    fl_eng_dump();
+}
+
 static void t_monkey(void)
 {
     uint32_t r = 12345u;
@@ -841,6 +1097,7 @@ int main(void)
     t_fx();
     t_roll_and_song();
     t_sections();
+    t_meter();
     t_monkey();
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);

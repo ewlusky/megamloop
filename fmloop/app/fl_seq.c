@@ -13,7 +13,7 @@ void *memset(void *, int, size_t);    /* (the FM-1's firmware has memset and mem
 void *memcpy(void *, const void *, size_t);
 
 static fl_track sec_tr[FL_NSEC][FL_NPART];      /* the loops: four for each section */
-fl_seq_t FL = {.tr = sec_tr[0]};
+fl_seq_t FL = {.tr = sec_tr[0], .bar = FL_BAR};
 
 #define CH 32
 static const int8_t HOME_OCT[FL_NPART] = {0, -2, 0, 1};
@@ -150,6 +150,34 @@ static void tempo_apply(void)
     fl_eng_tempo((float)FL.tempo);
 }
 int fl_seq_white(int key) { return key < 0 || key >= FL_NKEY ? -1 : WI[key]; }
+/* the longest a loop can be, in bars: sixteen, or as many as fit the sixteen bits a note's place is kept in */
+static int maxbars(void)
+{
+    int m = (int)(65535 / FL.bar);
+    return m > FL_MAXBARS ? FL_MAXBARS : m;
+}
+/* the counted beat that begins within `width` ticks before `tick`: 1 for the bar's first, 2 for another, 0 for none */
+static int pulse_near(int32_t tick, int32_t width)
+{
+    const fl_meter *m = fl_meter_get(FL.meter);
+    int32_t in = ((tick % FL.bar) + FL.bar) % FL.bar;
+    int i;
+    for (i = 0; i < m->npulse; i++)
+        if (in >= m->pulse[i] * FL_STEP && in < m->pulse[i] * FL_STEP + width)
+            return i ? 2 : 1;
+    return 0;
+}
+int fl_seq_pulse(void)
+{
+    const fl_meter *m = fl_meter_get(FL.meter);
+    int32_t in = ((FL.tick % FL.bar) + FL.bar) % FL.bar;
+    int i = m->npulse - 1;
+    if (!FL.run)
+        return -1;
+    while (i > 0 && in < m->pulse[i] * FL_STEP)
+        i--;
+    return i;
+}
 
 /* ------------------------------------------------------------ the sections --- */
 /* The song has three sections, A, B and C. Each can have its own four loops, its own choice of what plays by itself
@@ -273,9 +301,9 @@ static int close_take(fl_track *T, int32_t now, int may_go_on)
         T->rec = 0;
         return 0;
     }
-    bars = (int)((span + FL_BAR / 2) / FL_BAR);
-    bars = clampi(bars, 1, FL_MAXBARS);
-    len = bars * FL_BAR;
+    bars = (int)((span + FL.bar / 2) / FL.bar);
+    bars = clampi(bars, 1, maxbars());
+    len = bars * FL.bar;
     rot = ((T->origin % len) + len) % len;
     for (i = 0; i < T->n; i++)
         T->ev[i].at = (uint16_t)(((int32_t)T->ev[i].at + rot) % len);
@@ -436,9 +464,9 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
         }
         if (!T->bars) {
             if (T->rec != 2) {           /* the first note: the loop's first bar is the bar it falls in */
-                int32_t o = heard - heard % FL_BAR;
-                if (heard - o > FL_BAR - FL_PPQ / 4)
-                    o += FL_BAR;
+                int32_t o = heard - heard % FL.bar;
+                if (heard - o > FL.bar - FL_PPQ / 4)
+                    o += FL.bar;
                 T->origin = o;
                 T->rec = 2;
                 T->fresh = 1;
@@ -450,7 +478,7 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
                 at = 65535;
             len = 0;
         } else {
-            len = (int32_t)T->bars * FL_BAR;
+            len = (int32_t)T->bars * FL.bar;
             at = quantise(((heard % len) + len) % len) % len;
         }
         if (T->fresh)
@@ -533,11 +561,11 @@ static void track_run(int part, int32_t t0, int32_t dt)
     fl_track *T = &FL.tr[part];
     int32_t len, p0, p1;
     if (!T->bars) {
-        if (T->rec == 2 && t0 + dt - T->origin >= FL_MAXBARS * FL_BAR)      /* as long as a loop can be */
+        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar)       /* as long as a loop can be */
             close_take(T, t0 + dt, 1);
         return;
     }
-    len = (int32_t)T->bars * FL_BAR;
+    len = (int32_t)T->bars * FL.bar;
     p0 = t0 % len;
     p1 = p0 + dt;
     if (T->done != p0)
@@ -580,27 +608,30 @@ static int band_note(char what, int lo)
     case 'F': return n + c->iv[2];
     case 'T': return n + c->iv[1];
     case 'S': return n + (c->n > 3 && c->iv[3] < 12 ? c->iv[3] : c->iv[1] == 3 ? 10 : 9);
+    case '7': return n + c->sev;
+    case '9': return n + 14;
+    case 't': return n + c->iv[1] + 12;
+    case 'e': return n + c->elev;
+    case 'v': return n + c->sev + 12;
     default: return n;
     }
 }
 static void band(int32_t t0, int32_t dt)
 {
     const fl_prog *pr = fl_prog_get(FL.prog);
+    const fl_meter *mt = fl_meter_get(FL.meter);
     int32_t t1 = t0 + dt, k;
-    if (pr->n) {
-        int32_t len = fl_prog_ticks(pr), c = t0 % len, acc = 0, sl = 0;
-        int s;
-        for (s = 0; s < pr->n; s++) {
-            sl = pr->s[s].beats * FL_PPQ;
-            if (c < acc + sl)
-                break;
-            acc += sl;
-        }
+    if (dt <= 0)
+        return;
+    if (pr->n) {                         /* the chord of the last tick of this step: when a chord's first tick lies inside
+                                            the step, the chord is there before the bass and the lead play on it */
+        int32_t c = (t1 - 1) % fl_prog_ticks(pr, FL.meter), end;
+        int s = fl_prog_step(pr, FL.meter, c, &end);
         if (s != prog_playing || FL.prog != prog_was) {
             prog_playing = (int8_t)s;
             prog_was = FL.prog;
             FL.prog_step = (int8_t)s;
-            chord_begin(2, pr->s[s].deg, 0, pr->s[s].mods, acc + sl - c, 96);
+            chord_begin(2, pr->s[s].deg, 0, pr->s[s].mods, end - c, 96);
         }
     } else if (prog_was) {
         prog_was = 0;
@@ -609,7 +640,8 @@ static void band(int32_t t0, int32_t dt)
         chord_end(2);
     }
     if (FL.fill) {                       /* a fill: its figure from where it was asked for to the end of the bar,
-                                            louder as it goes, in the beat's own swing */
+                                            louder as it goes, in the beat's own swing. Its end is the bar's end: a
+                                            shorter bar plays the last of it (a longer one its first beat twice) */
         const fl_beat *ft = fl_fill_get(fill_fig);
         int par, r, sw = fl_beat_get(FL.tr[FL_DRUMS].style)->swing;
         for (par = 0; par < 2; par++) {
@@ -617,7 +649,9 @@ static void band(int32_t t0, int32_t dt)
             k = crossed(t0, t1, 480, par ? 240 + sw : 0);
             if (k < 0)
                 continue;
-            stp = (int)((2 * k + par) % 16);
+            stp = (int)((2 * k + par) % mt->steps);
+            if (stp + 16 >= mt->steps)
+                stp += 16 - mt->steps;
             for (r = 0; r < 5 && ft->row[r].drum >= 0; r++) {
                 char ch = ft->row[r].steps[stp];
                 if (ch != '.')
@@ -628,19 +662,20 @@ static void band(int32_t t0, int32_t dt)
         const fl_beat *bt = fl_beat_get(FL.tr[FL_DRUMS].style);
         int par, r;
         for (par = 0; par < 2; par++) {
-            int stp, bar;
+            int stp, bar, left;
             k = crossed(t0, t1, 480, par ? 240 + bt->swing : 0);
             if (k < 0)
                 continue;
-            stp = (int)((2 * k + par) % 16);
-            bar = (int)((2 * k + par) / 16);
+            stp = (int)((2 * k + par) % mt->steps);
+            bar = (int)((2 * k + par) / mt->steps);
+            left = mt->steps - stp;      /* sixteenths to the bar line, this one counted */
             for (r = 0; r < 5 && bt->row[r].drum >= 0; r++) {
-                char ch = bt->row[r].steps[stp];
+                char ch = bt->row[r].steps[mt->map[stp]];
                 if (ch != '.')
                     drum_hit(bt->row[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.45f);
             }
-            if (bar % 4 == 3 && stp >= 13)       /* a fill into every fourth bar, and a crash out of it */
-                drum_hit(2, 0.4f + 0.13f * (float)(stp - 12));
+            if (bar % 4 == 3 && left <= 3)       /* a fill into every fourth bar, and a crash out of it */
+                drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
             if (bar % 4 == 0 && stp == 0 && bar > 0)
                 drum_hit(11, 0.5f);
         }
@@ -650,7 +685,7 @@ static void band(int32_t t0, int32_t dt)
         return;
     if (FL.tr[FL_BASS].style && !FL.tr[FL_BASS].mute) {
         const fl_line *ln = fl_line_get(FL.tr[FL_BASS].style);
-        char ch = ln->steps[k % 16];
+        char ch = ln->steps[mt->map[k % mt->steps]];
         if (ch != '.')
             fl_eng_note_on(FL_BASS, band_note(ch, 33), 0.85f, 2, gate(ln->gate));
     }
@@ -782,17 +817,17 @@ static void step(void)
     free_tick = (free_tick + dt) & 0x3FFFFFFF;
     if (FL.run) {
         int32_t t0 = FL.tick, t1 = t0 + dt;
-        k = crossed(t0 + 4 * FL_BAR, t1 + 4 * FL_BAR, FL_PPQ, 0);
-        if (k >= 0) {
+        k = crossed(t0 + 4 * FL.bar, t1 + 4 * FL.bar, FL_STEP, 0);       /* (a count is two bars at most) */
+        if (k >= 0 && (k = pulse_near(k * FL_STEP, 1)) != 0) {           /* a counted beat begins */
             if (fl_seq_click_on())
-                fl_eng_click((k & 3) == 0);
-            FL.beat_flash = (k & 3) == 0 ? 2 : 1;
+                fl_eng_click(k == 1);
+            FL.beat_flash = k == 1 ? 2 : 1;
         }
         if (t1 > 0) {
             int32_t s0 = t0 < 0 ? 0 : t0;
             FL.run = 2;
-            if ((FL.sec_next || FL.fill) && (k = crossed(s0, t1, FL_BAR, 0)) >= 0) {
-                int32_t at = k * FL_BAR;
+            if ((FL.sec_next || FL.fill) && (k = crossed(s0, t1, FL.bar, 0)) >= 0) {
+                int32_t at = k * FL.bar;
                 if (at > s0)
                     play(s0, at - s0);
                 if (at_line(at)) {       /* another section: it starts from its top, and so does the clock */
@@ -1090,7 +1125,7 @@ static void rec_toggle(int32_t heard)
         if (!FL.run) {
             if (FL.countin) {
                 start_reset();
-                FL.tick = -(int32_t)FL.countin * FL_BAR;
+                FL.tick = -(int32_t)FL.countin * FL.bar;
                 FL.run = 1;
             } else
                 start();
@@ -1172,13 +1207,13 @@ static void keep(int32_t heard)
         T->bars = 0;
     }
     if (T->bars) {
-        len = (int32_t)T->bars * FL_BAR;
+        len = (int32_t)T->bars * FL.bar;
         from = heard - len;
     } else {                             /* no loop yet: the phrase that led up to now (a rest of two bars ends it) */
         int32_t first = heard, o, bars;
         for (i = 0; i < count; i++) {
             const fl_mem *m = &ring[part][(w - 1u - i) % RING_N];
-            if (m->tick > heard || first - m->tick > 2 * FL_BAR || heard - m->tick > FL_MAXBARS * FL_BAR)
+            if (m->tick > heard || first - m->tick > 2 * FL.bar || heard - m->tick > maxbars() * FL.bar)
                 break;
             first = m->tick;
             got++;
@@ -1189,13 +1224,13 @@ static void keep(int32_t heard)
         }
         if (first < 0)
             first = 0;
-        o = first - first % FL_BAR;
-        if (first - o > FL_BAR - FL_PPQ / 4)
-            o += FL_BAR;
-        bars = (heard - o + FL_BAR / 2) / FL_BAR;
-        bars = clampi((int)bars, 1, FL_MAXBARS);
+        o = first - first % FL.bar;
+        if (first - o > FL.bar - FL_PPQ / 4)
+            o += FL.bar;
+        bars = (heard - o + FL.bar / 2) / FL.bar;
+        bars = clampi((int)bars, 1, maxbars());
         T->bars = (uint8_t)bars;
-        len = bars * FL_BAR;
+        len = bars * FL.bar;
         from = first - 1;
         got = 0;
     }
@@ -1507,11 +1542,50 @@ static void holds(uint32_t now, int32_t heard)
     }
 }
 
+/* The meter can change only while the song has no loops: a loop is so many bars long, and each of its notes has its
+ * place in those bars. What could still be brought back (a wiped loop, the sections given up) is let go for the same
+ * reason. The song begins its bar again, and a count its count. */
+static int notes_of(const fl_track *T);
+static void meter_apply(void) { FL.bar = (int32_t)fl_meter_get(FL.meter)->steps * FL_STEP; }
+static void meter_set(int m)
+{
+    int s, p;
+    m = clampi(m, 0, FL_NMETER - 1);
+    if (m == FL.meter)
+        return;
+    for (s = 0; s < FL_NSEC; s++)
+        for (p = 0; p < FL_NPART; p++) {
+            const fl_track *T = &sec_tr[s][p];
+            if ((FL.sec_own >> s & 1u) && (T->bars || (T->rec == 2 && notes_of(T)))) {
+                say(FL_MSG_NOMETER);
+                return;
+            }
+        }
+    for (s = 0; s < FL_NSEC; s++)
+        for (p = 0; p < FL_NPART; p++) {
+            fl_track *T = &sec_tr[s][p];
+            T->n = 0;
+            T->takes = T->undo = T->bars_was = T->full = 0;
+            T->origin = 0;
+            T->done = -1;
+        }
+    sec_lost = 0;
+    FL.meter = (uint8_t)m;
+    meter_apply();
+    if (FL.run == 1)
+        FL.tick = -(int32_t)FL.countin * FL.bar;
+    else if (FL.run == 2) {
+        start_reset();
+        FL.tick = 0;
+        FL.fill = 0;
+    }
+}
 static void set_change(int row, int d)
 {
     switch (row) {
     case FL_SET_KEY: FL.key = (uint8_t)(((FL.key + d) % 12 + 12) % 12); break;
     case FL_SET_SCALE: FL.scale = (uint8_t)clampi(FL.scale + d, 0, FL_NSCALE - 1); break;
+    case FL_SET_METER: meter_set(FL.meter + d); break;
     case FL_SET_KEYS: FL.in_key = (uint8_t)(d < 0); break;
     case FL_SET_QUANT: FL.quant = (uint8_t)clampi(FL.quant + d, 0, 3); break;
     case FL_SET_COUNT: FL.countin = (uint8_t)clampi(FL.countin + d, 0, 2); break;
@@ -1703,7 +1777,7 @@ static void lights(void)
     FL.led_btn_dim = bd;
     /* PLAY: green in time with the beat while the song runs, red while what is played is kept (the beat shows through
      * as both), red on each beat of the count; a dim green at rest */
-    k = (int)(((FL.tick % FL_PPQ) + FL_PPQ) % FL_PPQ) < FL_PPQ / 4;
+    k = pulse_near(FL.tick, FL_PPQ / 4) != 0;
     FL.led_play = (uint8_t)(FL.run == 0 ? FL_LED_GREEN_DIM
                             : FL.run == 1 ? (k ? FL_LED_RED : 0)
                             : FL.rec ? FL_LED_RED | (k ? FL_LED_GREEN : 0) : k ? FL_LED_GREEN : FL_LED_GREEN_DIM);
@@ -1728,8 +1802,8 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
             FL.drum_lit &= (uint16_t)~(1u << i);
     {                                    /* the engine's clock (GATE, PUMP): the beat of the bar; stopped, a clock
                                             that goes on, so that they go on too */
-        int32_t t = FL.run ? FL.tick + 4 * FL_BAR : free_tick;
-        fl_eng_sync((float)(t % FL_BAR) * (1.0f / (float)FL_PPQ));
+        int32_t t = FL.run ? FL.tick + 4 * FL.bar : free_tick;
+        fl_eng_sync((float)(t % FL.bar) * (1.0f / (float)FL_PPQ));
     }
     for (off = 0; off + CH <= n; off += CH) {
         while (qa_r != qa_w) {
@@ -1775,7 +1849,20 @@ static int notes_of(const fl_track *T)
 }
 int fl_seq_notes(int part) { return notes_of(&FL.tr[part]); }
 int32_t fl_seq_heard(void) { return FL.tick - lat_ticks / 2; }
-int fl_seq_countin(void) { return FL.run == 1 && FL.tick < 0 ? (int)((-FL.tick + FL_PPQ - 1) / FL_PPQ) : 0; }
+/* the counted beats that have not ended yet, the one that sounds now among them */
+int fl_seq_countin(void)
+{
+    const fl_meter *m = fl_meter_get(FL.meter);
+    int32_t left = -FL.tick, in;
+    int i, n;
+    if (FL.run != 1 || left <= 0)
+        return 0;
+    n = (int)((left - 1) / FL.bar) * m->npulse;  /* the whole bars still to come */
+    in = FL.bar - 1 - (left - 1) % FL.bar;       /* the place in the bar that is being counted */
+    for (i = 0; i < m->npulse; i++)
+        n += m->pulse[i] * FL_STEP > in;
+    return n + 1;
+}
 const char *fl_seq_style_name(int part)
 {
     int s = FL.tr[part].style;
@@ -1812,7 +1899,8 @@ static char *putn(char *d, int v)
 }
 const char *fl_seq_set_name(int row)
 {
-    static const char *const N[FL_NSET] = {"KEY", "SCALE", "KEYS", "SNAP", "COUNT IN", "CLICK", "CLICK LEVEL", "LATENCY"};
+    static const char *const N[FL_NSET] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "CLICK", "CLICK LEVEL",
+                                           "LATENCY"};
     return N[row < 0 || row >= FL_NSET ? 0 : row];
 }
 const char *fl_seq_set_value(int row, char *buf)
@@ -1823,6 +1911,7 @@ const char *fl_seq_set_value(int row, char *buf)
     switch (row) {
     case FL_SET_KEY: return fl_key_name(FL.key);
     case FL_SET_SCALE: return fl_scale_name(FL.scale);
+    case FL_SET_METER: return fl_meter_get(FL.meter)->name;
     case FL_SET_KEYS: return FL.in_key ? "IN KEY" : "PIANO";
     case FL_SET_QUANT: return Q[FL.quant & 3];
     case FL_SET_COUNT: return C[FL.countin > 2 ? 2 : FL.countin];
@@ -1886,6 +1975,7 @@ const char *fl_seq_msg_text(char *buf)
         put(d, " KEPT");
         return buf;
     case FL_MSG_SECBACK: return "OTHERS BACK";
+    case FL_MSG_NOMETER: return "WIPE THE LOOPS FIRST";
     case FL_MSG_MUTE: return FL.tr[p].mute ? "ASLEEP" : "AWAKE";
     case FL_MSG_LATCH: return "STAYS ON";
     case FL_MSG_NOUNDO: return "NOTHING THERE";
@@ -1933,7 +2023,7 @@ static int loop_load(fl_track *T, const uint8_t *b, int len)
     bars = b[n++];
     cnt = b[n] | b[n + 1] << 8;
     n += 2;
-    if (bars > FL_MAXBARS || cnt > FL_NOTES || n + cnt * 8 > len)
+    if (bars > maxbars() || cnt > FL_NOTES || n + cnt * 8 > len)
         return -1;
     T->take = 0;
     for (i = 0; i < cnt; i++) {
@@ -1941,7 +2031,7 @@ static int loop_load(fl_track *T, const uint8_t *b, int len)
         e->at = (uint16_t)(b[n] | b[n + 1] << 8);
         e->len = (uint16_t)(b[n + 2] | b[n + 3] << 8);
         e->note = b[n + 4]; e->vel = b[n + 5]; e->take = b[n + 6]; e->flags = b[n + 7] & FL_EV_MODS;
-        if (bars && e->at >= bars * FL_BAR)
+        if (bars && e->at >= bars * FL.bar)
             e->at = 0;
         if (i && e->at < T->ev[i - 1].at)
             e->at = T->ev[i - 1].at;
@@ -1968,7 +2058,9 @@ int fl_seq_save(uint8_t *b, int max)
         first++;
     b[n++] = 'F'; b[n++] = 'L'; b[n++] = 'S'; b[n++] = '1';
     b[n++] = (uint8_t)FL.tempo;
-    b[n++] = FL.key; b[n++] = FL.scale; b[n++] = FL.in_key; b[n++] = FL.quant; b[n++] = FL.countin;
+    b[n++] = FL.key; b[n++] = FL.scale; b[n++] = FL.in_key;
+    b[n++] = (uint8_t)(FL.quant | FL.meter << 4);        /* (the meter, from 1.3: older versions read the low bits only) */
+    b[n++] = FL.countin;
     b[n++] = FL.click; b[n++] = FL.click_lvl; b[n++] = FL.lat_ms;
     b[n++] = first == src ? FL.prog : FL.sec_prog[first];
     b[n++] = FL.part;
@@ -2008,7 +2100,10 @@ int fl_seq_load(const uint8_t *b, int len)
         return 0;
     n = 4;
     FL.tempo = b[n++];
-    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n++] != 0; FL.quant = b[n++] & 3;
+    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n++] != 0;
+    FL.meter = (uint8_t)((b[n] >> 4) < FL_NMETER ? b[n] >> 4 : 0);       /* (before the loops: their length is in its bars) */
+    meter_apply();
+    FL.quant = b[n++] & 3;
     FL.countin = b[n++] > 2 ? 1 : b[n - 1];
     FL.click = b[n++] > FL_CLICK_ON ? FL_CLICK_AUTO : b[n - 1];      /* (a song of 1.1 with the click on: AUTO) */
     FL.click_lvl = b[n++] > 10 ? 6 : b[n - 1]; FL.lat_ms = b[n++] > 40 ? 12 : b[n - 1];
@@ -2123,6 +2218,7 @@ void fl_seq_init(void)
         fl_eng_level(p, 22.0f / 32.0f);
     }
     FL.tempo = 120;
+    meter_apply();
     FL.in_key = 1;
     FL.countin = 1;
     FL.click = FL_CLICK_AUTO;

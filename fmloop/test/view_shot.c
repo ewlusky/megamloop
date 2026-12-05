@@ -298,6 +298,38 @@ int main(int argc, char **argv)
     tap(FL_B_PLAY);
     run_ms(600);
     shot("stopped");
+
+    /* another meter. With loops there the setup page says why it stays; a new song, then 7/8 with the progression
+     * and the bass line made for it: the long beat and the two short ones, the bar of seven in the lanes */
+    tap(FL_B_GLO);
+    turn(FL_E_SELECT, -20);
+    turn(FL_E_SELECT, FL_SET_METER);
+    turn(FL_E_PRESET, 3);
+    run_ms(200);
+    shot("meter-stays");
+    tap(FL_B_GLO);
+    add(world, 1, FL_B_HOME, 1);
+    add(world + 2.2 * FL_SR, 1, FL_B_HOME, 0);
+    run_ms(2300);
+    tap(FL_B_GLO);
+    turn(FL_E_PRESET, 3);
+    run_ms(1300);
+    shot("meter-seven");
+    turn(FL_E_SELECT, -20);
+    turn(FL_E_PRESET, 3);                /* KEY Eb: F Dorian's notes */
+    tap(FL_B_GLO);
+    turn(FL_E_ALGO, 99);
+    tap(FL_B_SEL);
+    tap(FL_B_ARP); tap(FL_B_ARP);
+    tap(FL_B_ENV);
+    for (i = 0; i < 12 && strcmp(fl_seq_style_name(FL_BASS), "CLIMB"); i++)
+        tap(FL_B_ARP);
+    tap(FL_B_PLAY);
+    run_to(3360 + 1700);
+    shot("seven-eight");
+    run_to(3 * 3360 + 2600);
+    shot("seven-eight-last-beat");
+    tap(FL_B_PLAY);
     printf("pictures: %ld frames; bands drawn head %ld, stage %ld, lanes %ld, knobs %ld; %.0f rows a frame of 240\n",
            frames, drawn[0], drawn[1], drawn[2], drawn[3], (double)rows / (double)frames);
     return 0;

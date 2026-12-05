@@ -64,7 +64,9 @@ stage are larger. Two ways, in order of work:
   guitar or a voice can be a fifth part: an audio loop that takes its length from the same bar clock, so it closes on
   the bar line as the note loops do.
 - **The host's clock.** In a DAW the tempo and the bar position come from the host; FMLOOP's clock is already in
-  ticks of the tempo (960 a beat), so following it is a matter of setting the tick from the host's position.
+  ticks of the tempo (960 a beat), so following it is a matter of setting the tick from the host's position. The
+  meter can come from the host as well: FMLOOP's four (`fl_meter` in `fl_music.c`) are tables, and a host's time
+  signature picks one or, for one FMLOOP does not have, is given a table of its own.
 - **Parameters.** Every value of every part is already a number from 0 to 1 (`fl_eng_knob`); they map straight onto
   the host's parameters for automation.
 
