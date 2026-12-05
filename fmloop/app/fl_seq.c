@@ -1149,7 +1149,7 @@ static void rec_toggle(int32_t heard)
         T->rec = 0;
         return;
     }
-    if (!FL.closing && T->rec == 2 && close_take(T, heard, 1)) {
+    if (T->rec == 2 && close_take(T, heard, !FL.closing)) {     /* (a first take always closes) */
         FL.closing = 1;
         return;
     }
@@ -1342,6 +1342,9 @@ static void wipe(int p, int quiet)
     if (!T->bars_was)
         T->n = 0;
     T->rec = 0;
+    if (p == FL.part)                    /* (a first loop that was closing is gone: REC must not end the next one as if
+                                            it were that, leaving it unclosed, its notes kept to come back later) */
+        FL.closing = 0;
     if (FL.rec && p == FL.part)
         arm(T);
     if (p == FL_CHORDS)

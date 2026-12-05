@@ -46,11 +46,43 @@ static void q_top_notes(void)
     fl_eng_dump();
 }
 
+/* REC let go early on a first loop: it closes on the bar and records on until the loop comes round. The part's loop
+ * wiped in that time: nothing is left half-closed, and the next first take closes as one should */
+static void q_wipe_while_closing(void)
+{
+    int i;
+    printf("a first loop wiped while it closes, then recorded again\n");
+    fresh();
+    tap(FL_B_SEL);
+    tap(FL_B_REC);                       /* one bar counted in */
+    while (FL.run != 2)
+        block();
+    for (i = 0; i < 6; i++)
+        key_at(i * FL_PPQ, K_F3, 100);
+    tap_at(FL_BAR + FL_BAR / 2, FL_B_REC);       /* in the middle of bar two: a two-bar loop, closing */
+    run_to(FL_BAR + FL_BAR / 2 + 200);
+    ok(FL.tr[0].bars == 2 && FL.closing, "two bars, closing", FL.tr[0].bars * 10 + FL.closing, 21);
+    hold(FL_B_SEL, 900);                 /* wiped before the loop has come round */
+    ok(FL.tr[0].bars == 0, "wiped", FL.tr[0].bars, 0);
+    ok(!FL.closing, "nothing is closing any more", FL.closing, 0);
+    ok(FL.rec && FL.tr[0].rec == 1, "REC still on, waiting for a first note", FL.rec * 10 + FL.tr[0].rec, 11);
+    run_to(4 * FL_BAR - 400);
+    for (i = 0; i < 4; i++)              /* a new first loop of one bar: four snares */
+        key_at(4 * FL_BAR + i * FL_PPQ, K_A3, 100);
+    tap_at(5 * FL_BAR - 50, FL_B_REC);
+    run_to(5 * FL_BAR + 600);
+    ok(FL.tr[0].bars == 1, "the new loop closed: one bar", FL.tr[0].bars, 1);
+    ok(fl_seq_notes(0) == 4, "its four notes, none of the wiped ones", fl_seq_notes(0), 4);
+    ok(!FL.rec && !FL.closing, "REC off", FL.rec + FL.closing, 0);
+    sorted("in order");
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
     (void)seq_test_main;
     q_top_notes();
+    q_wipe_while_closing();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else
