@@ -15,6 +15,22 @@
 const fl_band FL_BANDS[FL_NBAND] = {{0, 22}, {22, 100}, {122, 64}, {186, 54}};
 #define W FL_VIEW_W
 static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
+/* the controls as the hints name them: the FM-1's, or the VIBE FM edition's (vibe/build.sh defines FL_VIBE) */
+#ifdef FL_VIBE
+#define HINT_SETUP "A: ROW     B: CHANGE"
+#define HINT_BACK "SETUP OR RETURN: BACK"
+#define HINT_FX "A: OTHER EFFECT  RETURN: AS NEW"
+#define HINT_SECBTN {"F1", "F2", "F3", "F4"}
+#define HINT_SECBACK "RETURN 2 S: THE OTHERS BACK"
+#define HINT_SECONLY "RETURN 2 S: ONLY THIS ONE KEPT"
+#else
+#define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
+#define HINT_BACK "GLO OR HOME: BACK"
+#define HINT_FX "SELECT: OTHER EFFECT  HOME: AS NEW"
+#define HINT_SECBTN {"SEL", "ENV", "LFO", "EDIT"}
+#define HINT_SECBACK "HOME 2 S: THE OTHERS BACK"
+#define HINT_SECONLY "HOME 2 S: ONLY THIS ONE KEPT"
+#endif
 
 /* ---------------------------------------------------------------- drawing --- */
 static uint16_t *B;
@@ -353,7 +369,7 @@ static void draw_setup_rows(void)
     if (msg_live() && FL.msg == FL_MSG_NOMETER)  /* (the one word the player says on this page: why the meter stays) */
         text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_RED, 1);
     else
-        text_right(W - 8, 3, "SELECT: ROW   PRESETS: CHANGE", FL_COL_DIM, 1);
+        text_right(W - 8, 3, HINT_SETUP, FL_COL_DIM, 1);
     for (r = 0; r < FL_NSET; r++) {
         int y = 15 + r * 9, on = r == FL.setup_row;
         if (on)
@@ -583,7 +599,7 @@ static void draw_lanes(void)
         d = put(buf, "LATE BLOCKS ");
         putn(d, xruns);
         text(8, 22, buf, xruns ? FL_COL_RED : FL_COL_DIM, 1);
-        text(8, 40, "GLO OR HOME: BACK", FL_COL_DIM, 1);
+        text(8, 40, HINT_BACK, FL_COL_DIM, 1);
         text(8, 52, "THE KEYS GO ON PLAYING", FL_COL_LINE, 1);
         return;
     }
@@ -681,14 +697,14 @@ static void draw_knobs(void)
             text_mid(210, 29, "LOCKED", FL_COL_INK, 1);
         } else
             text_mid(210, 29, "FREE", FL_COL_TEXT, 1);
-        text_mid(120, 43, "SELECT: OTHER EFFECT  HOME: AS NEW", FL_COL_LINE, 1);
+        text_mid(120, 43, HINT_FX, FL_COL_LINE, 1);
         return;
     }
     if (FL.seq_held) {                   /* SEQ is held: the four part buttons are the three sections and the fill */
-        static const char *const BN[4] = {"SEL", "ENV", "LFO", "EDIT"};
+        static const char *const BN[4] = HINT_SECBTN;
         int src = fl_seq_sec_src();
         text(6, 4, "SECTIONS", FL_COL_GOLD, 1);
-        text_right(W - 6, 4, fl_seq_sec_back() ? "HOME 2 S: THE OTHERS BACK" : "HOME 2 S: ONLY THIS ONE KEPT", FL_COL_LINE, 1);
+        text_right(W - 6, 4, fl_seq_sec_back() ? HINT_SECBACK : HINT_SECONLY, FL_COL_LINE, 1);
         for (i = 0; i < 4; i++) {
             int x = i * 60, on = i < FL_NSEC ? i == FL.sec : FL.fill, next = i < FL_NSEC && FL.sec_next == i + 1;
             text_mid(x + 30, 17, BN[i], FL_COL_DIM, 1);
