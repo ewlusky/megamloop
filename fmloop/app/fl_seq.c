@@ -195,11 +195,16 @@ int fl_seq_sec_src(void) { return sec_src(); }
 /* something of the section the song is in is about to change. Whoever holds a pointer into FL.tr takes it again */
 static void own(void)
 {
+    fl_track *was = FL.tr;
+    int p;
     if (FL.sec_own >> FL.sec & 1u)
         return;
     memcpy(sec_tr[FL.sec], FL.tr, sizeof sec_tr[0]);
     FL.sec_prog[sec_src()] = FL.prog;    /* (the one it was the same as keeps its progression) */
     FL.tr = sec_tr[FL.sec];
+    for (p = 0; p < FL_NPART; p++)       /* a recording goes on in the copy: the parts it was taken from are not being
+                                            recorded (back there, a first take of nothing grew a lane for 16 bars) */
+        was[p].rec = 0;
     FL.sec_own |= (uint8_t)(1u << FL.sec);
     sec_lost &= (uint8_t)~(1u << FL.sec);        /* (what was given up here is written over now) */
 }

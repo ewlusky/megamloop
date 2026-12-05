@@ -77,12 +77,50 @@ static void q_wipe_while_closing(void)
     sorted("in order");
 }
 
+/* A section that is the same as another records into its own copy. What the copy was taken from must not keep the
+ * recording's state: back there, nothing records and no lane grows */
+static void q_rec_state_stays(void)
+{
+    int i;
+    printf("a recording in B=A leaves A's parts as they were\n");
+    fresh();
+    FL.countin = 0;
+    tap(FL_B_SEL);                       /* A: a drum loop */
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    key_at(1920, K_A3, 100);
+    tap_at(FL_BAR - 60, FL_B_REC);
+    run_to(FL_BAR + 200);
+    tap(FL_B_PLAY);
+    ok(FL.tr[0].bars == 1, "A's drum loop", FL.tr[0].bars, 1);
+    tap(FL_B_SEQ);                       /* stopped: to B at once, the same as A */
+    ok(FL.sec == 1 && fl_seq_sec_src() == 0, "in B, the same as A", FL.sec * 10 + fl_seq_sec_src(), 10);
+    tap(FL_B_ENV);                       /* the bass, recorded from a stop in B */
+    tap(FL_B_REC);
+    for (i = 0; i < 4; i++)
+        key_at(i * FL_PPQ + 30, K_C4, 200);
+    tap_at(FL_BAR - 60, FL_B_REC);
+    run_to(FL_BAR + 200);
+    ok(FL.sec_own == 3 && FL.tr[FL_BASS].bars == 1, "B is its own, with a bass loop", FL.sec_own * 10 + FL.tr[FL_BASS].bars, 31);
+    tap(FL_B_PLAY);
+    tap(FL_B_SEQ);                       /* back to A */
+    ok(FL.sec == 0 && fl_seq_sec_src() == 0, "back in A", FL.sec, 0);
+    for (i = 0; i < FL_NPART; i++)
+        ok(FL.tr[i].rec == 0 && FL.tr[i].bars == (i == 0), "A's part: not recording, its loop as it was",
+           FL.tr[i].rec * 10 + FL.tr[i].bars, i == 0);
+    tap(FL_B_PLAY);
+    run_ms(3000);
+    ok(FL.tr[FL_BASS].rec == 0 && FL.tr[FL_BASS].bars == 0, "A's bass: no first take of its own", FL.tr[FL_BASS].rec, 0);
+    tap(FL_B_PLAY);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
     (void)seq_test_main;
     q_top_notes();
     q_wipe_while_closing();
+    q_rec_state_stays();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else
