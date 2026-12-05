@@ -218,6 +218,105 @@ static void q_longest_loop(void)
     }
 }
 
+/* A song from the flash is checked by its sum only: what it says about notes, velocities and lengths may be anything
+ * a version of FMLOOP never writes. Whatever it says, the player loads it or refuses it, and then plays without a
+ * fault (the sanitizers watch), with no voice left hanging and nothing past the loops' ends */
+static void q_hostile_songs(void)
+{
+    static uint8_t song[FL_SONG_MAX], bad[FL_SONG_MAX];
+    uint32_t r = 99u;
+    int n, i, k, loaded = 0;
+    printf("songs that no FMLOOP wrote: loaded or refused, never a fault\n");
+    fresh();
+    FL.countin = 0;
+    choose(FL_CHORDS);                   /* a song with a chords loop and a lead loop */
+    tap(FL_B_REC);
+    key_at(0, K_C4, 900);
+    key_at(1920, K_A4, 900);
+    tap_at(FL_BAR - 60, FL_B_REC);
+    run_to(FL_BAR + 200);
+    choose(FL_LEAD);
+    tap(FL_B_REC);
+    for (i = 0; i < 8; i++)
+        key_at(FL_BAR + i * 480 + 20, K_C4 + (i & 3), 200);
+    tap_at(2 * FL_BAR - 60, FL_B_REC);
+    run_to(2 * FL_BAR + 300);
+    tap(FL_B_PLAY);
+    n = fl_seq_save(song, sizeof song);
+    ok(n > 100, "a song to spoil", n, 100);
+    for (k = 0; k < 300; k++) {
+        memcpy(bad, song, (size_t)n);
+        for (i = 0; i < 1 + k % 12; i++) {       /* a few bytes anywhere after the magic, to anything */
+            r = r * 1664525u + 1013904223u;
+            bad[4 + (r >> 8) % (uint32_t)(n - 4)] = (uint8_t)(r >> 24);
+        }
+        if (k % 3 == 0)                  /* and every note of every loop: notes, velocities, lengths at their worst */
+            for (i = 0; i + 8 <= n; i++)
+                if (i > 60 && (i % 8) == 3)
+                    bad[i] = (uint8_t)(r >> (i & 15));
+        fresh();
+        if (fl_seq_load(bad, k % 5 == 4 ? n / 2 : n) > 0)
+            loaded++;
+        else                             /* refused: a new song, as app.c starts one */
+            fresh();
+        ok(FL.tempo >= 40 && FL.tempo <= 240 && FL.meter < FL_NMETER && FL.part < FL_NPART && FL.prog < fl_nprog(),
+           "the settings in their ranges", FL.tempo, 120);
+        sorted("a loaded song's notes in order, inside their loops");
+        tap(FL_B_PLAY);
+        run_ms(1200);
+        for (i = 0; i < 2 * BLOCK; i++)
+            if (out[i] > 8388607 || out[i] < -8388608) {
+                ok(0, "output past full scale", out[i], 0);
+                break;
+            }
+        tap(FL_B_PLAY);
+        if (left_after(6000))            /* (a pad's LENGTH at the top: its release takes longer, but it ends) */
+            run_ms(40000);
+        ok(fl_eng_voices() == 0, "voices left after the stop", fl_eng_voices(), 0);
+    }
+    printf("  %d of 300 spoiled songs loaded, the rest refused\n", loaded);
+}
+
+/* The fill and the change of section: asked for and called off at every place in the bar, the song stopped and
+ * started under them. A fill always ends at a bar line, nothing waits once the song has stopped, and no voice hangs */
+static void q_sections_everywhere(void)
+{
+    int i, k;
+    printf("fills and section changes asked for anywhere, stopped anywhere\n");
+    fresh();
+    style_to(FL_DRUMS, "BACKBEAT");
+    style_to(FL_BASS, "EIGHTHS");
+    turn(FL_E_ALGO, 3);
+    tap(FL_B_PLAY);
+    for (k = 0; k < 60; k++) {
+        run_ms(37 * (k % 11) + 13);
+        switch (k % 5) {
+        case 0: tap(FL_B_SEQ); break;
+        case 1: seq_with(FL_B_EDIT); break;
+        case 2: seq_with(FL_B_SEL + (k % 3)); break;
+        case 3: tap(FL_B_SEQ); tap(FL_B_SEQ); break;
+        default:
+            if (k % 10 == 9) {           /* stopped under a waiting change and a fill: neither is left waiting */
+                seq_with(FL_B_EDIT);
+                tap(FL_B_SEQ);
+                tap(FL_B_PLAY);
+                ok(!FL.fill && !FL.sec_next, "stopped: no fill, no change waiting", FL.fill * 10 + FL.sec_next, 0);
+                tap(FL_B_PLAY);
+            }
+            break;
+        }
+        if (FL.fill) {                   /* a fill ends at the next bar line */
+            int32_t t0 = FL.tick;
+            for (i = 0; i < 400 && FL.fill; i++)
+                block();
+            ok(!FL.fill, "the fill ended", FL.fill, 0);
+            ok(FL.tick < t0 || FL.tick - t0 <= FL.bar + 64, "within a bar", FL.tick - t0, FL.bar);
+        }
+    }
+    tap(FL_B_PLAY);
+    ok(left_after(6000) == 0, "voices left after the stop", fl_eng_voices(), 0);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -228,6 +327,8 @@ int main(void)
     q_long_notes_stop();
     q_late_close();
     q_longest_loop();
+    q_hostile_songs();
+    q_sections_everywhere();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else
