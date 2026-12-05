@@ -1,4 +1,28 @@
-# LOOPTRON
+# FMLOOP
+
+A chip band in a loop pedal, for the **VIBE FM** and the **FM-1**. Four parts (drums, bass, chords, lead) live on
+the screen as pixel creatures. You play, press REC, and keep playing: the loop closes on the bar by itself, and you
+stack layers on top or just noodle over it. Chord keys that light up what fits, progressions, sections A, B and C
+with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-in effects you can lock.
+
+![FMLOOP](fmloop/vibe/icon.png)
+
+| Edition | Where | Manual |
+| --- | --- | --- |
+| **VIBE FM** 2.0.0, with the TAPE: a loop of a guitar or a voice from IN 1 | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
+| **FM-1** 1.4.1 (native, on fm1-base) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
+
+Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made
+with the [VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk); the FM-1 edition is a `.fwsc` package made on
+GitHub Actions.
+
+*Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
+
+The rest of this page is LOOPTRON, FMLOOP's forerunner on the VIBE FM: a loop station that records audio on four
+tape tracks. Its files are the ones at the top of this repository (`main.c`, `lt_engine.c`), and `fm1/` is its
+first FM-1 edition.
+
+## LOOPTRON, the first VIBE FM edition
 
 A chiptune loop station for **VIBE FM**, built with the VIBE FM SDK.
 
@@ -9,7 +33,7 @@ slices you can play from the pads.
 
 *Built with the VIBE FM SDK.* All sounds are synthesized by the firmware. No samples ship with it.
 
-## The first minute
+### The first minute
 
 1. **Pad 3** (or select track 3 with **A** and press **REC**): the keys now play **CHIP DRUMS**. Play a beat and press
    pad 3 again. That first loop sets the length; the tempo it makes shows top right.
@@ -25,7 +49,7 @@ slices you can play from the pads.
 No pads? Every step works with the buttons: **SHIFT + F1–F4** are the four tracks, **REC** loops the selected one.
 See [Without pads or keys](#without-pads-or-keys-vibe-box-fm-1).
 
-## Controls
+### Controls
 
 Pads 1–4 are the four tracks, like the big buttons of a loop station. Pads 5–16 are the punch-in effects.
 
@@ -55,7 +79,7 @@ Pads 1–4 are the four tracks, like the big buttons of a loop station. Pads 5�
 | **Touch** | tap a tab to open it, a track lane to select it, an effect to choose it, the waveform on CHOP to play a slice |
 | **Stage** | the four reels and the twelve effects, big (see [The stage](#the-stage)) |
 
-### Pages
+#### Pages
 
 | Page | Encoder 1 | Encoder 2 | Encoder 3 | Encoder 4 | F keys |
 |---|---|---|---|---|---|
@@ -67,7 +91,7 @@ Pads 1–4 are the four tracks, like the big buttons of a loop station. Pads 5�
 | **CHOP** (K6) | Sensitivity | Slices (auto, 4, 8, 16) | Tune | Length (SHIFT + 1: keys play) | CHOP · KEYS · SLICE · EVEN · PUNCH · SETUP |
 | **SETUP** (MENU, F6) | Input (off, line, mic, guitar) | Monitor | After rec (play, dub) | FX on (loops, all) (SHIFT: drive, volume, keys play) | UNDO CLEAR EXPORT SAVE PUNCH BACK |
 
-## The sound
+### The sound
 
 The voice copies how the old game consoles made music, without copying anyone's music: band-limited pulse waves at
 12.5, 25 and 50 % duty, the 32-step triangle, a 15-bit noise register (long and "metal" mode), two 4-bit wave tables,
@@ -87,7 +111,7 @@ legato notes, **delayed vibrato** that only starts once a note has been held (it
 
 Every value is a parameter of its track, so the DAW can automate it and the plugin's Editor shows a tab per track.
 
-## The loops
+### The loops
 
 - **Four tracks**, up to 41 s each at 48 kHz (45 s at 44.1, 20 s at 96 kHz), one level of undo/redo each.
 - **The first loop sets the length**, free, the way a loop pedal does: it starts and ends where you press. Other tracks
@@ -109,7 +133,7 @@ Every value is a parameter of its track, so the DAW can automate it and the plug
 - **After rec**: PLAY (the default) or DUB (keep layering straight away).
 - Everything goes through a gentle tape saturation on the way in and a **drive** on the master.
 
-## Punch-in effects
+### Punch-in effects
 
 Hold a pad (5–16), F5, the F keys of the FX page, or a tile on the stage. **Double-tap** any of them to latch the effect
 (the tile says LATCH); double-tap again to let it go. They work on the loops, so you can play on clean over a stutter
@@ -124,7 +148,7 @@ Hold a pad (5–16), F5, the F keys of the FX page, or a tile on the stage. **Do
 
 The beat comes from the first loop: LOOPTRON finds the tempo between 80 and 160 BPM that fits it.
 
-## Without pads or keys (VIBE Box, FM-1)
+### Without pads or keys (VIBE Box, FM-1)
 
 The VIBE Box has no pads and no keys, and the FM-1 under VIBE FM Link has keys but no pads. LOOPTRON plays completely
 without them:
@@ -139,7 +163,7 @@ without them:
 | play the chip voice | the FM-1's keys, MIDI, or **SHIFT + K1–K6** (the VIBE's play keys, in its key and scale) |
 | play slices | F2 on CHOP, then the keys from C3, or DATA + DATA push |
 
-## The stage
+### The stage
 
 Where the host can show a **stage** (SDK 23: the plugin and the web player), LOOPTRON draws a 960 × 540 picture beside
 the device: four big tape reels that turn with their loops, the beats of the first loop, and the twelve punch-in effects
@@ -147,7 +171,7 @@ as tiles. Click or touch a reel to rec / play / dub it (hold for undo, SHIFT for
 double-tap to latch. Each element says which control it stands for (PAD 1 / SHIFT+F1, PAD 5 …). The stage is never
 needed: the display and the controls do everything, and it sounds the same without it.
 
-## CHOP: auto-cut slices
+### CHOP: auto-cut slices
 
 K6, then **F1 CHOP** cuts the selected track at its hits (a transient detector; **Sensitivity** sets how many it finds,
 up to 16). **Slices** AUTO keeps the hits; 4 / 8 / 16 cut an even grid and pull each cut to a hit nearby; **F4 EVEN**
@@ -155,7 +179,7 @@ ignores the hits. On the CHOP page the pads play the slices; **F2 KEYS** lets th
 page, so you can play your own loop back as a kit and record that into another track. **Tune** and **Length** shape the
 slices.
 
-## Getting it out
+### Getting it out
 
 - **SETUP → F3 EXPORT** writes the loops' mix as a WAV (`VIBE FM/looptron/looptron mix.wav` on the card, the stick or
   the plugin's media folder).
@@ -163,7 +187,7 @@ slices.
   kept between sessions.
 - **GATE OUT** pulses on every beat of the loop; **CV OUT** follows the note you play (1 V/oct from C2).
 
-## With an M-VAVE FM-1
+### With an M-VAVE FM-1
 
 The FM-1 runs LOOPTRON as a controller through **VIBE FM Link** (its keys play the voice, its knobs are encoders 1–4,
 ALGORITHM is A, PRESETS is B, SELECT is DATA, and its buttons are the transport, F1–F6 and K1–K6). LOOPTRON draws a
@@ -175,7 +199,7 @@ There is also an **FM-1 edition** in [`fm1/`](fm1/README.md): LOOPTRON as a firm
 FM-1, with no computer and no VIBE. It is a separate build (GPL-3.0, on Dinghy) and it keeps its loops as the notes you
 played instead of as audio, because the FM-1 has no audio input and little memory.
 
-## What it does with the VIBE's own hardware
+### What it does with the VIBE's own hardware
 
 The things below are why LOOPTRON is a VIBE firmware and not an FM-1 firmware:
 
@@ -192,7 +216,7 @@ The things below are why LOOPTRON is a VIBE firmware and not an FM-1 firmware:
 
 And with an FM-1 under VIBE FM Link, the FM-1 is the controller and its screen shows LOOPTRON's own picture.
 
-## What it uses of the VIBE
+### What it uses of the VIBE
 
 Audio inputs (guitar, mic or line, Hi-Z on the VIBE), the 480 × 320 screen, 16 RGB pads, the four encoders, the pedal
 jack (switch and expression), GATE OUT and CV OUT, the DAW's transport (PLAY starts the loops from the top, STOP stops
@@ -200,7 +224,7 @@ them), latency-compensated recording (SDK 5), the mixer convention (SDK 11: `mix
 `mix_select`), media export (SDK 13), touch (SDK 18/29), FOCUS (SDK 10), the stage (SDK 23), the FM-1's screen through Link (SDK 24/25),
 two flows (SDK 5), and about 40 MB of loop memory.
 
-## Build
+### Build
 
 ```sh
 cp -r looptron <your vibe-fm-sdk checkout>/
@@ -211,7 +235,7 @@ node tools/vibe-check.mjs build/looptron.wasm
 Drop `looptron.wasm` onto the device in the Playground (https://play.thefirmwarehub.com/), or `looptron.zip` onto the
 VIBE FM plugin window.
 
-## What was tested, and what was not
+### What was tested, and what was not
 
 - 1.1.1: decay, release, glide and the drums' tails now last as long as their values say, at every sample rate. The
   SDK's `vd_coef` cut every time over about a quarter of a second short (a 0.70 s crash rang 0.18 s at 48 kHz and
@@ -227,6 +251,6 @@ VIBE FM plugin window.
 - Known limits: one undo level per track. Holding the pedal to undo while a track is playing undoes the overdub that the
   press itself started, not the layer before it.
 
-## Licence
+### Licence
 
 MIT – see `LICENSE`. The VIBE FM SDK is Apache-2.0.

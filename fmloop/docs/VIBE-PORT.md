@@ -2,7 +2,13 @@
 
 FMLOOP was built for the FM-1 first, in a shape that lets the VIBE FM edition (LOOPTRON, at the top of this
 repository) take it over later. This page says what moves as it is, what needs a second look, and what the VIBE FM
-has that the FM-1 does not. Nothing here is built yet.
+has that the FM-1 does not.
+
+**Built: FMLOOP for the VIBE FM 2.0.0 is in [`vibe/`](../vibe/README.md).** It took way 1 of "The picture" (the
+FM-1's picture at 1:1 on the left of the screen, three times as large on the stage) and kept the engine at 44.1 kHz
+with a converter to the host's rate, in place of making the rate a value. Sections are on F1 to F4, the twelve
+first effects on pads 5 to 16, and it adds what this page did not plan: the TAPE, a loop of IN 1 in whole bars. The
+rest of this page is the plan as it was written.
 
 ## What moves as it is
 

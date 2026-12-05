@@ -4,6 +4,8 @@
 #   host     the app in fm1-base's host simulator on the runner: the scripts in fmloop/app/tests press the buttons and
 #            the keys, the log says what was checked, the screenshots are in the log as base64 PNG
 #   package  the real thing: fmloop/out/fmloop-fm1-<version>.fwsc, identity FM-1_952
+#   vibe     the VIBE FM edition (fmloop/vibe/): built with the VIBE FM SDK at a fixed commit and Zig 0.13.0 (from
+#            PyPI, at its pinned version), then the SDK's own vibe-check; the .wasm and .zip are kept as an artifact
 # Built with fm1-base (github.com/charlesvestal/fm1-base, MPL-2.0) at the commit fmloop/build.sh pins, and the
 # felucca-bsp commit that fm1-base pins. The toolchain is fetched by fm1-base's own tools/setup_toolchain.sh, every
 # download checked against the hashes in its tools/toolchain.lock: JieLi's Linux toolchain from JieLi's server, three
@@ -25,6 +27,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  vibe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: The VIBE FM SDK (pinned) and Zig 0.13.0
+        run: |
+          git clone -q https://github.com/Vibe-FM-SDK/vibe-fm-sdk.git "$RUNNER_TEMP/sdk"
+          git -C "$RUNNER_TEMP/sdk" checkout -q 1c7b938cc89b9ac505b376161244a4d4249eefec
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q ziglang==0.13.0
+          echo "ZIG=$("$RUNNER_TEMP/venv/bin/python" -c 'import ziglang, os; print(os.path.join(os.path.dirname(ziglang.__file__), "zig"))')" >> "$GITHUB_ENV"
+
+      - name: Build it, then vibe-check
+        run: sh fmloop/vibe/build.sh "$RUNNER_TEMP/sdk" check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fmloop-vibe
+          path: fmloop/out/vibe/
+
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

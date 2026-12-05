@@ -1,0 +1,12 @@
+{
+  "name": "FMLOOP",
+  "version": "2.0.0",
+  "author": "Evan",
+  "description": "A chiptune loop station with a band that plays along: four parts as pixel creatures, a chord synth whose keys light up what fits, chord progressions, sections A B C with fills, odd meters, a Mega Man lead with late vibrato and glide, sixteen punch-in effects you can lock, and a TAPE that loops your guitar or voice from IN 1 in time with the band.",
+  "license": "MIT",
+  "touch": "drag",
+  "stage": {
+    "w": 1200,
+    "h": 720
+  }
+}

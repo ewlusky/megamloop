@@ -1958,6 +1958,9 @@ static void fx_chain(float *l, float *r)
     }
 }
 
+#ifdef FL_VIBE
+void fl_vibe_tape(float *l, float *r, float *verb_in, int n);
+#endif
 static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
@@ -2059,6 +2062,10 @@ static void chunk(float *l, float *r)
         if (pp->peak < 0.0005f)
             pp->peak = 0.0f;
     }
+#ifdef FL_VIBE
+    fl_vibe_tape(l, r, verb_in, CH);    /* the VIBE FM edition's fifth part: an audio loop of what came in at IN 1, played
+                                           here so that the room, the echo and the punch-in effects take it too */
+#endif
 
     /* the echo. ECHO throws the whole music into it, with a TIME, a FEEDBACK and a TONE of its own; let go, the
      * echo keeps that time for three seconds (the tail rings in it), then it is the lead's three sixteenths again */

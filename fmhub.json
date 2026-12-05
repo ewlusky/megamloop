@@ -1,0 +1,13 @@
+{
+  "what": "A chip band in a loop pedal: four pixel creatures (drums, bass, chords, lead), chord keys that light up what fits, progressions, sections A B C with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-in effects you can lock. On the VIBE FM it also loops a guitar from IN 1.",
+  "displayname": "FMLOOP",
+  "author": "Evan",
+  "kinds": [
+    "groove",
+    "chords"
+  ],
+  "cheat": "https://github.com/ewlusky/megamloop/blob/main/fmloop/vibe/README.md",
+  "image": "fmloop/vibe/card.png",
+  "color": "#FFD166",
+  "sounds": "none"
+}
