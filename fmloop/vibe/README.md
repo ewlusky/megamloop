@@ -122,6 +122,9 @@ The script copies this folder and FMLOOP's player (`fmloop/app/fl_*.c`, with `FL
 builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, and
 the engine calls the TAPE after the four parts.
 
+GitHub builds it the same way on every push (the `vibe` job of `.github/workflows/fmloop-build.yml`, with the SDK at a
+fixed commit) and runs `vibe-check`; the `.wasm` and `.zip` are kept with the run.
+
 What was checked for 2.0.0:
 
 - `vibe-check`: passes. The audio takes about 1.5 % of a block on average and under 8 % at the 99.9th percentile, the stage
