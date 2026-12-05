@@ -31,9 +31,14 @@ static void q_top_notes(void)
         tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP); tap(FL_B_OCTUP);
         setup_row(FL_SET_KEY, 6);        /* F#: the white keys go up to the F# scale's fifth, above G */
         ok(FL.key == 6, "KEY F#", FL.key, 6);
+        fl_eng_heard = hear_note;
+        nhd = 0;
         key_now(26, 1);                  /* G5, the top key */
         run_ms(300);
         key_now(26, 0);
+        ok(nhd == 1 && (hd[0].a & 255) <= 120 && (hd[0].a & 255) % 12 == 1, "the top key: C#, the F# scale's fifth",
+           hd[0].a & 255, 109);
+        fl_eng_heard = 0;
         ok(left_after(3000) == 0, p == FL_BASS ? "bass: the top key let go, a voice left" : "lead: the top key let go, a voice left",
            fl_eng_voices(), 0);
     }
@@ -44,9 +49,21 @@ static void q_top_notes(void)
     key_now(K_GS4, 1); run_ms(60); key_now(K_GS4, 0); run_ms(100);       /* G#4 twice: ADD9 stays on */
     key_now(K_GS4, 1); run_ms(60); key_now(K_GS4, 0); run_ms(200);
     ok(FL.mods_latch == FL_M_ADD9, "ADD9 latched", FL.mods_latch, FL_M_ADD9);
+    fl_eng_heard = hear_note;
+    nhd = 0;
     key_now(K_C5, 1);                    /* C5: Cadd9, its ninth on top */
     run_ms(300);
     key_now(K_C5, 0);
+    {
+        int i, pcs = 0, out = 0;
+        for (i = 0; i < nhd; i++)
+            if (hd[i].what == 0 && (hd[i].a >> 8) == FL_CHORDS) {
+                pcs |= 1 << ((hd[i].a & 255) % 12);
+                out += (hd[i].a & 255) > 120;
+            }
+        ok(pcs == FL.chord.pcs && !out, "Cadd9 at the top: its notes are the ones lit, D among them", pcs, FL.chord.pcs);
+    }
+    fl_eng_heard = 0;
     ok(left_after(4000) == 0, "chords: Cadd9 at the top let go, a voice left", fl_eng_voices(), 0);
     fl_eng_dump();
 }
