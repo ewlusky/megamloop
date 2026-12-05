@@ -6,7 +6,7 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.3.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+**Status: version 1.4.** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
 it passes its checks here and in fm1-base's simulator, and its package runs in the
@@ -18,7 +18,9 @@ the bar line with their fills, and a song with two sections is back after a rest
 7/8, and mends a fault of every version before it: now and then the bass played the last chord's root on the first
 note of a bar. It passes its checks here (the player's 492) and in fm1-base's simulator (six scripts, 273 checks),
 and its package runs in the FM-1 emulator: with METER at 7/8 the band plays HIDEOUT with the bass line CLIMB, the
-click and the picture count long, short, short. None of 1.1, 1.2 and 1.3 has been on the hardware yet. The table
+click and the picture count long, short, short. Version 1.4 makes the lead sing like a Mega Man lead: a deeper vibrato
+that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
+lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
@@ -56,6 +58,13 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 A part's button chooses it; pressed when it is already chosen, it mutes or unmutes the part; held, it wipes the
 part's loop (REC held brings it back).
+
+**The lead sings like a Mega Man lead.** Hold a note and, a sixth of a second later, a vibrato comes in (KNOB 2;
+halfway, where HERO starts, it swings about half a semitone either way; past halfway a tremolo joins it, so the
+level wobbles too). Each new note slides in from the last one (KNOB 3, GLIDE; HERO starts with a short, quick
+slide). Play legato, the next key down before the last is up, and the same voice slides on and its vibrato waits
+again, as on a new note. A note after a rest of a second and a half or more starts clean, without a slide. Turn
+KNOB 2 or KNOB 3 to the left to switch either off.
 
 **The creatures.** An empty part is an egg. Its first loop hatches it, more layers make it grow, muting puts it to
 sleep, wiping turns it back into an egg. A creature jumps when its part makes a sound, and only then.
@@ -338,7 +347,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 3 | chords | MOTION | still to swirling |
 | KNOB 4 | chords | SPACE | the reverb |
 | KNOB 1 | lead | TONE | thin to full |
-| KNOB 2 | lead | VIBRATO | how deep the late vibrato goes |
+| KNOB 2 | lead | VIBRATO | the late vibrato: deeper as it turns, and past halfway a tremolo joins in |
 | KNOB 3 | lead | GLIDE | how slowly a note slides to the next |
 | KNOB 4 | lead | ECHO | the echo, in time with the tempo |
 | white keys | drums | PADS | the sixteen drums |

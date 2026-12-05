@@ -107,12 +107,60 @@ static double loud_of(const int32_t *b, int from, int to)
     }
     return sqrt(best / w);
 }
+static double db(double x);
 static void check(int ok, const char *what, const char *name, double got, double limit)
 {
     if (!ok) {
         fails++;
         printf("  FAIL %s: %s is %.4f (limit %.4f)\n", name, what, got, limit);
     }
+}
+/* a pulse's frequency over a short window: its rising crossings of the window's mean, from the first to the last */
+static double freq_at(const int32_t *b, int from, int n)
+{
+    double mean = 0, t0 = -1, t1 = -1;
+    int i, cross = 0;
+    for (i = 0; i < n; i++)
+        mean += b[2 * (from + i)];
+    mean /= n;
+    for (i = 1; i < n; i++) {
+        double y0 = b[2 * (from + i - 1)] - mean, y1 = b[2 * (from + i)] - mean;
+        if (y0 < 0 && y1 >= 0) {
+            double t = i - 1 + y0 / (y0 - y1);
+            if (t0 < 0) t0 = t;
+            t1 = t;
+            cross++;
+        }
+    }
+    return cross > 1 ? FL_SR * (cross - 1) / (t1 - t0) : 0;
+}
+/* the widest a note strays from want, in cents, over windows of 12 ms between two times */
+static double stray(const int32_t *b, double s0, double s1, int note)
+{
+    double want = 440.0 * pow(2.0, (note - 69) / 12.0), worst = 0, t;
+    int w = FL_SR * 12 / 1000;
+    for (t = s0; t + 0.012 <= s1; t += 0.006) {
+        double f = freq_at(b, (int)(t * FL_SR), w), c = f > 0 ? 1200.0 * log2(f / want) : 9999;
+        if (fabs(c) > fabs(worst)) worst = c;
+    }
+    return worst;
+}
+/* how far the level swings, in dB, over windows of 20 ms between two times */
+static double swing(const int32_t *b, double s0, double s1)
+{
+    double lo = 1e30, hi = 0, t;
+    int w = FL_SR / 50, k;
+    for (t = s0; t + 0.02 <= s1; t += 0.01) {
+        double sq = 0;
+        for (k = 0; k < w; k++) {
+            double x = b[2 * ((int)(t * FL_SR) + k)] / 8388608.0;
+            sq += x * x;
+        }
+        sq = sqrt(sq / w);
+        if (sq < lo) lo = sq;
+        if (sq > hi) hi = sq;
+    }
+    return db(hi) - db(lo);
 }
 static double db(double x) { return x > 1e-9 ? 20.0 * log10(x) : -180.0; }
 
@@ -487,6 +535,64 @@ int main(int argc, char **argv)
                        (c - base) / base * 100.0);
             }
         }
+    }
+
+    /* ---- the lead as a Mega Man lead: a late vibrato, a slide into each note, a tremolo past halfway ---- */
+    {
+        const int S = FL_SR;
+        double c;
+        fl_eng_init();
+        fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
+        fl_eng_knob(FL_LEAD, 3, 0.0f);                              /* but no echo: its copies would cross the line too */
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S * 6 / 5);
+        c = stray(buf, 0.03, 0.14, 72);
+        check(fabs(c) < 6, "cents astray before the vibrato arrives", "HERO late vibrato", c, 6);
+        c = stray(buf, 0.40, 1.10, 72);
+        check(fabs(c) > 30 && fabs(c) < 60, "the vibrato's widest swing in cents", "HERO late vibrato", c, 45);
+        printf("lead: HERO's vibrato swings %.0f cents once it arrives\n", fabs(c));
+        c = swing(buf, 0.60, 1.15);
+        check(c < 1.5, "the level's swing in dB with the vibrato halfway", "HERO no tremolo", c, 1.5);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        render(buf, S / 10);
+        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);                    /* a fifth up, a tenth of a second later */
+        render(buf, S / 5);
+        c = stray(buf, 0.0, 0.012, 79);
+        check(c < -150, "cents below the new note at its start", "HERO slide", c, -150);
+        c = stray(buf, 0.10, 0.15, 79);
+        check(fabs(c) < 10, "cents astray once the slide is done", "HERO slide", c, 10);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);                    /* legato: the same voice slides back down */
+        render(buf, S);
+        c = stray(buf, 0.08, 0.15, 72);
+        check(fabs(c) < 10, "cents astray after a legato slide, before the vibrato comes back", "HERO legato", c, 10);
+        c = stray(buf, 0.40, 0.95, 72);
+        check(fabs(c) > 30, "the vibrato's swing after a legato slide", "HERO legato", c, 30);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        render(buf, S * 2);                                          /* a rest of two seconds */
+        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);
+        render(buf, S / 10);
+        c = stray(buf, 0.0, 0.03, 79);
+        check(fabs(c) < 10, "cents astray at the start of a note after a long rest", "HERO no slide after a rest", c, 10);
+        fl_eng_note_off(FL_LEAD, 79, 0);
+        fl_eng_knob(FL_LEAD, 1, 1.0f);                               /* the vibrato knob all the way: a tremolo too */
+        render(buf, S * 2);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S * 6 / 5);
+        c = swing(buf, 0.60, 1.15);
+        check(c > 4, "the level's swing in dB with the vibrato knob all the way", "HERO tremolo", c, 4);
+        printf("lead: with KNOB 2 all the way the level swings %.1f dB\n", c);
+        fl_eng_knob(FL_LEAD, 1, 0.0f);
+        fl_eng_knob(FL_LEAD, 2, 0.0f);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        render(buf, S * 2);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S);
+        c = stray(buf, 0.03, 0.95, 72);
+        check(fabs(c) < 6, "cents astray with KNOB 2 and KNOB 3 to the left", "HERO plain", c, 6);
+        c = swing(buf, 0.60, 0.95);
+        check(c < 1.0, "the level's swing in dB with KNOB 2 to the left", "HERO plain", c, 1.0);
+        fl_eng_all_off(FL_LEAD);
+        render(buf, S);
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
