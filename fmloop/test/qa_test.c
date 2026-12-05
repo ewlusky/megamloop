@@ -158,6 +158,38 @@ static void q_long_notes_stop(void)
     ok(left_after(800) == 0, "let go: silent", fl_eng_voices(), 0);
 }
 
+/* A first loop closed on its line: REC tapped on the "one" acts when it is let go, a moment after the line, when the
+ * loop's second pass has begun. Its first notes must still be heard on that pass (a little late), not left out; and
+ * nothing twice. The same when another part is chosen on the line (the recording goes with the hand) */
+static void q_late_close(void)
+{
+    static const int AT[5] = {-200, 0, 40, 140, 300};
+    int k, i;
+    printf("a first loop closed on the line: its downbeat is heard the first time round\n");
+    for (k = 0; k < 6; k++) {
+        fresh();
+        fl_eng_heard = hear_note;
+        nhd = 0;
+        choose(FL_DRUMS);
+        tap(FL_B_REC);                   /* one bar counted in, then a kick on each beat of two bars */
+        for (i = 0; i < 8; i++)
+            key_at(i * FL_PPQ, K_F3, 100);
+        if (k < 5)
+            tap_at(2 * FL_BAR + AT[k], FL_B_REC);
+        else
+            tap_at(2 * FL_BAR + 40, FL_B_ENV);   /* the bass chosen on the line: the drums' loop closes there */
+        run_to(4 * FL_BAR + 100);
+        ok(FL.tr[FL_DRUMS].bars == 2, "a two-bar loop", FL.tr[FL_DRUMS].bars, 2);
+        ok(count_heard(1, 0, 2 * FL_BAR, 4 * FL_BAR) == 8, k < 5 ? "kicks heard on the first pass (REC near the line)"
+           : "kicks heard on the first pass (ENV on the line)", count_heard(1, 0, 2 * FL_BAR, 4 * FL_BAR), 8);
+        ok(heard(1, 0, 2 * FL_BAR, 0)->tick - 2 * FL_BAR < 600, "the downbeat, at most a little late",
+           heard(1, 0, 2 * FL_BAR, 0)->tick - 2 * FL_BAR, 0);
+        run_to(6 * FL_BAR - 100);        /* the second pass as it always was */
+        ok(count_heard(1, 0, 4 * FL_BAR, 6 * FL_BAR) == 8, "kicks heard on the second pass", count_heard(1, 0, 4 * FL_BAR, 6 * FL_BAR), 8);
+        fl_eng_heard = 0;
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -166,6 +198,7 @@ int main(void)
     q_wipe_while_closing();
     q_rec_state_stays();
     q_long_notes_stop();
+    q_late_close();
     if (fails)
         printf("qa: %d of %d checks FAILED\n", fails, checks);
     else

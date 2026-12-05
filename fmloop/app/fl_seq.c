@@ -299,10 +299,16 @@ static void take_begin(fl_track *T)
 }
 /* a first take becomes a loop: its length is the nearest whole number of bars to what was played, and its notes are
  * turned so that the loop's bar one falls on a bar one of the song. Returns 1 when REC was let go before the last
- * bar was over: the recording then runs on until the loop comes round */
-static int close_take(fl_track *T, int32_t now, int may_go_on)
+ * bar was over: the recording then runs on until the loop comes round.
+ * plays_on: the song plays on here (REC, another part chosen, the longest loop reached). A loop closed a moment after
+ * its line (REC acts when it is let go: tapped on the "one", that is a tenth of a second later) has already begun its
+ * second pass, and the playhead was past its first notes when it became a loop: they are played now, a little late,
+ * not left out (the downbeat of every loop closed on the beat was silent the first time round) */
+static void fire(int part, fl_ev *e);
+#define CATCH_MS 250                     /* how late a note may still come: later than that, it waits for the next pass */
+static int close_take(fl_track *T, int32_t now, int may_go_on, int plays_on)
 {
-    int32_t span = now - T->origin, len, rot, end;
+    int32_t span = now - T->origin, len, rot, end, late;
     int i, j, bars, any = 0;
     for (i = 0; i < T->n; i++)
         any |= !(T->ev[i].flags & FL_EV_HIDE);
@@ -313,6 +319,11 @@ static int close_take(fl_track *T, int32_t now, int may_go_on)
     bars = (int)((span + FL.bar / 2) / FL.bar);
     bars = clampi(bars, 1, maxbars());
     len = bars * FL.bar;
+    late = (FL.tick > now ? FL.tick : now) - T->origin - len;     /* how far the playhead is into the second pass */
+    if (plays_on && late > 0 && late <= CATCH_MS * FL.tempo * 16 / 1000)
+        for (i = 0; i < T->n; i++)
+            if (T->ev[i].at < late)      /* (a note played after the line lies at len or more: it was heard then) */
+                fire((int)(T - FL.tr), &T->ev[i]);
     rot = ((T->origin % len) + len) % len;
     for (i = 0; i < T->n; i++)
         T->ev[i].at = (uint16_t)(((int32_t)T->ev[i].at + rot) % len);
@@ -574,7 +585,7 @@ static void track_run(int part, int32_t t0, int32_t dt)
     int32_t len, p0, p1;
     if (!T->bars) {
         if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar)       /* as long as a loop can be */
-            close_take(T, t0 + dt, 1);
+            close_take(T, t0 + dt, 1, 1);
         return;
     }
     len = (int32_t)T->bars * FL.bar;
@@ -760,7 +771,7 @@ static void section_go(int s, int32_t at)
             note_end(&held[i].ref, at);
     for (p = 0; p < FL_NPART; p++) {
         if (FL.tr[p].rec == 2)
-            close_take(&FL.tr[p], at, 0);
+            close_take(&FL.tr[p], at, 0, 0);
         FL.tr[p].rec = 0;
     }
     if (FL.closing) {
@@ -1154,7 +1165,7 @@ static void rec_toggle(int32_t heard)
         T->rec = 0;
         return;
     }
-    if (T->rec == 2 && close_take(T, heard, !FL.closing)) {     /* (a first take always closes) */
+    if (T->rec == 2 && close_take(T, heard, !FL.closing, 1)) {     /* (a first take always closes) */
         FL.closing = 1;
         return;
     }
@@ -1167,7 +1178,7 @@ static void part_select(int p, int32_t heard)
     if (FL.rec) {                        /* the recording goes with the hand */
         fl_track *T = &FL.tr[FL.part];
         if (T->rec == 2)
-            close_take(T, heard, 0);
+            close_take(T, heard, 0, 1);
         T->rec = 0;
         FL.closing = 0;
         arm(&FL.tr[p]);
@@ -1187,7 +1198,7 @@ static void transport(int32_t heard)
     }
     for (p = 0; p < FL_NPART; p++) {
         if (FL.tr[p].rec == 2)
-            close_take(&FL.tr[p], heard, 0);
+            close_take(&FL.tr[p], heard, 0, 0);
         FL.tr[p].rec = 0;
     }
     FL.rec = 0;
@@ -1290,7 +1301,7 @@ static void undo(int32_t heard)
             return;
         }
         if (T->rec == 2)
-            close_take(T, heard, 0);
+            close_take(T, heard, 0, 0);
         T->rec = 0;
         FL.rec = 0;
         FL.closing = 0;
