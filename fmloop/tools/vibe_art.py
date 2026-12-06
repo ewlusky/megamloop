@@ -20,7 +20,7 @@ def creature(px, text, part, x0, y0, s):
         for xx, ch in enumerate(row):
             col = {"k": P["INK"], "a": pal[0], "b": pal[1], "c": pal[2], "e": P["WHITE"], "p": P["INK"],
                    "m": P["MOUTH"], "n": P["MOUTH"], "w": P["WHITE"], "x": pal[3], "y": pal[4], "t": P["WHITE"],
-                   "o": pal[3]}.get(ch)
+                   "o": pal[3], "g": 0xFFC93C, "r": 0xE23A4F, "h": 0x3C3F5C}.get(ch)
             if col is not None:
                 for a in range(s):
                     for c in range(s):
@@ -47,6 +47,9 @@ def scene(w, h, s, ground):
     for part, t in enumerate(grown):
         cw, ch = sizes[part]
         creature(px, t, part, x, ground - ch * s, s)
+        hat = G.HATS[part]                 # grown up: each wears the hat it earns by playing
+        hw, hh = len(G.rows(hat)[0]), len(G.rows(hat))
+        creature(px, hat, part, x + (cw - hw) * s // 2, ground - ch * s + (G.body_top(t) - hh + 1) * s, s)
         x += cw * s + gap
     return img
 

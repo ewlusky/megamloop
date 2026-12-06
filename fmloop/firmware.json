@@ -5,7 +5,7 @@
   "author": "Evan (ewlusky)",
   "license": "MIT",
   "tagline": "a chord synth and loop station with a band of pixel creatures",
-  "description": "A loop station you play like a loop pedal: press REC, hear one bar counted in, play, and the loop closes on the bar line. Four parts (drums, bass, chords, lead), each a pixel creature that hatches with its first loop and grows with every layer. On the chord part each white key is a chord of your key and the black keys change it; lit keys show which notes fit. Thirty chord progressions, a band that plays itself in 4/4, 3/4, 5/4 or 7/8, three song sections with drum fills between them, and sixteen effect keys from a pool of twenty-four: hold one and the knobs are its own, knob 4 locks it.",
+  "description": "A loop station you play like a loop pedal: press REC, hear one bar counted in, play, and the loop closes on the bar line. Four parts (drums, bass, chords, lead), each a pixel creature that hatches, grows, wears what its knobs do and earns a hat. Every sound has four knobs of its own, chip and Mega Drive FM alike. White keys are chords, eleven black keys change them; lit keys show what fits. Thirty-six progressions, a band in 4/4, 3/4, 5/4 or 7/8, sections with fills, a note editor, and sixteen lockable effect keys.",
   "tags": ["groovebox", "synth", "chords"],
   "install": "https://evanlusky.com/fm1/native/",
   "site": "https://github.com/ewlusky/megamloop",

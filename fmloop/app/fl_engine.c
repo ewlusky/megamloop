@@ -226,16 +226,17 @@ static const fl_patch BASSES[] = {
      .kr = K4(CUTOFF, RESO, LENGTH, GLIDE)},
     {.name = "FM BASS", .wa = W_FM, .wb = W_SINE, .pw = 0.5f, .ratio = 1, .fm = 3.2f, .fm_dec = 0.12f,
      .att = 0.001f, .dec = 0.50f, .sus = 0.60f, .rel = 0.05f, .vib_rate = 5, .level = 0.306f, .kr = K4(FM, LENGTH, GLIDE, DRIVE)},
-    {.name = "SLAP", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 4.2f, .fm_dec = 0.07f, .fb = 0.18f,
-     .att = 0.001f, .dec = 0.35f, .sus = 0.45f, .rel = 0.05f, .vib_rate = 5, .level = 0.342f, .kr = K4(FM, FEEDBACK, LENGTH, GLIDE)},
-    {.name = "SEGA BASS", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 1.9f, .fm_dec = 0.30f, .fb = 0.30f,
-     .att = 0.001f, .dec = 0.60f, .sus = 0.70f, .rel = 0.06f, .vib_rate = 5, .level = 0.323f, .kr = K4(HARMONIC, FEEDBACK, LENGTH, DRIVE)},
     {.name = "OCTAVE", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.50f, .ratio = 2, .mix = 0.5f,
      .att = 0.001f, .dec = 0.35f, .sus = 0.65f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .level = 0.252f,
      .kr = K4(BLEND, WIDTH, LENGTH, GLIDE)},
     {.name = "PLUCK", .wa = W_PULSE, .wb = W_SAW, .pw = 0.30f, .ratio = 1, .detune = 5, .mix = 0.6f,
      .att = 0.001f, .dec = 0.35f, .sus = 0.0f, .rel = 0.10f, .filt = F_LP, .cut = 60, .reso = 0.35f, .fenv = 40,
      .fdec = 0.10f, .ktrack = 0.4f, .vib_rate = 5, .drive = 0.10f, .level = 0.357f, .kr = K4(CUTOFF, BITE, LENGTH, DRIVE)},
+    /* (a song keeps a sound by its place in the list: new ones go at the end) */
+    {.name = "SLAP", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 4.2f, .fm_dec = 0.07f, .fb = 0.18f,
+     .att = 0.001f, .dec = 0.35f, .sus = 0.45f, .rel = 0.05f, .vib_rate = 5, .level = 0.342f, .kr = K4(FM, FEEDBACK, LENGTH, GLIDE)},
+    {.name = "SEGA BASS", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 1.9f, .fm_dec = 0.30f, .fb = 0.30f,
+     .att = 0.001f, .dec = 0.60f, .sus = 0.70f, .rel = 0.06f, .vib_rate = 5, .level = 0.323f, .kr = K4(HARMONIC, FEEDBACK, LENGTH, DRIVE)},
     {.name = "ZAP BASS", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.25f, .ratio = 1,
      .att = 0.001f, .dec = 0.30f, .sus = 0.50f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .sweep = 14, .sweep_t = 0.03f,
      .level = 0.258f, .kr = K4(SWEEP, WIDTH, LENGTH, BITS)},
@@ -797,6 +798,17 @@ int fl_eng_knob_job(int part, int idx, int k)
 const char *fl_eng_job_name(int job) { return job >= 0 && job < KR_N ? KR_NAME[job] : ""; }
 const char *fl_eng_job_what(int job) { return job >= 0 && job < KR_N ? KR_WHAT[job] : ""; }
 const char *fl_eng_knob_name(int part, int k) { return KR_NAME[P[part].kr[k & 3]]; }
+int fl_eng_knob_look(int part, int k)
+{
+    switch (P[part].kr[k & 3]) {
+    case KR_VIBRATO: case KR_TREMOLO: case KR_MOTION: case KR_PWM: return FL_LOOK_SWAY;
+    case KR_ECHO: case KR_ROOM: return FL_LOOK_GHOST;
+    case KR_DRIVE: case KR_BITS: case KR_FEEDBACK: case KR_RESO: return FL_LOOK_GRIT;
+    case KR_LENGTH: case KR_ATTACK: case KR_RELEASE: case KR_SNAP: case KR_PITCH: return FL_LOOK_HOP;
+    case KR_GLIDE: case KR_SWEEP: case KR_ARP: case KR_SPEED: case KR_VIBWAIT: return FL_LOOK_TRAIL;
+    default: return FL_LOOK_COLOUR;
+    }
+}
 const char *fl_eng_knob_word(int part, int k)
 {
     int r = P[part].kr[k & 3], i = (int)(P[part].knob[k & 3] * 7.99f);

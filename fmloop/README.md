@@ -6,7 +6,11 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.4.1, the release: 1.4 with the fixes of a QA pass (listed at the end).** Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+**Status: version 1.5, made from the wishes of the first playtest (listed at the end, "Changes in 1.5"):** every
+sound has four knobs of its own, new chip and Mega Drive FM sounds, eleven chord changes on the eleven black keys, a
+note editor, a loop length you can set, progressions of up to eight chords, creatures that show their knobs and earn
+hats, and a scene for each section. It passes its checks here and in fm1-base's simulator; it has not been on the
+hardware. Version 1.4.1 was the release before it. Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
 it passes its checks here and in fm1-base's simulator, and its package runs in the
@@ -54,7 +58,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
 | SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT |
-| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, SLAP, SEGA BASS, OCTAVE, PLUCK, ZAP BASS |
+| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB |
 | EDIT | LEAD | notes, one at a time, with glide and a vibrato that arrives late | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER |
 
@@ -91,10 +95,10 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 | bass | SAW BASS | CUTOFF | BITE | GLIDE | DRIVE |
 | bass | RUBBER | CUTOFF | RESO | LENGTH | GLIDE |
 | bass | FM BASS | FM | LENGTH | GLIDE | DRIVE |
-| bass | SLAP | FM | FEEDBACK | LENGTH | GLIDE |
-| bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
 | bass | OCTAVE | BLEND | WIDTH | LENGTH | GLIDE |
 | bass | PLUCK | CUTOFF | BITE | LENGTH | DRIVE |
+| bass | SLAP | FM | FEEDBACK | LENGTH | GLIDE |
+| bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
 | bass | ZAP BASS | SWEEP | WIDTH | LENGTH | BITS |
 | chords | SOFT PAD | CUTOFF | LENGTH | MOTION | ROOM |
 | chords | PULSE PAD | PWM | LENGTH | MOTION | ROOM |
@@ -154,6 +158,18 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 
 **The creatures.** An empty part is an egg. Its first loop hatches it, more layers make it grow, muting puts it to
 sleep, wiping turns it back into an egg. A creature jumps when its part makes a sound, and only then.
+
+They also show what their sound's knobs are doing, whichever four the sound has: a colour knob (WIDTH, CUTOFF, FM,
+TONE and the like) makes the body darker or lighter; VIBRATO, TREMOLO, MOTION or PWM make it sway as it sings; ECHO
+and ROOM give it a shadow that stands further off as they turn; DRIVE, BITS, FEEDBACK or RESO turned past halfway
+turn its eyes red and throw sparks; LENGTH, ATTACK, RELEASE, SNAP or PITCH change how high it jumps; GLIDE, SWEEP or
+ARP draw speed lines behind it. And they grow up as you play: a creature that has been heard for a while (about forty
+seconds, sooner under an effect; each layer counts too) starts to glitter, and one that keeps going gets its hat (a
+cap for the drummer, a beanie for the bass, a top hat for the chords, a crown for the lead), with a shower of hearts.
+An egg starts again from nothing.
+
+**The scenes.** Each section has its own: A is the night sky, B a dusk with the sun going down behind the hills a
+little more each bar, C under the sea, with weed that sways and bubbles that rise on the beat.
 
 **The loop lanes** under the creatures show each part's loop note by note, with one playhead. The playhead is drawn
 at the place the audio has reached, taken from the same clock the sound is made from.
@@ -623,6 +639,33 @@ makes the `.fwsc` package.
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
 no code or samples of either are used, and every sound is made by the firmware.
+
+## Changes in 1.5 (the first playtest)
+
+What Evan asked for after playing 1.4.1, and what came of it:
+
+- **"Presetting the loop length in the global settings ... as an option."** LOOP on the setup page: AUTO (as
+  before, REC closes it), 1, 2, 4, 8 or 16 bars, or PROGRESSION (as long as the chord progression). The first take
+  closes by itself at that length; REC pressed sooner still closes it on the nearest bar. It is kept with the song.
+- **"The black keys didn't repeat chord variants."** Eleven black keys, eleven changes, none twice: INV 1, INV 2
+  (inversions), WIDE (spread over two octaves), FLIP, 7TH, SUS4, ADD9, FLAT, SUS2, 6TH, DIM. Held together they add
+  up (INV 1 with 7TH: a seventh chord with its third in the bass). The screen names the chord with its bass note.
+- **"Being able to scroll through the notes, change start, end, note, and delete."** The note editor: hold KEEP.
+  KNOB 1 picks a note (it sounds, and is marked on its lane), KNOB 2 moves it, KNOB 3 makes it longer or shorter (on
+  the drums: louder or softer), KNOB 4 changes its pitch (on the drums another drum, on the chords another chord).
+  REC deletes it, REC held brings it back. KEEP or HOME: done.
+- **"Every single one didn't have the same 4 parameters for the knobs."** Each sound now names its own four from
+  twenty-nine jobs (see "The sounds and their knobs"); no sound has two knobs that do one thing.
+- **"The lead and bass and drums could use a bit of work."** HERO starts each note with the console's duty sweep.
+  New sounds after the Mega Drive (two operators, the modulator fed back into itself, as its YM2612 chip): FM BRASS
+  and SEGA LEAD, SLAP and SEGA BASS, FM STAB, and the SEGA KIT, whose kick clicks and whose hats and crash ring like
+  metal. Also SUPER (two detuned pulses), RUBBER (in place of ACID) and ZAP BASS. Drive, crush, tremolo and the echo
+  work on every part now.
+- **"Not sure what happens if there are 5, 6, 7 chords."** Six progressions of five to eight chords; with LOOP at
+  PROGRESSION a loop is recorded as long as the progression (see "A long progression and the loop").
+- **"Evolved as you kept playing ... each knob affects some part of them ... a little hat ... a touch bigger ...
+  backgrounds that weren't just black."** The creatures are drawn a quarter larger, wear what their knobs do, glitter
+  and then earn a hat as they are heard, and each section has a scene: night, dusk, the sea.
 
 ## Changes in 1.4.1 (the QA pass)
 
