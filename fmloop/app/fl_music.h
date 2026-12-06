@@ -5,14 +5,20 @@
 #pragma once
 #include <stdint.h>
 
-/* what a black key does to a chord */
+/* what a black key does to a chord: each of the eleven black keys does its own thing, and held together they add up
+ * (7TH and INV 1: the seventh chord with its third in the bass) */
 #define FL_M_FLIP 1u                    /* major to minor and back */
 #define FL_M_7TH 2u
-#define FL_M_SUS 4u
+#define FL_M_SUS 4u                     /* SUS4: the fourth in place of the third */
 #define FL_M_ADD9 8u
 #define FL_M_FLAT 16u                   /* the major chord a half step lower: the borrowed chords */
-#define FL_NMOD 5
-#define FL_M_13TH 32u                   /* a sixth on top. No key has it: only a progression's own chords do */
+#define FL_M_13TH 32u                   /* 6TH: a sixth on top (C6; with a seventh, a thirteenth) */
+#define FL_M_SUS2 64u                   /* the second in place of the third */
+#define FL_M_DIM 128u                   /* a small third and a small fifth (with 7TH: the diminished seventh) */
+#define FL_M_INV1 256u                  /* the third in the bass and at the bottom of the hands: the first inversion */
+#define FL_M_INV2 512u                  /* the fifth there: the second inversion (with INV 1: the seventh, the third) */
+#define FL_M_WIDE 1024u                 /* an open voicing: the bass an octave down, the hands spread over two octaves */
+#define FL_NMOD 11
 
 #define FL_NSCALE 7
 #define FL_CHORD_MAX 6                  /* a bass note and up to five above it */
@@ -24,12 +30,15 @@ typedef struct {
     uint8_t sev, elev;                  /* the seventh and the eleventh a bass line may reach for, sounded by the chord or
                                            not (where an eleventh would rub against a major third: the fifth above it) */
     uint16_t pcs;                       /* its notes as twelve bits, C = bit 0 */
-    char name[10];                      /* "C", "Am7", "Bbmaj7" */
+    uint8_t inv;                        /* which note is at the bottom: 0 the root, 1 the third, 2 the fifth, 3 the seventh */
+    uint8_t wide;                       /* spread over two octaves */
+    char name[12];                      /* "C", "Am7", "Bbmaj7", "C/E" */
 } fl_chord;
 
 const char *fl_scale_name(int scale);
 const char *fl_key_name(int key);
-const char *fl_mod_name(int bit);       /* 0..4: FLIP 7TH SUS ADD9 FLAT */
+const char *fl_mod_name(int bit);       /* 0..10: FLIP 7TH SUS4 ADD9 FLAT 6TH SUS2 DIM INV 1 INV 2 WIDE */
+unsigned fl_black_mod(int black);       /* black key 0..10 of the FM-1's (F#3 .. F#5): the FL_M_* bit it holds */
 uint16_t fl_scale_pcs(int key, int scale);
 /* the chord on a step of the scale (degree 0 = the first), changed by FL_M_* */
 void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods);
@@ -58,7 +67,7 @@ typedef struct {
 const fl_meter *fl_meter_get(int i);    /* 0 is 4/4 */
 
 /* ---- what the band plays from ---- */
-typedef struct { uint8_t deg, mods, beats; } fl_pstep;      /* beats: 4 a bar, 2 half of one, in any meter */
+typedef struct { uint8_t deg; uint16_t mods; uint8_t beats; } fl_pstep;      /* beats: 4 a bar, 2 half of one, in any meter */
 typedef struct {
     const char *name;
     uint8_t n;                          /* steps; 0: FREE, no progression */

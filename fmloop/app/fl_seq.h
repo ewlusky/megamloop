@@ -32,7 +32,8 @@ typedef struct {
     uint16_t at, len;                   /* ticks from the loop's start; how long */
     uint8_t note, vel, take, flags;
 } fl_ev;
-#define FL_EV_MODS 0x1Fu
+#define FL_EV_MODS 0x3Fu                /* the first six chord changes; the other five ride in note's top four bits and
+                                           vel's top bit (fl_seq.c: ev_pack) */
 #define FL_EV_SKIP 0x40u                /* just played by hand a moment ahead of here: not again this pass */
 #define FL_EV_HIDE 0x80u                /* taken back (REC held brings it back) */
 
@@ -65,7 +66,9 @@ typedef struct {
     uint8_t type, v[FL_NFXP];
 } fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
-enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_LOOP, FL_SET_CLICK,
+       FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+enum { FL_LOOP_AUTO, FL_LOOP_1, FL_LOOP_2, FL_LOOP_4, FL_LOOP_8, FL_LOOP_16, FL_LOOP_PROG, FL_NLOOP };
 enum { FL_CLICK_OFF, FL_CLICK_AUTO, FL_CLICK_ON };
 
 typedef struct {
@@ -76,6 +79,8 @@ typedef struct {
     uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
     uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
     uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
+    uint8_t loop_len;                   /* FL_LOOP_*: a first take closes by itself after that many bars (AUTO: when REC
+                                           is pressed; PROG: the progression's length) */
     uint8_t click, click_lvl;           /* FL_CLICK_*: never, until the drums give the time, always; 0..10 */
     uint8_t lat_ms;                     /* key to ear, for where a recorded note lands */
     uint8_t prog;                       /* the progression of the section that plays, 0 FREE */
@@ -101,8 +106,9 @@ typedef struct {
     /* the chord that sounds */
     fl_chord chord;
     uint8_t chord_on;                   /* one has sounded since the start */
-    uint8_t chord_deg, chord_mods, chord_live;
-    uint8_t mods_held, mods_latch;
+    uint8_t chord_deg, chord_live;
+    uint16_t chord_mods;
+    uint16_t mods_held, mods_latch;
     int8_t prog_step;                   /* the progression's step that plays, -1 none */
     /* effects: the keys held, the keys locked; the key whose effect the knobs turn (1..16, 0: none is held) */
     uint16_t fx_held, fx_latch;

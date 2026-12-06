@@ -27,7 +27,25 @@ static const int8_t HOME_OCT[FL_NPART] = {0, -2, 0, 1};
 static const int8_t WI[FL_NKEY] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -1, 8, -1, 9, -1, 10, 11, -1, 12, -1, 13, 14, -1, 15};
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 /* a black key by its note: what it does to a chord, and how fast it rolls a drum (ticks) */
-static const uint8_t MODBIT[12] = {0, FL_M_FLIP, 0, FL_M_7TH, 0, 0, FL_M_SUS, 0, FL_M_ADD9, 0, FL_M_FLAT, 0};
+/* the chord change a key holds: each black key its own (fl_music.c: fl_black_mod), 0 for a white key */
+static unsigned modbit(int k)
+{
+    static const int8_t B[FL_NKEY] = {-1, 0, -1, 1, -1, 2, -1, -1, 3, -1, 4, -1, -1, 5, -1, 6, -1, 7, -1, -1, 8, -1, 9,
+                                      -1, -1, 10, -1};       /* F3 .. G5 */
+    return k < 0 || k >= FL_NKEY || B[k] < 0 ? 0u : fl_black_mod(B[k]);
+}
+/* a chord's changes kept with its note: the first six in flags, the next four in the top of note (the white key is
+ * 0..15), the last in the top of vel (0..127). Songs from before 1.5 have none of them set */
+static void ev_pack(unsigned mods, uint8_t *note, uint8_t *vel, uint8_t *flags)
+{
+    *note = (uint8_t)((*note & 15u) | ((mods >> 6) & 15u) << 4);
+    *vel = (uint8_t)((*vel & 127u) | ((mods >> 10) & 1u) << 7);
+    *flags = (uint8_t)((*flags & (uint8_t)~FL_EV_MODS) | (mods & FL_EV_MODS));
+}
+static unsigned ev_mods(uint8_t note, uint8_t vel, uint8_t flags)
+{
+    return (flags & FL_EV_MODS) | (unsigned)(note >> 4) << 6 | (unsigned)(vel >> 7) << 10;
+}
 static const uint16_t ROLL[12] = {0, 480, 0, 240, 0, 0, 120, 0, 320, 0, 160, 0};
 
 /* ------------------------------------------------------------ the presses --- */
@@ -80,7 +98,8 @@ typedef struct {
     int32_t on;                         /* the tick it began at, as heard */
 } fl_ref;
 typedef struct {
-    uint8_t role, part, note;
+    uint8_t role, part;
+    uint16_t note;                      /* (R_MOD: the chord change, an FL_M_* bit) */
     fl_ref ref;
 } fl_held;
 static fl_held held[FL_NKEY];
@@ -162,6 +181,15 @@ static int maxbars(void)
 {
     int m = (int)(65535 / FL.bar);
     return m > FL_MAXBARS ? FL_MAXBARS : m;
+}
+/* the bars a first take closes after by itself (LOOP on the setup page), 0: when REC is pressed */
+static int loop_want(void)
+{
+    static const uint8_t B[FL_NLOOP] = {0, 1, 2, 4, 8, 16, 0};
+    int b = B[FL.loop_len < FL_NLOOP ? FL.loop_len : 0];
+    if (FL.loop_len == FL_LOOP_PROG && FL.prog && fl_prog_get(FL.prog)->n)    /* the progression's bars, rounded up */
+        b = (int)((fl_prog_ticks(fl_prog_get(FL.prog), FL.meter) + FL.bar - 1) / FL.bar);
+    return b > maxbars() ? maxbars() : b;
 }
 /* the counted beat that begins within `width` ticks before `tick`: 1 for the bar's first, 2 for another, 0 for none */
 static int pulse_near(int32_t tick, int32_t width)
@@ -374,7 +402,7 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     fl_chord_build(&FL.chord, FL.key, FL.scale, deg, mods);
     FL.chord_on = 1;
     FL.chord_deg = (uint8_t)deg;
-    FL.chord_mods = (uint8_t)mods;
+    FL.chord_mods = (uint16_t)mods;
     FL.chord_live = (uint8_t)(src == 0);
     if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
         return;
@@ -470,6 +498,11 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
     fl_ref r;
     fl_ev e;
     int32_t at, len;
+    uint8_t pn = (uint8_t)note, pv = (uint8_t)vel, pf = (uint8_t)(flags & FL_EV_MODS);
+    if (part == FL_CHORDS)               /* every chord change rides with the note */
+        ev_pack(flags, &pn, &pv, &pf);
+    note = pn;
+    vel = pv;
     memset(&r, 0, sizeof r);
     r.part = (uint8_t)part;
     r.note = (uint8_t)note;
@@ -513,7 +546,7 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
         e.note = (uint8_t)note;
         e.vel = (uint8_t)vel;
         e.take = T->take;
-        e.flags = (uint8_t)(flags & FL_EV_MODS);
+        e.flags = pf;
         if (len && T->done >= 0 && ((T->done - at + len) % len) >= len / 2)
             e.flags |= FL_EV_SKIP;       /* it lies a little ahead of the playhead: heard already */
         if (len && FL.run == 1)          /* played a hair before the "one" of a count: heard already, not again on it
@@ -535,7 +568,7 @@ static fl_ref take_note(int part, int note, int vel, unsigned flags, int32_t hea
         m->dur = 0;
         m->note = (uint8_t)note;
         m->vel = (uint8_t)vel;
-        m->flags = (uint8_t)(flags & FL_EV_MODS);
+        m->flags = pf;
         r.kind = 2;
         r.ring = ring_w[part]++;
     }
@@ -575,7 +608,8 @@ static void fire(int part, fl_ev *e)
             drum_hit(e->note & 15, (float)e->vel * (1.0f / 127.0f));
         break;
     case FL_CHORDS:
-        chord_begin(1, (e->note + 3) % 7, (e->note + 3) / 7 - 1, e->flags & FL_EV_MODS, e->len ? e->len : 480, e->vel);
+        chord_begin(1, ((e->note & 15) + 3) % 7, ((e->note & 15) + 3) / 7 - 1, ev_mods(e->note, e->vel, e->flags),
+                    e->len ? e->len : 480, e->vel & 127);
         break;
     default:
         if (!T->mute)
@@ -589,8 +623,10 @@ static void track_run(int part, int32_t t0, int32_t dt)
     fl_track *T = &FL.tr[part];
     int32_t len, p0, p1;
     if (!T->bars) {
-        if (T->rec == 2 && t0 + dt - T->origin >= maxbars() * FL.bar) {     /* as long as a loop can be */
-            close_take(T, t0 + dt, 1, 1);
+        int want = loop_want();
+        if (T->rec == 2 && (t0 + dt - T->origin >= maxbars() * FL.bar ||     /* as long as a loop can be */
+                            (want && t0 + dt - T->origin >= want * FL.bar))) {  /* or as LOOP says */
+            close_take(T, want && want < maxbars() ? T->origin + want * FL.bar : t0 + dt, 1, 1);
             if (!T->rec && part == FL.part) {    /* it plays now, and REC goes off as if it had been pressed (it
                                                     stayed lit, PLAY red, while nothing more was recorded, and KEEP
                                                     refused what was played) */
@@ -1025,9 +1061,9 @@ static void key_down(int k, uint32_t ms, int32_t heard)
             chord_key = (int8_t)k;
             live_chord(k, heard);
         } else {
-            uint8_t bit = MODBIT[pc];
+            uint16_t bit = (uint16_t)modbit(k);
             if (FL.mods_latch & bit)
-                FL.mods_latch &= (uint8_t)~bit;
+                FL.mods_latch &= (uint16_t)~bit;
             else if (twice) {
                 FL.mods_latch |= bit;
                 say(FL_MSG_LATCH);
@@ -1069,7 +1105,7 @@ static void key_up(int k, int32_t heard)
         }
         break;
     case R_MOD:
-        FL.mods_held &= (uint8_t)~h->note;
+        FL.mods_held &= (uint16_t)~h->note;
         revoice(heard);
         break;
     case R_FX:
@@ -1637,6 +1673,7 @@ static void set_change(int row, int d)
     case FL_SET_KEYS: FL.in_key = (uint8_t)(d < 0); break;
     case FL_SET_QUANT: FL.quant = (uint8_t)clampi(FL.quant + d, 0, 3); break;
     case FL_SET_COUNT: FL.countin = (uint8_t)clampi(FL.countin + d, 0, 2); break;
+    case FL_SET_LOOP: FL.loop_len = (uint8_t)clampi(FL.loop_len + d, 0, FL_NLOOP - 1); break;
     case FL_SET_CLICK: FL.click = (uint8_t)clampi(FL.click + d, 0, FL_CLICK_ON); break;
     case FL_SET_CLICKLVL:
         FL.click_lvl = (uint8_t)clampi(FL.click_lvl + d, 0, 10);
@@ -1750,7 +1787,7 @@ static void lights(void)
                 else
                     d |= 1u << k;
             } else {
-                uint8_t bit = MODBIT[(FL_KEY0 + k) % 12];
+                unsigned bit = modbit(k);
                 if (FL.mods_latch & bit)
                     b |= 1u << k;
                 else if (FL.mods_held & bit)
@@ -1947,8 +1984,8 @@ static char *putn(char *d, int v)
 }
 const char *fl_seq_set_name(int row)
 {
-    static const char *const N[FL_NSET] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "CLICK", "CLICK LEVEL",
-                                           "LATENCY"};
+    static const char *const N[FL_NSET] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK",
+                                           "CLICK LEVEL", "LATENCY"};
     return N[row < 0 || row >= FL_NSET ? 0 : row];
 }
 const char *fl_seq_set_value(int row, char *buf)
@@ -1963,6 +2000,10 @@ const char *fl_seq_set_value(int row, char *buf)
     case FL_SET_KEYS: return FL.in_key ? "IN KEY" : "PIANO";
     case FL_SET_QUANT: return Q[FL.quant & 3];
     case FL_SET_COUNT: return C[FL.countin > 2 ? 2 : FL.countin];
+    case FL_SET_LOOP: {
+        static const char *const L[FL_NLOOP] = {"AUTO", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "PROGRESSION"};
+        return L[FL.loop_len < FL_NLOOP ? FL.loop_len : 0];
+    }
     case FL_SET_CLICK: return K[FL.click > FL_CLICK_ON ? FL_CLICK_AUTO : FL.click];
     case FL_SET_CLICKLVL: putn(buf, FL.click_lvl); return buf;
     default: put(putn(buf, FL.lat_ms), " MS"); return buf;
@@ -2108,7 +2149,7 @@ int fl_seq_save(uint8_t *b, int max)
     b[n++] = (uint8_t)FL.tempo;
     b[n++] = FL.key; b[n++] = FL.scale; b[n++] = FL.in_key;
     b[n++] = (uint8_t)(FL.quant | FL.meter << 4);        /* (the meter, from 1.3: older versions read the low bits only) */
-    b[n++] = FL.countin;
+    b[n++] = (uint8_t)(FL.countin | FL.loop_len << 4);     /* (LOOP, from 1.5: older versions take a count of 1) */
     b[n++] = FL.click; b[n++] = FL.click_lvl; b[n++] = FL.lat_ms;
     b[n++] = first == src ? FL.prog : FL.sec_prog[first];
     b[n++] = FL.part;
@@ -2152,7 +2193,8 @@ int fl_seq_load(const uint8_t *b, int len)
     FL.meter = (uint8_t)((b[n] >> 4) < FL_NMETER ? b[n] >> 4 : 0);       /* (before the loops: their length is in its bars) */
     meter_apply();
     FL.quant = b[n++] & 3;
-    FL.countin = b[n++] > 2 ? 1 : b[n - 1];
+    FL.loop_len = (uint8_t)((b[n] >> 4) < FL_NLOOP ? b[n] >> 4 : 0);
+    FL.countin = (b[n++] & 15) > 2 ? 1 : b[n - 1] & 15;
     FL.click = b[n++] > FL_CLICK_ON ? FL_CLICK_AUTO : b[n - 1];      /* (a song of 1.1 with the click on: AUTO) */
     FL.click_lvl = b[n++] > 10 ? 6 : b[n - 1]; FL.lat_ms = b[n++] > 40 ? 12 : b[n - 1];
     FL.prog = b[n++]; FL.part = b[n++] & 3;

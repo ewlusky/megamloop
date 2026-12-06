@@ -36,13 +36,28 @@ key 10 up
 wait 100
 expect mods 0
 # FLAT: the chord a half step lower (B major for the C key)
-key 5 down
+key 17 down
 key w4 down
 wait 100
 expect chord 11
 key w4 up
-key 5 up
+key 17 up
 wait 100
+# each black key its own: INV 1 (the leftmost) keeps the chord and puts its third at the bottom; with DIM (the
+# rightmost) the two add up
+key 1 down
+expect mods 256
+key 25 down
+expect mods 384
+key w4 down
+wait 100
+expect chord 0
+expect chordn 3
+key w4 up
+key 25 up
+key 1 up
+wait 100
+expect mods 0
 # two taps on SUS: it stays; the next chord is a sus chord; HOME lets it go
 tapkey 13
 tapkey 13

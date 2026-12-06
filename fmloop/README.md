@@ -357,7 +357,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | white keys | bass | NOTES | play the bass |
 | black keys | bass | NOTES | the notes between |
 | white keys | chords | CHORDS | each white key is a chord of the key you are in |
-| black keys | chords | CHANGE | held: changes the chord (FLIP, 7TH, SUS, ADD9, FLAT) |
+| black keys | chords | CHANGE | held: changes the chord, each black key its own way: from the left INV 1, INV 2, WIDE, FLIP, 7TH, SUS4, ADD9, FLAT, SUS2, 6TH, DIM; held together they add up |
 | black keys tapped twice | chords | LATCH | a chord change stays on until tapped again |
 | white keys | lead | NOTES | play the lead |
 | black keys | lead | NOTES | the notes between |

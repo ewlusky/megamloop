@@ -124,7 +124,7 @@ static uint8_t was_stage[FL_NPART], hatch[FL_NPART], was_mute[FL_NPART];
 static uint16_t was_notes[FL_NPART];
 static float lvl[FL_NPART];
 static uint8_t pop;                     /* frames since the chord changed: its name jumps */
-static char was_chord[10];
+static char was_chord[12];
 static uint8_t was_msg;
 static uint32_t was_msg_ms;
 static uint8_t beat_glow, beats;
@@ -257,11 +257,11 @@ void fl_view_tick(uint32_t ms)
             for (p = 0; p < FL_NPART; p++)
                 burst(p, 5, FL_ICON_STAR, FL_PARTCOL[p][3]);
     }
-    for (i = 0; i < 10 && FL.chord.name[i] == was_chord[i]; i++)
+    for (i = 0; i < 12 && FL.chord.name[i] == was_chord[i]; i++)
         if (!was_chord[i])
             break;
-    if (i < 10 && FL.chord.name[i] != was_chord[i]) {
-        for (i = 0; i < 10; i++)
+    if (i < 12 && FL.chord.name[i] != was_chord[i]) {
+        for (i = 0; i < 12; i++)
             was_chord[i] = FL.chord.name[i];
         pop = 0;
     } else if (pop < 99)
@@ -371,9 +371,9 @@ static void draw_setup_rows(void)
     else
         text_right(W - 8, 3, HINT_SETUP, FL_COL_DIM, 1);
     for (r = 0; r < FL_NSET; r++) {
-        int y = 15 + r * 9, on = r == FL.setup_row;
+        int y = 13 + r * 8, on = r == FL.setup_row;
         if (on)
-            pill(4, y - 2, W - 8, 11, FL_COL_GROUND);
+            pill(4, y - 1, W - 8, 9, FL_COL_GROUND);
         text(10, y, fl_seq_set_name(r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
         text_right(W - 10, y, fl_seq_set_value(r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
     }
@@ -455,7 +455,8 @@ static void draw_stage(void)
             }
         if (FL.chord_on) {
             const fl_prog *pr = fl_prog_get(FL.prog);
-            int w = text_w(FL.chord.name, 3) + 14, x = 150 - w / 2, y = pop < 3 ? 0 : 2, tail = 150;
+            int sc = text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3;     /* (a long slash chord: a size down) */
+            int w = text_w(FL.chord.name, sc) + 14, x = 150 - w / 2, y = pop < 3 ? 0 : 2, tail = 150;
             if (x + w > 236)
                 x = 236 - w;
             if (x < 4)
@@ -466,7 +467,7 @@ static void draw_stage(void)
                 tail = x + w - 9;
             fill(tail - 3, y + 27, 6, 2, FL_COL_TEXT);
             fill(tail - 1, y + 29, 3, 2, FL_COL_TEXT);
-            text(x + 7, y + 3, FL.chord.name, FL_COL_INK, 3);
+            text(x + 7, y + (sc == 3 ? 3 : 7), FL.chord.name, FL_COL_INK, sc);
             nx = x + w + 6;
             if (pr->n && FL.prog_step >= 0)      /* what comes next */
                 for (i = 1; i <= 3; i++) {
@@ -650,7 +651,8 @@ static void draw_lanes(void)
                 w = p == FL_DRUMS ? 2 : (int)((int32_t)(e->len ? e->len : 120) * 232 / len);
                 if (w < 2) w = 2;
                 if (x + w > 238) w = 238 - x;
-                y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
+                y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] :
+                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
                 fill(x, y, w, 2, T->rec && e->take == T->take && !T->fresh ? FL_COL_WHITE : col);
             }
         }
@@ -755,14 +757,16 @@ static void draw_knobs(void)
     /* the line under the knobs: what the chosen part's keys do */
     if (p == FL_CHORDS) {
         int x = 6;
-        for (i = 0; i < FL_NMOD; i++) {
-            int on = (FL.mods_held | FL.mods_latch) >> i & 1, w = text_w(fl_mod_name(i), 1) + 6;
-            if (on)
-                pill(x, 41, w, 11, FL.mods_latch >> i & 1 ? FL_COL_GOLD : FL_COL_TEXT);
-            text(x + 3, 43, fl_mod_name(i), on ? FL_COL_INK : FL_COL_DIM, 1);
+        for (i = 0; i < FL_NMOD; i++) {  /* the changes on now (held: white, stays on: gold), as many as fit */
+            int w = text_w(fl_mod_name(i), 1) + 6;
+            if (!((FL.mods_held | FL.mods_latch) >> i & 1) || x + w > W - 4)
+                continue;
+            pill(x, 41, w, 11, FL.mods_latch >> i & 1 ? FL_COL_GOLD : FL_COL_TEXT);
+            text(x + 3, 43, fl_mod_name(i), FL_COL_INK, 1);
             x += w + 4;
         }
-        text_right(W - 6, 43, "BLACK KEYS", FL_COL_LINE, 1);
+        if (x == 6)
+            text(6, 43, "BLACK KEYS: INV WIDE 7TH SUS 9 6 DIM", FL_COL_LINE, 1);
     } else if (p == FL_DRUMS) {
         d = put(buf, "PAD ");
         put(d, fl_eng_drum_name(FL.last_drum));
@@ -795,7 +799,7 @@ static uint32_t sum_of(int band)
         break;
     case FL_BAND_STAGE:
         if (FL.setup) {
-            h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant);
+            h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant); h = mix(h, FL.loop_len);
             h = mix(h, FL.meter); h = mix(h, msg_live() && FL.msg == FL_MSG_NOMETER);
             h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
             break;

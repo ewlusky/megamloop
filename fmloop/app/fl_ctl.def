@@ -61,7 +61,7 @@ CTL(PLAY, BLACK,  PRESS, DRUMS, D_ROLLS,      "ROLLS",    "held: the last drum r
 CTL(PLAY, WHITE,  PRESS, BASS,  B_NOTES,      "NOTES",    "play the bass")
 CTL(PLAY, BLACK,  PRESS, BASS,  B_SHARPS,     "NOTES",    "the notes between")
 CTL(PLAY, WHITE,  PRESS, CHORDS, C_CHORDS,    "CHORDS",   "each white key is a chord of the key you are in")
-CTL(PLAY, BLACK,  PRESS, CHORDS, C_CHANGE,    "CHANGE",   "held: changes the chord (FLIP, 7TH, SUS, ADD9, FLAT)")
+CTL(PLAY, BLACK,  PRESS, CHORDS, C_CHANGE,    "CHANGE",   "held: changes the chord, each black key its own way: from the left INV 1, INV 2, WIDE, FLIP, 7TH, SUS4, ADD9, FLAT, SUS2, 6TH, DIM; held together they add up")
 CTL(PLAY, BLACK,  DTAP, CHORDS, C_LATCH,      "LATCH",    "a chord change stays on until tapped again")
 CTL(PLAY, WHITE,  PRESS, LEAD,  L_NOTES,      "NOTES",    "play the lead")
 CTL(PLAY, BLACK,  PRESS, LEAD,  L_SHARPS,     "NOTES",    "the notes between")

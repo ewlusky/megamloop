@@ -161,7 +161,7 @@ static void sorted(const char *what)
 #define TOL 5                            /* ticks: 2.6 ms at 120 */
 
 /* the keys: F3 is key 0; the white keys F G A B C D E F G A B C D E F G */
-enum { K_F3 = 0, K_G3 = 2, K_A3 = 4, K_B3 = 6, K_C4 = 7, K_CS4 = 8, K_D4 = 9, K_DS4 = 10, K_E4 = 11, K_F4 = 12, K_FS4 = 13,
+enum { K_F3 = 0, K_FS3 = 1, K_G3 = 2, K_GS3 = 3, K_AS3 = 5, K_A3 = 4, K_B3 = 6, K_C4 = 7, K_CS4 = 8, K_D4 = 9, K_DS4 = 10, K_E4 = 11, K_F4 = 12, K_FS4 = 13,
        K_G4 = 14, K_GS4 = 15, K_A4 = 16, K_AS4 = 17, K_B4 = 18, K_C5 = 19 };
 
 /* what the engine was asked to sound, with the place in the song it was asked at */
@@ -384,6 +384,71 @@ static void t_chords(void)
     key_now(K_B3, 1); run_ms(30);
     is("B key", FL.chord.name, "Bdim");
     key_now(K_B3, 0); run_ms(30);
+    /* 1.5: each black key its own change, and held together they add up */
+    {
+        static const struct { int k; const char *name; } BK[] = {
+            {K_FS3, "C/E"}, {K_GS3, "C/G"}, {K_AS3, "C"}, {K_CS4, "Cm"}, {K_DS4, "Cmaj7"}, {K_FS4, "Csus"},
+            {K_GS4, "Cadd9"}, {K_AS4, "B"}, {20, "Csus2"}, {22, "C6"}, {25, "Cdim"}};
+        unsigned seen = 0;
+        int i;
+        for (i = 0; i < 11; i++) {
+            key_now(BK[i].k, 1); run_ms(30);
+            seen |= FL.mods_held;
+            key_now(K_C4, 1); run_ms(30);
+            is(BK[i].name, FL.chord.name, BK[i].name);
+            key_now(K_C4, 0); key_now(BK[i].k, 0); run_ms(30);
+        }
+        ok(seen == 0x7FF, "eleven black keys, eleven changes", (long)seen, 0x7FF);
+        key_now(K_DS4, 1); key_now(K_FS3, 1); key_now(K_C4, 1); run_ms(30);
+        is("7TH and INV 1", FL.chord.name, "Cmaj7/E");
+        key_now(K_GS3, 1); run_ms(30);
+        is("7TH, INV 1 and INV 2: the seventh at the bottom", FL.chord.name, "Cmaj7/B");
+        key_now(K_C4, 0); key_now(K_GS3, 0); key_now(K_FS3, 0); key_now(K_DS4, 0); run_ms(30);
+        key_now(25, 1); key_now(K_DS4, 1); key_now(K_B3, 1); run_ms(30);
+        is("DIM and 7TH", FL.chord.name, "Bdim7");
+        key_now(K_B3, 0); key_now(K_DS4, 0); key_now(25, 0); run_ms(30);
+    }
+    {   /* the voicings: INV 1 puts E at the bottom of the bass and of the hands; WIDE spreads them */
+        fl_chord c;
+        uint8_t n[FL_CHORD_MAX];
+        int m, i, span;
+        fl_chord_build(&c, 0, 0, 0, FL_M_INV1);
+        m = fl_chord_voice(&c, 62, n);
+        ok(n[0] % 12 == 4 && n[1] % 12 == 4, "C/E: E in the bass and at the bottom of the hands", n[0] * 1000 + n[1], 4);
+        for (i = 2; i < m; i++)
+            ok(n[i] > n[1], "C/E: the hands above their E", n[i], n[1]);
+        fl_chord_build(&c, 0, 0, 0, FL_M_WIDE);
+        m = fl_chord_voice(&c, 62, n);
+        span = n[m - 1] - n[1];
+        ok(span > 12, "WIDE: the hands spread past an octave", span, 13);
+        ok(n[0] < 62 - 24, "WIDE: the bass an octave lower", n[0], 37);
+    }
+    {   /* every change rides with a recorded chord, through the song's bytes too */
+        static uint8_t song[FL_SONG_MAX];
+        int len;
+        fresh();
+        tap(FL_B_LFO);
+        tap(FL_B_REC);
+        run_to(0);
+        key_now(25, 1); key_now(K_FS3, 1); key_now(K_C4, 1); run_ms(200);
+        key_now(K_C4, 0); key_now(K_FS3, 0); key_now(25, 0); run_ms(30);
+        run_to(FL.bar - 200);
+        tap(FL_B_REC);
+        run_to(FL.bar + 200);
+        ok(FL.tr[FL_CHORDS].bars == 1, "a bar's loop", FL.tr[FL_CHORDS].bars, 1);
+        ok(FL.tr[FL_CHORDS].n == 1, "one chord recorded", FL.tr[FL_CHORDS].n, 1);
+        len = fl_seq_save(song, sizeof song);
+        fresh();
+        ok(fl_seq_load(song, len) > 0, "the song back", 0, 0);
+        {
+            const fl_ev *e = &FL.tr[FL_CHORDS].ev[0];
+            unsigned m = (e->flags & FL_EV_MODS) | (unsigned)(e->note >> 4) << 6 | (unsigned)(e->vel >> 7) << 10;
+            ok(m == (FL_M_DIM | FL_M_INV1), "DIM and INV 1 kept with the note", (long)m, FL_M_DIM | FL_M_INV1);
+        }
+        ok((FL.tr[FL_CHORDS].ev[0].note & 15) == 4, "its white key kept (C4: the fifth white key)", FL.tr[FL_CHORDS].ev[0].note & 15, 4);
+        fresh();
+        tap(FL_B_LFO);
+    }
     /* the lights over a chord: on the lead, after F major, the F A C keys are lit, B (which rubs) is not */
     key_now(K_F4, 1); run_ms(30); key_now(K_F4, 0);
     tap(FL_B_EDIT);
@@ -1084,11 +1149,53 @@ static void t_monkey(void)
     fl_eng_dump();
 }
 
+static void t_loop_len(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    int len;
+    printf("LOOP on the setup page: a first take closes by itself\n");
+    fresh();
+    FL.loop_len = FL_LOOP_2;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    key_at(960 * 5, K_G3, 100);
+    run_to(2 * FL_BAR + 300);
+    ok(FL.tr[FL_DRUMS].bars == 2, "2 BARS: the loop closed on its own", FL.tr[FL_DRUMS].bars, 2);
+    ok(FL.rec == 0 && FL.run == 2, "REC off and playing", FL.rec * 10 + FL.run, 2);
+    ok(fl_seq_notes(FL_DRUMS) == 2, "both notes", fl_seq_notes(FL_DRUMS), 2);
+    len = fl_seq_save(song, sizeof song);
+    fresh();
+    fl_seq_load(song, len);
+    ok(FL.loop_len == FL_LOOP_2 && FL.countin == 1, "LOOP and the count kept with the song", FL.loop_len * 10 + FL.countin, 21);
+    /* PROGRESSION: as long as the progression (CANON: four bars of half-bar chords) */
+    fresh();
+    FL.loop_len = FL_LOOP_PROG;
+    while (FL.prog < fl_nprog() - 1 && strcmp(fl_prog_get(FL.prog)->name, "CANON"))
+        FL.prog++;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    run_to(4 * FL_BAR + 300);
+    ok(FL.tr[FL_DRUMS].bars == 4, "PROGRESSION: four bars, as CANON", FL.tr[FL_DRUMS].bars, 4);
+    /* REC still closes it early, on the nearest bar */
+    fresh();
+    FL.loop_len = FL_LOOP_8;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    tap_at(FL_BAR + 100, FL_B_REC);
+    run_to(FL_BAR + 600);
+    ok(FL.tr[FL_DRUMS].bars == 1, "8 BARS, REC pressed after one: one bar", FL.tr[FL_DRUMS].bars, 1);
+    FL.loop_len = 0;
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
     t_latency();
     t_first_loop();
+    t_loop_len();
     t_early();
     t_overdub();
     t_keep();
