@@ -327,6 +327,7 @@ static struct {
     uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
+    uint32_t ed_sum[4];                 /* the note editor's four values, as said */
 } fa_sp;
 static void fa_speak_part(fa_txt *t, int part)       /* "BASS, TRI BASS" */
 {
@@ -502,6 +503,18 @@ static void fa_speak(uint32_t now)
                     said = 1;
                 }
         }
+        if (FL.edit && !FL.setup)                    /* the note editor: the value that moved, "START 2.3.1" */
+            for (i = 0; i < 4 && !said; i++) {
+                uint32_t es = fa_text_sum(fl_seq_edit_value(i, buf));
+                if (es != fa_sp.ed_sum[i]) {
+                    fa_sp.ed_sum[i] = es;
+                    fa_ts(&t, fl_seq_edit_name(i));
+                    fa_ts(&t, " ");
+                    fa_ts(&t, fl_seq_edit_value(i, buf));
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                }
+            }
         if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
             for (i = 0; i < 4 && !said; i++) {
                 if (FL.fx_layer && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
@@ -511,9 +524,12 @@ static void fa_speak(uint32_t now)
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
                 } else if (!FL.fx_layer && fa_knob32(part, i) != fa_sp.knob[i]) {
-                    fa_ts(&t, FL_KNOB_LABEL[part][i]);
+                    fa_ts(&t, fl_eng_knob_name(part, i));
                     fa_ts(&t, " ");
-                    fa_ti(&t, fa_knob32(part, i));
+                    if (fl_eng_knob_word(part, i))
+                        fa_ts(&t, fl_eng_knob_word(part, i));
+                    else
+                        fa_ti(&t, fa_knob32(part, i));
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
                 }

@@ -17,8 +17,8 @@ turn PRESET 3
 expect key 3
 tap GLO
 expect setup 0
-# the progression and the bass line made for it: each the last of its list
-turn ALGO 40 20
+# the progression and the bass line made for it (HIDEOUT is the thirtieth progression; CLIMB the last bass line)
+turn ALGO 30 20
 expect prog 30
 tap ENV
 tap ARP

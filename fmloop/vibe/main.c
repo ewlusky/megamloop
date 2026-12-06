@@ -544,6 +544,7 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "F4 / F5", "a fill / mute",
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "last pass: a loop",
+    "K1 HELD", "edit the notes",
     "K2 SETUP", "key, scale, meter",
     "K3 TAPE", "loop IN 1; held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
@@ -697,6 +698,9 @@ static void draw_values(void)
                 }
                 val = b;
             }
+        } else if (FL.edit && !FL.setup && !FL.fx_layer) {   /* the note editor: the note, its start, length, pitch */
+            nm = fl_seq_edit_name(c);
+            val = fl_seq_edit_value(c, b);
         } else if (FL.fx_focus) {        /* an effect pad is held: its three values and its lock */
             int key = FL.fx_focus - 1;
             const fl_fxslot *sl = &FL.fx_slot[key];
@@ -718,7 +722,8 @@ static void draw_values(void)
             nm = PART[c];
             v = (float)FL.level[c] / 32.0f;
         } else {
-            nm = FL_KNOB_LABEL[part][c];
+            nm = fl_eng_knob_name(part, c);
+            val = fl_eng_knob_word(part, c);
             v = fl_eng_knob_now(part, c);
         }
         vg_round(x + 2, VAL_Y, 111, 38, 5, C_BG2);

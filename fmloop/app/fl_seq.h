@@ -32,7 +32,8 @@ typedef struct {
     uint16_t at, len;                   /* ticks from the loop's start; how long */
     uint8_t note, vel, take, flags;
 } fl_ev;
-#define FL_EV_MODS 0x1Fu
+#define FL_EV_MODS 0x3Fu                /* the first six chord changes; the other five ride in note's top four bits and
+                                           vel's top bit (fl_seq.c: ev_pack) */
 #define FL_EV_SKIP 0x40u                /* just played by hand a moment ahead of here: not again this pass */
 #define FL_EV_HIDE 0x80u                /* taken back (REC held brings it back) */
 
@@ -59,13 +60,16 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT,
        FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED,
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
-       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER };
+       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
+       FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
 } fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
-enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_CLICK, FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_LOOP, FL_SET_CLICK,
+       FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+enum { FL_LOOP_AUTO, FL_LOOP_1, FL_LOOP_2, FL_LOOP_4, FL_LOOP_8, FL_LOOP_16, FL_LOOP_PROG, FL_NLOOP };
 enum { FL_CLICK_OFF, FL_CLICK_AUTO, FL_CLICK_ON };
 
 typedef struct {
@@ -76,6 +80,8 @@ typedef struct {
     uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
     uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
     uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
+    uint8_t loop_len;                   /* FL_LOOP_*: a first take closes by itself after that many bars (AUTO: when REC
+                                           is pressed; PROG: the progression's length) */
     uint8_t click, click_lvl;           /* FL_CLICK_*: never, until the drums give the time, always; 0..10 */
     uint8_t lat_ms;                     /* key to ear, for where a recorded note lands */
     uint8_t prog;                       /* the progression of the section that plays, 0 FREE */
@@ -101,8 +107,9 @@ typedef struct {
     /* the chord that sounds */
     fl_chord chord;
     uint8_t chord_on;                   /* one has sounded since the start */
-    uint8_t chord_deg, chord_mods, chord_live;
-    uint8_t mods_held, mods_latch;
+    uint8_t chord_deg, chord_live;
+    uint16_t chord_mods;
+    uint16_t mods_held, mods_latch;
     int8_t prog_step;                   /* the progression's step that plays, -1 none */
     /* effects: the keys held, the keys locked; the key whose effect the knobs turn (1..16, 0: none is held) */
     uint16_t fx_held, fx_latch;
@@ -110,6 +117,8 @@ typedef struct {
     /* the page */
     uint8_t setup;                      /* the setup page is open */
     uint8_t setup_row;
+    uint8_t edit;                       /* the note editor is open (KEEP held): the knobs move the chosen note */
+    int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
     uint8_t fx_layer;                   /* FX is held */
     uint8_t msg, msg_part, msg_fx;      /* a word to show for a moment (about which part, which effect key or section), and when */
     uint32_t msg_ms;
@@ -147,6 +156,10 @@ int fl_seq_white(int key);              /* a key's place among the white keys 0.
 int fl_seq_sec_src(void);               /* the section whose loops play: FL.sec itself, or the one it is the same as */
 int fl_seq_sec_back(void);              /* SEQ and HOME held would now give the other sections their loops back */
 int fl_seq_click_on(void);              /* the metronome sounds now */
+/* the note editor's four values as the screen names them (k 0..3: NOTE, START, LENGTH or LEVEL, PITCH or DRUM or
+ * CHORD); buf: 16 bytes */
+const char *fl_seq_edit_name(int k);
+const char *fl_seq_edit_value(int k, char *buf);
 const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15 holds, as the screen names it; buf: 12 bytes */
 /* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
 int fl_seq_save(uint8_t *buf, int max);

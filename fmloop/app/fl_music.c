@@ -16,11 +16,16 @@ static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3};
 static const char *const SHARP[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const FLAT[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
 static const char *const KEYN[12] = {"C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
-static const char *const MODN[FL_NMOD] = {"FLIP", "7TH", "SUS", "ADD9", "FLAT"};
+static const char *const MODN[FL_NMOD] = {"FLIP", "7TH", "SUS4", "ADD9", "FLAT", "6TH", "SUS2", "DIM", "INV 1", "INV 2", "WIDE"};
+/* the FM-1's black keys from the left (F#3 G#3 A#3, C#4 D#4, F#4 G#4 A#4, C#5 D#5, F#5): the voicing under the left
+ * hand, the five changes of 1.0 where they were (C# FLIP .. A# FLAT), the rest on the right */
+static const uint16_t BLACKMOD[11] = {FL_M_INV1, FL_M_INV2, FL_M_WIDE, FL_M_FLIP, FL_M_7TH, FL_M_SUS, FL_M_ADD9,
+                                      FL_M_FLAT, FL_M_SUS2, FL_M_13TH, FL_M_DIM};
 
 const char *fl_scale_name(int s) { return SCALE_NAME[s < 0 || s >= FL_NSCALE ? 0 : s]; }
 const char *fl_key_name(int k) { return KEYN[((k % 12) + 12) % 12]; }
 const char *fl_mod_name(int b) { return MODN[b < 0 || b >= FL_NMOD ? 0 : b]; }
+unsigned fl_black_mod(int k) { return k < 0 || k >= 11 ? 0u : BLACKMOD[k]; }
 
 uint16_t fl_scale_pcs(int key, int scale)
 {
@@ -61,7 +66,14 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
         fifth = 7;
         sev = 10;                        /* a flipped chord's seventh is the small one: E7, Fm7 */
     }
-    if (mods & FL_M_SUS)
+    if (mods & FL_M_DIM) {
+        third = 3;
+        fifth = 6;
+        sev = 9;                         /* a diminished chord's seventh is the diminished one: Bdim7 */
+    }
+    if (mods & FL_M_SUS2)
+        third = 2;
+    if (mods & FL_M_SUS)                 /* (both: the fourth wins, and the second stays as a ninth) */
         third = 5;
     root %= 12;
     c->root = (uint8_t)root;
@@ -71,7 +83,7 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
     c->iv[2] = (uint8_t)fifth;
     if (mods & FL_M_7TH)
         c->iv[c->n++] = (uint8_t)sev;
-    if (mods & FL_M_ADD9)
+    if ((mods & FL_M_ADD9) || ((mods & FL_M_SUS2) && (mods & FL_M_SUS)))
         c->iv[c->n++] = 14;
     if ((mods & FL_M_13TH) && c->n < 5)
         c->iv[c->n++] = 21;
@@ -81,6 +93,10 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
     c->elev = (uint8_t)((mods & FL_M_FLAT) ? 18 : 12 + (s[(d + 3) % 7] + 12 - s[d]) % 12);
     if (third == 4 && c->elev == 17)
         c->elev = 19;
+    c->inv = (uint8_t)(((mods & FL_M_INV1) ? 1 : 0) + ((mods & FL_M_INV2) ? 2 : 0));
+    if (c->inv == 3 && !(mods & FL_M_7TH))   /* no seventh to put at the bottom: the fifth */
+        c->inv = 2;
+    c->wide = (uint8_t)((mods & FL_M_WIDE) != 0);
     c->pcs = 0;
     for (i = 0; i < c->n; i++)
         c->pcs |= (uint16_t)(1u << ((root + c->iv[i]) % 12));
@@ -91,33 +107,44 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
             major_tonic == 6;
     nm = put(nm, (sharp && !(mods & FL_M_FLAT)) ? SHARP[root] : FLAT[root]);
     {
-        int minor = third == 3, dim = third == 3 && fifth == 6, aug = third == 4 && fifth == 8, sus = third == 5;
+        int minor = third == 3, dim = third == 3 && fifth == 6, aug = third == 4 && fifth == 8, sus = third == 5,
+            sus2 = third == 2;
         int has7 = (mods & FL_M_7TH) != 0, has9 = (mods & FL_M_ADD9) != 0;
         if ((mods & FL_M_13TH) && !has9)     /* a sixth on top: C6, Cmaj13 (with a ninth too, the ninth names it) */
             q = !has7 ? (minor ? "m6" : "6") : minor ? "m13" : sev == 11 ? "maj13" : "13";
         else if (has7 && has9)
-            q = sus ? "9sus" : dim ? "m9b5" : minor ? (sev == 11 ? "mM9" : "m9") : sev == 11 ? "maj9" : "9";
+            q = sus ? "9sus" : sus2 ? "7sus2" : dim ? "m9b5" : minor ? (sev == 11 ? "mM9" : "m9") : sev == 11 ? "maj9" : "9";
         else if (has7)
-            q = sus ? "7sus" : dim ? (sev == 9 ? "dim7" : "m7b5") : minor ? (sev == 11 ? "mM7" : "m7") :
+            q = sus ? "7sus" : sus2 ? "7sus2" : dim ? (sev == 9 ? "dim7" : "m7b5") : minor ? (sev == 11 ? "mM7" : "m7") :
                 aug ? "aug7" : sev == 11 ? "maj7" : "7";
         else if (has9)
-            q = sus ? "sus9" : dim ? "dim9" : minor ? "madd9" : "add9";
+            q = sus ? "sus9" : sus2 ? "sus2" : dim ? "dim9" : minor ? "madd9" : "add9";
         else
-            q = sus ? "sus" : dim ? "dim" : minor ? "m" : aug ? "aug" : "";
-        put(nm, q);
+            q = sus ? "sus" : sus2 ? "sus2" : dim ? "dim" : minor ? "m" : aug ? "aug" : "";
+        nm = put(nm, q);
+    }
+    if (c->inv) {                        /* a slash chord: the note at the bottom, named as the chord's own */
+        int b = (root + c->iv[c->inv == 3 ? 3 : c->inv]) % 12;
+        nm = put(nm, "/");
+        put(nm, (sharp && !(mods & FL_M_FLAT)) ? SHARP[b] : FLAT[b]);
     }
 }
 
 int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes)
 {
-    int i, j, n = 0, b;
-    /* the bass: the root in the octave that starts a twelfth and a half below the centre */
-    b = centre - 19;
-    b += ((c->root - b) % 12 + 12) % 12;
+    int i, j, n = 0, b, bass_iv = c->iv[c->inv == 3 ? 3 : c->inv], lo, bot;
+    /* the bass: the root (or, inverted, the note the inversion puts at the bottom) in the octave that starts a
+     * twelfth and a half below the centre; WIDE: an octave lower still */
+    b = centre - 19 - (c->wide ? 12 : 0);
+    b += ((c->root + bass_iv - b) % 12 + 12) % 12;
     notes[n++] = (uint8_t)(b < 0 ? 0 : b > 127 ? 127 : b);
+    /* the hands: closed around the centre, the ninth and the sixth on top; inverted, the bottom note of the hands is
+     * the inversion's, and everything else is above it */
+    bot = centre - 5 + ((c->root + bass_iv - (centre - 5)) % 12 + 12) % 12;
     for (i = 0; i < c->n; i++) {
-        int lo = c->iv[i] >= 12 ? centre + 1 : centre - 5;      /* a ninth sits on top; the rest close around the centre */
-        int p = lo + (((c->root + c->iv[i]) - lo) % 12 + 12) % 12;
+        int p;
+        lo = c->iv[i] >= 12 ? (c->inv && bot > centre ? bot + 1 : centre + 1) : c->inv ? bot : centre - 5;
+        p = lo + (((c->root + c->iv[i]) - lo) % 12 + 12) % 12;
         notes[n++] = (uint8_t)(p < 0 ? 0 : p > 127 ? 127 : p);
     }
     for (i = 2; i < n; i++) {            /* the upper notes in rising order (a strum runs up them) */
@@ -126,6 +153,17 @@ int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes)
             notes[j] = notes[j - 1];
         notes[j] = v;
     }
+    if (c->wide)                         /* spread: every second note of the hands an octave up (a drop voicing, turned) */
+        for (i = 2; i < n; i += 2)
+            if (notes[i] + 12 <= 127)
+                notes[i] = (uint8_t)(notes[i] + 12);
+    if (c->wide)
+        for (i = 2; i < n; i++) {
+            uint8_t v = notes[i];
+            for (j = i; j > 1 && notes[j - 1] > v; j--)
+                notes[j] = notes[j - 1];
+            notes[j] = v;
+        }
     return n;
 }
 
@@ -178,6 +216,9 @@ int fl_map_note(int note, int key, int scale, int in_key)
 #define A9 FL_M_ADD9
 #define FT FL_M_FLAT
 #define TH FL_M_13TH
+#define N1 FL_M_INV1
+#define N2 FL_M_INV2
+#define S2 FL_M_SUS2
 /* (a song keeps its progression by its place in this list: new ones go at the end) */
 static const fl_prog PROGS[] = {
     {"FREE", 0, {{0, 0, 0}}},
@@ -218,6 +259,13 @@ static const fl_prog PROGS[] = {
     /* in the manner of Dorian Concept's "Hide": a Dorian minor ninth, then the major chords a third, a fifth and a
      * seventh above it with their sixths on top (KEY Eb for F Dorian). Made for METER 7/8 and the bass line CLIMB */
     {"HIDEOUT", 4, {{II, S7 | A9, 4}, {IV, S7 | TH, 4}, {VI, S7 | A9, 4}, {I_, TH, 4}}},
+    /* the long ones: five to eight chords, a loop of five to eight bars (SETUP LOOP: PROGRESSION records one whole) */
+    {"FIVE ALIVE", 5, {{I_, 0, 4}, {V_, N1, 4}, {VI, 0, 4}, {IV, 0, 4}, {V_, SU, 4}}},
+    {"DRIFT", 5, {{I_, S2, 4}, {IV, N2, 4}, {VI, S7, 4}, {V_, N1, 4}, {IV, S2, 4}}},
+    {"BLUE BOMBER", 6, {{VI, 0, 4}, {IV, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {II, 0, 4}, {III, FL, 4}}},
+    {"SUNSET", 6, {{I_, A9, 4}, {III, S7, 4}, {VI, S7, 4}, {IV, A9, 4}, {II, S7, 4}, {V_, SU, 4}}},
+    {"ALL FIFTHS", 7, {{I_, S7, 4}, {IV, S7, 4}, {VII, S7, 4}, {III, S7, 4}, {VI, S7, 4}, {II, S7, 4}, {V_, S7, 4}}},
+    {"DESCENT", 8, {{I_, 0, 4}, {V_, N1, 4}, {VI, 0, 4}, {III, N1, 4}, {IV, 0, 4}, {I_, N1, 4}, {II, S7, 4}, {V_, SU, 4}}},
 };
 int fl_nprog(void) { return (int)(sizeof PROGS / sizeof PROGS[0]); }
 const fl_prog *fl_prog_get(int i) { return &PROGS[i < 0 || i >= fl_nprog() ? 0 : i]; }

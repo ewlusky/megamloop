@@ -70,7 +70,8 @@ def check(rows):
 def table(rows):
     out = []
     for mode, title in (("PLAY", "The main page"), ("FX", "While FX is held"), ("FXKEY", "While an effect key is held"),
-                        ("SEQ", "While SEQ is held"), ("SETUP", "The setup page (GLO)")):
+                        ("SEQ", "While SEQ is held"), ("EDIT", "The note editor (KEEP held)"),
+                        ("SETUP", "The setup page (GLO)")):
         out.append(f"### {title}\n")
         out.append("| Control | Part | Name | What it does |")
         out.append("| --- | --- | --- | --- |")
@@ -85,15 +86,12 @@ def table(rows):
 
 
 def header(rows):
-    """app/fl_ctl_gen.h: the names the screen prints above the four knobs, taken from the map"""
+    """app/fl_ctl_gen.h: the names the screen prints above the knobs of FX held and of an effect key held, taken from
+    the map (a sound's own four knobs are named by the engine, each sound its own)"""
     def lab(mode, ctl, part):
         got = [r for r in rows if r["mode"] == mode and r["ctl"] == ctl and r["part"] in (part, "ANY")]
         return got[0]["label"] if got else ""
     o = ["/* The knobs' names on the screen: made by tools/controls.py from fl_ctl.def. Do not edit. */", "#pragma once"]
-    o.append("static const char *const FL_KNOB_LABEL[4][4] = {")
-    for p in PARTS:
-        o.append("    {" + ", ".join('"%s"' % lab("PLAY", k, p) for k in ("K1", "K2", "K3", "K4")) + "},")
-    o.append("};")
     o.append("static const char *const FL_FXKNOB_LABEL[4] = {" + ", ".join('"%s"' % lab("FX", k, "ANY") for k in ("K1", "K2", "K3", "K4")) + "};")
     o.append("static const char *const FL_FXKEY_LABEL[4] = {" + ", ".join('"%s"' % lab("FXKEY", k, "ANY") for k in ("K1", "K2", "K3", "K4")) + "};")
     return "\n".join(o) + "\n"
@@ -107,8 +105,8 @@ def selftest(rows):
         if not check(broken):
             print(f"FAIL selftest: {name} went unnoticed")
             wrong += 1
-    k1 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K1" and r["part"] == "LEAD")
-    k2 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K2" and r["part"] == "LEAD")
+    k1 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K1" and r["part"] in ("LEAD", "ANY"))
+    k2 = next(r for r in rows if r["mode"] == "PLAY" and r["ctl"] == "K2" and r["part"] in ("LEAD", "ANY"))
     must_fail("two knobs with one job", [dict(r, job=k1["job"]) if r is k2 else r for r in rows])
     must_fail("two knobs with one name", [dict(r, label=k1["label"]) if r is k2 else r for r in rows])
     must_fail("one control with two jobs", rows + [dict(k1, job="EXTRA")])

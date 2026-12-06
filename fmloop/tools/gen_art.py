@@ -16,7 +16,7 @@ import sys, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE.parent / "app" / "fl_art.h"
-LETTERS = ".kabcepmnwxyto"
+LETTERS = ".kabcepmnwxytogrh"
 
 FONT = {
     ' ': "...../...../...../...../...../...../.....",
@@ -358,6 +358,54 @@ kbbkaaaaaaaaaaaakbbk
 ....kkkk....kkkk....
 """]
 
+# the hats a creature earns by playing a while: each part its own, drawn on its head (g gold, r red, h the hat's felt)
+HATS = ["""
+...kkkkk....
+..kxxwxxk...
+.kxxxxxxxk..
+.kxxxxxxxk..
+.kkkkkkkkkkk
+""", """
+.....kk.....
+....kwwk....
+..kkkkkkkk..
+.kyyyyyyyyk.
+.kyxyxyxyxk.
+.kkkkkkkkkk.
+""", """
+..kkkkkkkk..
+..khhhhhhk..
+..khhhhhhk..
+..krrrrrrk..
+kkhhhhhhhhkk
+.kkkkkkkkkk.
+""", """
+.k...kk...k.
+kgk.kggk.kgk
+kggkggggkggk
+kgggrggrgggk
+kggggggggggk
+.kkkkkkkkkk.
+"""]
+
+
+def body_top(text):
+    """the first row of a creature that is mostly body: where a hat sits"""
+    r = rows(text)
+    for y, x in enumerate(r):
+        if max(len(run) for run in x.split(".")) * 2 >= len(x):
+            return y
+    return 0
+
+
+# the backgrounds: NIGHT (section A), DUSK (B), SEA (C). Six bands of sky from the top, the ground, the stars, and a
+# colour for each one's own things (DUSK: the sun and the hills; SEA: the bubbles and the weed)
+SCENES = [
+    ("NIGHT", [0x0B1026] * 6, 0x1F2A52, 0x44558A, 0x44558A, 0x2E3A6B),
+    ("DUSK", [0x1A1238, 0x2B1748, 0x46205A, 0x6B2A5E, 0x9A3A5C, 0xC8545A], 0x2A1430, 0x5A4A8A, 0xFFB347, 0x3A1A44),
+    ("SEA", [0x041A2E, 0x06253D, 0x08314C, 0x0A3D5A, 0x0D4A66, 0x105872], 0x0B2E3A, 0x2C7A96, 0x7FD8F0, 0x1F7A5A),
+]
+
 # colours: the page's, then for each part body, shade, light, accent 1, accent 2
 PAGE = {
     "BG": 0x0B1026, "BG2": 0x141B3A, "GROUND": 0x1F2A52, "LINE": 0x2E3A6B, "DIM": 0x6C7896, "TEXT": 0xF4F1DE,
@@ -398,6 +446,8 @@ def glyph_bits(g):
 
 def main():
     sprites = [("EGG", EGG), ("EGG_CRACK", EGG_CRACK)]
+    for i, t in enumerate(HATS):
+        sprites.append((f"HAT{i + 1}", t))
     for name, set_ in (("DRUMS", DRUMS), ("BASS", BASS), ("CHORDS", CHORDS), ("LEAD", LEAD)):
         for i, t in enumerate(set_):
             sprites.append((f"{name}{i + 1}", t))
@@ -420,7 +470,8 @@ def main():
     o.append("/* a sprite: its width, its height, then a byte a pixel (what each number means: FL_PX_*) */")
     for i, ch in enumerate(LETTERS):
         nm = {".": "NONE", "k": "INK", "a": "BODY", "b": "SHADE", "c": "LIGHT", "e": "EYE", "p": "PUPIL", "m": "MOUTH",
-              "n": "LIP", "w": "WHITE", "x": "ACC1", "y": "ACC2", "t": "TEETH", "o": "BEAK"}[ch]
+              "n": "LIP", "w": "WHITE", "x": "ACC1", "y": "ACC2", "t": "TEETH", "o": "BEAK", "g": "GOLD", "r": "RED",
+              "h": "FELT"}[ch]
         o.append(f"#define FL_PX_{nm} {i}")
     for name, text in sprites:
         r = rows(text)
@@ -432,6 +483,11 @@ def main():
     for name in ("DRUMS", "BASS", "CHORDS", "LEAD"):
         o.append(f"    {{FL_SPR_{name}1, FL_SPR_{name}2, FL_SPR_{name}3}},")
     o.append("};")
+    o.append("static const uint8_t *const FL_HAT[4] = {FL_SPR_HAT1, FL_SPR_HAT2, FL_SPR_HAT3, FL_SPR_HAT4};")
+    o.append("static const uint8_t FL_HAT_Y[4][3] = {     /* the row of each creature a hat sits on */")
+    for set_ in (DRUMS, BASS, CHORDS, LEAD):
+        o.append("    {" + ", ".join(str(body_top(t)) for t in set_) + "},")
+    o.append("};")
     o.append("")
     o.append("/* colours, RGB565; with FL_LCD_SWAP the two bytes are the other way round, as the FM-1's screen takes them */")
     o.append("#ifdef FL_LCD_SWAP")
@@ -441,6 +497,15 @@ def main():
     o.append("#endif")
     for k, v in PAGE.items():
         o.append(f"#define FL_COL_{k} FL_C(0x{c565(v):04X}u)")
+    o.append("#define FL_NSCENE 3")
+    o.append("static const char *const FL_SCENE_NAME[FL_NSCENE] = {" + ", ".join(f'"{n[0]}"' for n in SCENES) + "};")
+    o.append("static const uint16_t FL_SCENE[FL_NSCENE][10] = {     /* six bands of sky, the ground, the stars, two of its own */")
+    for n in SCENES:
+        o.append("    {" + ", ".join(f"FL_C(0x{c565(v):04X}u)" for v in n[1] + [n[2], n[3], n[4], n[5]]) + "},")
+    o.append("};")
+    o.append("#define FL_COL_HATGOLD FL_C(0x%04Xu)" % c565(0xFFC93C))
+    o.append("#define FL_COL_HATRED FL_C(0x%04Xu)" % c565(0xE23A4F))
+    o.append("#define FL_COL_FELT FL_C(0x%04Xu)" % c565(0x3C3F5C))
     o.append("static const uint16_t FL_PARTCOL[4][5] = {     /* body, shade, light, accent 1, accent 2 */")
     for p in PARTS:
         o.append("    {" + ", ".join(f"FL_C(0x{c565(v):04X}u)" for v in p) + "},")

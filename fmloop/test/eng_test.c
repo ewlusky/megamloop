@@ -269,6 +269,39 @@ static void table(void)
     }
 }
 
+/* the manual's table of the sounds and their own four knobs, and what each knob's job is */
+static void sounds(void)
+{
+    static const char *const PN[4] = {"drums", "bass", "chords", "lead"};
+    int part, i, k, used[64] = {0};
+    printf("| Part | Sound | Knob 1 | Knob 2 | Knob 3 | Knob 4 |\n| --- | --- | --- | --- | --- | --- |\n");
+    for (part = 0; part < FL_NPART; part++)
+        for (i = 0; i < fl_eng_npatch(part); i++) {
+            printf("| %s | %s |", PN[part], fl_eng_patch_name(part, i));
+            for (k = 0; k < 4; k++) {
+                int j = fl_eng_knob_job(part, i, k);
+                used[j & 63] = 1;
+                printf(" %s |", fl_eng_job_name(j));
+            }
+            printf("\n");
+        }
+    printf("\n| Knob | What it does |\n| --- | --- |\n");
+    for (i = 0; i < 64; i++)
+        if (used[i])
+            printf("| %s | %s |\n", fl_eng_job_name(i), fl_eng_job_what(i));
+}
+/* a sound's knob by its name: set it (a test's way to reach VIBRATO whichever knob it is on); 0 if it has none */
+static int set_job(int part, const char *name, float v)
+{
+    int k;
+    for (k = 0; k < 4; k++)
+        if (!strcmp(fl_eng_knob_name(part, k), name)) {
+            fl_eng_knob(part, k, v);
+            return 1;
+        }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : 0;
@@ -286,6 +319,11 @@ int main(int argc, char **argv)
         table();
         return 0;
     }
+    if (dir && !strcmp(dir, "sounds")) { /* eng_test sounds: the manual's table of the sounds' knobs */
+        fl_eng_init();
+        sounds();
+        return 0;
+    }
     fl_eng_init();
 
     /* ---- tuning of the note table and the two series the engine uses in place of libm ---- */
@@ -297,9 +335,11 @@ int main(int argc, char **argv)
                 double want = 440.0 * pow(2.0, (notes[k] - 69) / 12.0), got, cents;
                 fl_eng_init();
                 fl_eng_patch(part, part == FL_LEAD ? 4 : part == FL_BASS ? 2 : 3);     /* the plainest waves */
-                fl_eng_knob(part, 1, part == FL_LEAD ? 0.0f : 0.5f);                    /* no vibrato */
-                fl_eng_knob(part, 2, 0.0f);
-                fl_eng_knob(part, 3, 0.0f);
+                set_job(part, "VIBRATO", 0.0f);             /* no vibrato, no slide, no chorus, no drive */
+                set_job(part, "GLIDE", 0.0f);
+                set_job(part, "MOTION", 0.0f);
+                set_job(part, "DRIVE", 0.0f);
+                set_job(part, "ROOM", 0.0f);
                 fl_eng_note_on(part, notes[k], 1.0f, 0, 0);
                 render(buf, FL_SR * 3);
                 got = pitch_of(buf, FL_SR / 2, FL_SR * 2, want);
@@ -373,9 +413,9 @@ int main(int argc, char **argv)
             s = measure(buf, n, n + FL_SR * 3 / 4);
             printf(" %s %.0f", fl_eng_drum_name(d), db(s.peak));
             snprintf(name, sizeof name, "kit %d %s", i, fl_eng_drum_name(d));
-            if (cal && (i == 0 || i == 2))
+            if (cal && (i == 0 || i == 2 || i == 4))
                 fprintf(cal, "D %d %d %.3f\n", i, d, DTARGET[d] - db(s.peak));
-            if (i == 0 || i == 2)        /* the other two kits are these retuned and crushed */
+            if (i == 0 || i == 2 || i == 4)      /* the other two kits are the first two retuned and crushed */
                 check(fabs(db(s.peak) - DTARGET[d]) < 1.5, "peak, dB", name, db(s.peak), DTARGET[d]);
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             n += FL_SR * 3 / 4;
@@ -383,6 +423,71 @@ int main(int argc, char **argv)
         printf("\n");
         snprintf(name, sizeof name, "drums-%02d-%s", i, fl_eng_patch_name(FL_DRUMS, i));
         wav(dir, name, buf, n);
+    }
+
+    /* ---- each sound's own four knobs: four jobs, none twice (Evan's rule), and every knob at both ends sounds sane ---- */
+    {
+        int worst_part = 0, worst_i = 0, worst_k = 0, worst_end = 0;
+        double worst = 0;
+        for (part = 0; part < FL_NPART; part++)
+            for (i = 0; i < fl_eng_npatch(part); i++) {
+                int j[4], a, b2;
+                snprintf(name, sizeof name, "%s %s", PN[part], fl_eng_patch_name(part, i));
+                for (a = 0; a < 4; a++) {
+                    j[a] = fl_eng_knob_job(part, i, a);
+                    check(strlen(fl_eng_job_name(j[a])) <= 9 && strlen(fl_eng_job_name(j[a])) > 0, "a knob's name of 1 to 9 letters", name, a, 0);
+                    for (b2 = 0; b2 < a; b2++) {
+                        const char *x = fl_eng_job_name(j[a]), *y = fl_eng_job_name(j[b2]);
+                        int same = j[a] == j[b2] || (!strcmp(x, "VIBRATO") && !strcmp(y, "TREMOLO")) ||
+                                   (!strcmp(x, "TREMOLO") && !strcmp(y, "VIBRATO")) || (!strcmp(x, "BLEND") && !strcmp(y, "SUB")) ||
+                                   (!strcmp(x, "SUB") && !strcmp(y, "BLEND"));
+                        check(!same, "two knobs of one sound with one job", name, a, b2);
+                    }
+                }
+                for (k = 0; k < 4; k++) {
+                    int end;
+                    for (end = 0; end < 2; end++) {
+                        stat st;
+                        int n;
+                        fl_eng_init();
+                        fl_eng_patch(part, i);
+                        fl_eng_knob(part, k, end ? 1.0f : 0.0f);
+                        if (part == FL_DRUMS) {
+                            for (n = 0; n < FL_NDRUM; n++) {
+                                fl_eng_drum(n, 1.0f);
+                                render(buf + 2 * (n * FL_SR / 8), FL_SR / 8);
+                            }
+                            n = FL_NDRUM * FL_SR / 8;
+                        } else {
+                            if (part == FL_CHORDS) {
+                                fl_eng_note_on(part, 57, 1.0f, 0, 0);
+                                fl_eng_note_on(part, 60, 1.0f, 0, 0);
+                                fl_eng_note_on(part, 64, 1.0f, 0, 0);
+                                fl_eng_note_on(part, 45, 1.0f, 0, 0);
+                            } else
+                                fl_eng_note_on(part, NOTE[part] + 12, 1.0f, 0, 0);
+                            render(buf, FL_SR);
+                            fl_eng_all_off(part);
+                            render(buf + 2 * FL_SR, FL_SR);
+                            n = 2 * FL_SR;
+                        }
+                        st = measure(buf, 0, n);
+                        if (st.peak > worst) {
+                            worst = st.peak;
+                            worst_part = part; worst_i = i; worst_k = k; worst_end = end;
+                        }
+                        snprintf(name, sizeof name, "%s %s %s %s", PN[part], fl_eng_patch_name(part, i), fl_eng_knob_name(part, k),
+                                 end ? "right" : "left");
+                        check(st.peak < 0.95, "peak with a knob at its end", name, st.peak, 0.95);
+                        check(st.peak > 0.002, "a sound with a knob at its end (not silence)", name, st.peak, 0.002);
+                        check(fabs(st.dc) < 0.05, "dc with a knob at its end", name, st.dc, 0.05);
+                    }
+                }
+            }
+        fl_eng_init();
+        fl_eng_patch(worst_part, worst_i);
+        printf("knobs: every sound's four knobs at both ends: loudest %.1f dB (%s %s, %s to the %s)\n", db(worst), PN[worst_part],
+               fl_eng_patch_name(worst_part, worst_i), fl_eng_knob_name(worst_part, worst_k), worst_end ? "right" : "left");
     }
 
     /* ---- the effects: the table itself, each one over a tune, its values' extremes, its values turned, its cost ---- */

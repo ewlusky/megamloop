@@ -8,10 +8,15 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.0.0.** This is FMLOOP 1.4.1 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
+**Status: version 2.1.0.** This is FMLOOP 1.5 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
 same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch, the stage and VIBE FM
 Link. It passes the SDK's `vibe-check` and runs in the [VIBE FM Playground](https://play.thefirmwarehub.com/). There
 is no VIBE Box to try it on yet.
+
+**New in 2.1.0** (FMLOOP 1.5's, see [its changes](../README.md#changes-in-15-the-first-playtest)): every sound has
+four knobs of its own, new Mega Drive FM sounds and a SEGA KIT, eleven chord changes on the black keys, a note editor
+(K1 held), a LOOP length on the setup page, progressions of up to eight chords, creatures that show their knobs and
+earn hats, and a scene for each section.
 
 *Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
 
@@ -46,7 +51,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | a pad held + **encoders 1 to 3** | that effect's three values |
 | a pad held + **encoder 4** | the lock: right, it stays on when you let go; left, it is free |
 | a pad held + **A** | another effect on that pad, round a pool of twenty-four, heard at once |
-| **Encoders 1 to 4** | the chosen part's four values, named on the screen |
+| **Encoders 1 to 4** | the chosen sound's four values, its own (each sound has four of its own), named on the screen |
 | **A** · **B** | the part · its sound. **SHIFT + A**: the tempo |
 | **DATA** | the chord progression |
 | **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back) |
@@ -55,6 +60,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **F4** · **F5** · **F6** | a **FILL** into the same section · **MUTE** the chosen part · **HELP** |
 | **SHIFT + F1 to F4** | the four parts, as pads 1 to 4 (for a VIBE Box without pads) |
 | **K1 KEEP** | the last pass you played with REC off, added as a layer |
+| **K1 held** | the note editor: encoders 1 to 4 pick a note, move it, make it longer or shorter, change its pitch; REC deletes it (held: back); K1 or RETURN: done |
 | **K2 SETUP** | key, scale, meter, keys, snap, count-in, click, latency; **A** chooses the row, **B** the value |
 | **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
 | K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
@@ -124,6 +130,10 @@ the engine calls the TAPE after the four parts.
 
 GitHub builds it the same way on every push (the `vibe` job of `.github/workflows/fmloop-build.yml`, with the SDK at a
 fixed commit) and runs `vibe-check`; the `.wasm` and `.zip` are kept with the run.
+
+What was checked for 2.1.0: `vibe-check` passes (the audio takes about 1.3 % of a block on average and 4 % at the 99.9th
+percentile; the stage draws in 1.2 ms at most), and FMLOOP 1.5's own checks pass (see its manual). The TAPE is as in
+2.0.0.
 
 What was checked for 2.0.0:
 
