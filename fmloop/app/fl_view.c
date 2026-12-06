@@ -778,7 +778,13 @@ static void draw_knobs(void)
     }
     for (i = 0; i < 4; i++) {
         int x = i * 60, v = (int)(fl_eng_knob_now(p, i) * 48.0f + 0.5f);
-        text_mid(x + 30, 17, FL_KNOB_LABEL[p][i], FL_COL_DIM, 1);
+        const char *w = fl_eng_knob_word(p, i);
+        text_mid(x + 30, 17, fl_eng_knob_name(p, i), FL_COL_DIM, 1);
+        if (w) {                         /* a value from a list (an arpeggio, a ratio): its name */
+            pill(x + 6, 27, 48, 11, FL_PARTCOL[p][0]);
+            text_mid(x + 30, 29, w, FL_COL_INK, 1);
+            continue;
+        }
         fill(x + 6, 29, 48, 7, FL_COL_GROUND);
         fill(x + 6, 29, v, 7, FL_PARTCOL[p][0]);
         fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);

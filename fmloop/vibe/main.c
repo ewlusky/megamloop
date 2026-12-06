@@ -718,7 +718,8 @@ static void draw_values(void)
             nm = PART[c];
             v = (float)FL.level[c] / 32.0f;
         } else {
-            nm = FL_KNOB_LABEL[part][c];
+            nm = fl_eng_knob_name(part, c);
+            val = fl_eng_knob_word(part, c);
             v = fl_eng_knob_now(part, c);
         }
         vg_round(x + 2, VAL_Y, 111, 38, 5, C_BG2);

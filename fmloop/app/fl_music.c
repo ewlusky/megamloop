@@ -216,6 +216,9 @@ int fl_map_note(int note, int key, int scale, int in_key)
 #define A9 FL_M_ADD9
 #define FT FL_M_FLAT
 #define TH FL_M_13TH
+#define N1 FL_M_INV1
+#define N2 FL_M_INV2
+#define S2 FL_M_SUS2
 /* (a song keeps its progression by its place in this list: new ones go at the end) */
 static const fl_prog PROGS[] = {
     {"FREE", 0, {{0, 0, 0}}},
@@ -256,6 +259,13 @@ static const fl_prog PROGS[] = {
     /* in the manner of Dorian Concept's "Hide": a Dorian minor ninth, then the major chords a third, a fifth and a
      * seventh above it with their sixths on top (KEY Eb for F Dorian). Made for METER 7/8 and the bass line CLIMB */
     {"HIDEOUT", 4, {{II, S7 | A9, 4}, {IV, S7 | TH, 4}, {VI, S7 | A9, 4}, {I_, TH, 4}}},
+    /* the long ones: five to eight chords, a loop of five to eight bars (SETUP LOOP: PROGRESSION records one whole) */
+    {"FIVE ALIVE", 5, {{I_, 0, 4}, {V_, N1, 4}, {VI, 0, 4}, {IV, 0, 4}, {V_, SU, 4}}},
+    {"DRIFT", 5, {{I_, S2, 4}, {IV, N2, 4}, {VI, S7, 4}, {V_, N1, 4}, {IV, S2, 4}}},
+    {"BLUE BOMBER", 6, {{VI, 0, 4}, {IV, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {II, 0, 4}, {III, FL, 4}}},
+    {"SUNSET", 6, {{I_, A9, 4}, {III, S7, 4}, {VI, S7, 4}, {IV, A9, 4}, {II, S7, 4}, {V_, SU, 4}}},
+    {"ALL FIFTHS", 7, {{I_, S7, 4}, {IV, S7, 4}, {VII, S7, 4}, {III, S7, 4}, {VI, S7, 4}, {II, S7, 4}, {V_, S7, 4}}},
+    {"DESCENT", 8, {{I_, 0, 4}, {V_, N1, 4}, {VI, 0, 4}, {III, N1, 4}, {IV, 0, 4}, {I_, N1, 4}, {II, S7, 4}, {V_, SU, 4}}},
 };
 int fl_nprog(void) { return (int)(sizeof PROGS / sizeof PROGS[0]); }
 const fl_prog *fl_prog_get(int i) { return &PROGS[i < 0 || i >= fl_nprog() ? 0 : i]; }

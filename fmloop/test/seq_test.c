@@ -947,7 +947,7 @@ static void t_meter(void)
     for (n = 0; n < fl_nprog(); n++)
         if (!strcmp(fl_prog_get(n)->name, "HIDEOUT"))
             break;
-    ok(n == fl_nprog() - 1, "HIDEOUT is the list's last (songs keep a progression by its place)", n, fl_nprog() - 1);
+    ok(n == 30, "HIDEOUT keeps its place, 30 (songs keep a progression by its place)", n, 30);
     turn(FL_E_ALGO, n);
     is("ALGORITHM chose", fl_prog_get(FL.prog)->name, "HIDEOUT");
     style_to(FL_BASS, "CLIMB");
@@ -1237,6 +1237,21 @@ static void t_loop_len(void)
     key_at(0, K_F3, 100);
     run_to(4 * FL_BAR + 300);
     ok(FL.tr[FL_DRUMS].bars == 4, "PROGRESSION: four bars, as CANON", FL.tr[FL_DRUMS].bars, 4);
+    /* a long one: seven chords, seven bars; the chords go round with the loop */
+    fresh();
+    FL.loop_len = FL_LOOP_PROG;
+    while (FL.prog < fl_nprog() - 1 && strcmp(fl_prog_get(FL.prog)->name, "ALL FIFTHS"))
+        FL.prog++;
+    is("a seven-chord progression", fl_prog_get(FL.prog)->name, "ALL FIFTHS");
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    run_to(7 * FL_BAR + 300);
+    ok(FL.tr[FL_DRUMS].bars == 7, "PROGRESSION: seven bars, as ALL FIFTHS", FL.tr[FL_DRUMS].bars, 7);
+    run_to(7 * FL_BAR + 1900);
+    is("bar 8: the first chord again", FL.chord.name, "Cmaj7");
+    run_to(9 * FL_BAR + 1900);
+    is("bar 10: the third (VII, half-diminished)", FL.chord.name, "Bm7b5");
     /* REC still closes it early, on the nearest bar */
     fresh();
     FL.loop_len = FL_LOOP_8;

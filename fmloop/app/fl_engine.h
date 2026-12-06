@@ -38,6 +38,13 @@ void fl_eng_patch(int part, int idx);            /* the part's sound, with that 
 int fl_eng_patch_now(int part);
 void fl_eng_knob(int part, int k, float v);      /* knob k of the part, 0..1 */
 float fl_eng_knob_now(int part, int k);
+/* Each sound has four knobs of its own: what knob k of the part's sound now does, as the screen names it, and as a
+ * word where its value is one of a list (an arpeggio, a ratio; 0: a plain amount). A job is one of the catalogue. */
+const char *fl_eng_knob_name(int part, int k);
+const char *fl_eng_knob_word(int part, int k);
+int fl_eng_knob_job(int part, int idx, int k);   /* sound idx of the part: knob k's job */
+const char *fl_eng_job_name(int job);
+const char *fl_eng_job_what(int job);
 void fl_eng_level(int part, float v);            /* 0..1, 0.7 the usual */
 void fl_eng_mute(int part, int on);
 void fl_eng_tempo(float bpm);

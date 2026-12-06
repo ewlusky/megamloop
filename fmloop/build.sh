@@ -71,6 +71,9 @@ check)
     "$T/eng_test" table > "$T/effects.md"
     "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/effects.md" ||
         { echo "fmloop/build.sh: README.md's table of the effects is not what the engine says: paste the output of eng_test table" >&2; exit 1; }
+    "$T/eng_test" sounds > "$T/sounds.md"
+    "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/sounds.md" ||
+        { echo "fmloop/build.sh: README.md's table of the sounds' knobs is not what the engine says: paste the output of eng_test sounds" >&2; exit 1; }
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"

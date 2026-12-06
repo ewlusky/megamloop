@@ -24,7 +24,7 @@ wait 400
 said 125 BPM
 turn K1 2
 wait 400
-said TONE
+said WIDTH
 turn ALGO 1
 wait 400
 said POP FOUR

@@ -53,20 +53,104 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT |
-| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, ACID, FM BASS, OCTAVE, PLUCK |
-| LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS |
-| EDIT | LEAD | notes, one at a time, with glide and a vibrato that arrives late | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT |
+| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, SLAP, SEGA BASS, OCTAVE, PLUCK, ZAP BASS |
+| LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB |
+| EDIT | LEAD | notes, one at a time, with glide and a vibrato that arrives late | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER |
 
 A part's button chooses it; pressed when it is already chosen, it mutes or unmutes the part; held, it wipes the
 part's loop (REC held brings it back).
 
-**The lead sings like a Mega Man lead.** Hold a note and, a sixth of a second later, a vibrato comes in (KNOB 2;
-halfway, where HERO starts, it swings about half a semitone either way; past halfway a tremolo joins it, so the
-level wobbles too). Each new note slides in from the last one (KNOB 3, GLIDE; HERO starts with a short, quick
-slide). Play legato, the next key down before the last is up, and the same voice slides on and its vibrato waits
-again, as on a new note. A note after a rest of a second and a half or more starts clean, without a slide. Turn
-KNOB 2 or KNOB 3 to the left to switch either off.
+**The lead sings like a Mega Man lead.** Hold a note and, a sixth of a second later, a vibrato comes in (HERO's
+KNOB 2, VIBRATO; halfway, where HERO starts, it swings about half a semitone either way; past halfway a tremolo joins
+it, so the level wobbles too). Each new note slides in from the last one (KNOB 3, GLIDE; HERO starts with a short,
+quick slide), and each starts with the console's "bwip", its pulse settling from square to thin. Play legato, the
+next key down before the last is up, and the same voice slides on and its vibrato waits again, as on a new note. A
+note after a rest of a second and a half or more starts clean, without a slide. Turn VIBRATO or GLIDE to the left to
+switch either off.
+
+**Every sound has four knobs of its own.** The screen names them above the knobs, and they change with the sound:
+HERO has WIDTH, VIBRATO, GLIDE and ECHO; FM BRASS has FM, FEEDBACK, VIBRATO and GLIDE; ARPY has ARP (a chip
+arpeggio on each note: octave, fifth, major, minor and more, named on the screen), SPEED, WIDTH and ECHO. No sound
+has two knobs that do one thing. A sound chosen again starts from its own settings. The FM sounds (FM BRASS, SEGA
+LEAD, SLAP, SEGA BASS, FM STAB and the SEGA KIT) are two operators with the modulator fed back into itself, as the
+Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and brassy.
+
+### The sounds and their knobs
+
+| Part | Sound | Knob 1 | Knob 2 | Knob 3 | Knob 4 |
+| --- | --- | --- | --- | --- | --- |
+| drums | CHIP KIT | TONE | LENGTH | PITCH | ROOM |
+| drums | MICRO KIT | BITS | LENGTH | PITCH | ECHO |
+| drums | SYNTH KIT | TONE | SNAP | DRIVE | ROOM |
+| drums | DUST KIT | BITS | LENGTH | TONE | ROOM |
+| drums | SEGA KIT | TONE | LENGTH | PITCH | DRIVE |
+| bass | TRI BASS | LENGTH | GLIDE | SWEEP | DRIVE |
+| bass | PULSE BASS | WIDTH | LENGTH | GLIDE | DRIVE |
+| bass | SUB | BLEND | LENGTH | GLIDE | DRIVE |
+| bass | SAW BASS | CUTOFF | BITE | GLIDE | DRIVE |
+| bass | RUBBER | CUTOFF | RESO | LENGTH | GLIDE |
+| bass | FM BASS | FM | LENGTH | GLIDE | DRIVE |
+| bass | SLAP | FM | FEEDBACK | LENGTH | GLIDE |
+| bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
+| bass | OCTAVE | BLEND | WIDTH | LENGTH | GLIDE |
+| bass | PLUCK | CUTOFF | BITE | LENGTH | DRIVE |
+| bass | ZAP BASS | SWEEP | WIDTH | LENGTH | BITS |
+| chords | SOFT PAD | CUTOFF | LENGTH | MOTION | ROOM |
+| chords | PULSE PAD | PWM | LENGTH | MOTION | ROOM |
+| chords | E PIANO | FM | LENGTH | TREMOLO | ROOM |
+| chords | ORGAN | BLEND | MOTION | DRIVE | ROOM |
+| chords | GLASS | FM | HARMONIC | LENGTH | ROOM |
+| chords | CHIP CHORD | WIDTH | LENGTH | BITS | ECHO |
+| chords | STRINGS | ATTACK | CUTOFF | MOTION | ROOM |
+| chords | PLUCKS | CUTOFF | BITE | LENGTH | ECHO |
+| chords | FM STAB | FM | FEEDBACK | LENGTH | ROOM |
+| lead | HERO | WIDTH | VIBRATO | GLIDE | ECHO |
+| lead | SWEEP | PWM | VIBRATO | VIB WAIT | ROOM |
+| lead | SQUARE | WIDTH | TREMOLO | GLIDE | BITS |
+| lead | BLEND | BLEND | VIBRATO | DETUNE | ECHO |
+| lead | TRIANGLE | VIBRATO | GLIDE | ATTACK | ROOM |
+| lead | FOUR BIT | BITS | VIBRATO | SWEEP | ECHO |
+| lead | ARPY | ARP | SPEED | WIDTH | ECHO |
+| lead | ECHOES | WIDTH | RELEASE | VIBRATO | ECHO |
+| lead | SAWTOOTH | CUTOFF | RESO | GLIDE | ECHO |
+| lead | BELL | FM | HARMONIC | RELEASE | ROOM |
+| lead | WHISTLE | VIBRATO | ATTACK | GLIDE | ROOM |
+| lead | ZAPPER | SWEEP | WIDTH | LENGTH | ECHO |
+| lead | FM BRASS | FM | FEEDBACK | VIBRATO | GLIDE |
+| lead | SEGA LEAD | FEEDBACK | FM | VIB WAIT | ECHO |
+| lead | SUPER | DETUNE | WIDTH | GLIDE | ROOM |
+
+| Knob | What it does |
+| --- | --- |
+| WIDTH | the pulse's width: thin and nasal to a round square |
+| BLEND | the second wave mixed in |
+| CUTOFF | the filter: dark to bright |
+| RESO | the filter's ring |
+| BITE | how far the filter opens on each note |
+| FM | how hard the FM bites: soft to brassy and bright |
+| FEEDBACK | the FM wave fed back into itself: smooth to buzzing |
+| HARMONIC | the FM's second wave, in whole steps: a half to seven times |
+| DETUNE | the second wave against the first: wider |
+| LENGTH | short to long |
+| ATTACK | how slowly a note swells in |
+| RELEASE | how long a note rings after it is let go |
+| VIBRATO | the late vibrato: deeper as it turns, and past halfway a tremolo joins in |
+| VIB WAIT | how long before the vibrato arrives |
+| TREMOLO | the level wobbling, late as the vibrato |
+| GLIDE | how slowly a note slides to the next |
+| ECHO | the echo, in time with the tempo |
+| ROOM | the room around it |
+| DRIVE | clean to growling |
+| MOTION | still to swirling |
+| SWEEP | each note starts below or above and drops into place |
+| ARP | a chip arpeggio on each note: off, octave, fifth, major, minor, power, sus, trill |
+| SPEED | the arpeggio's speed |
+| PWM | the pulse's width swaying |
+| BITS | fewer bits: grittier |
+| TONE | dark to bright |
+| PITCH | the kit tuned down or up |
+| SNAP | the drums' rattle against their tone |
 
 **The creatures.** An empty part is an egg. Its first loop hatches it, more layers make it grow, muting puts it to
 sleep, wiping turns it back into an egg. A creature jumps when its part makes a sound, and only then.
@@ -120,14 +204,19 @@ FREE is none. The next three chords are shown beside the one sounding.
 | In the manner of Radiohead | CREEPER, NO ALARMS, KARMA, RIGHT PLACE, EXIT, FISHES, FADE OUT, JUST SO, PYRAMID, HIGH DRY, LUCKY |
 | Film and further out | STARSHIP, LYDIAN LIFT, DORIAN VAMP, ROCK STEPS, DREAM, ICE CAVE |
 | Odd time | HIDEOUT, in the manner of Dorian Concept's "Hide": a minor ninth chord, then the major chords a third, a fifth and a seventh above it (see "Meter") |
+| Long ones: five to eight chords | FIVE ALIVE (5), DRIFT (5), BLUE BOMBER (6, a Mega Man minor), SUNSET (6), ALL FIFTHS (7: every chord of the key round the circle), DESCENT (8: the bass walks down a step a bar, with inversions) |
+
+**A long progression and the loop.** A progression of five, six or seven bars goes round in five, six or seven bars,
+and the band follows it. A loop you record closes on the bar line as always, so a two-bar drum loop simply goes round
+under it. To record a loop as long as the progression (a bass line that follows all seven chords), set **LOOP** on
+the setup page to **PROGRESSION**: the first take then closes by itself after the whole progression.
 
 Chords you play by hand and a chords loop you recorded sound together with the progression. The chord that began
 last is the one written on the screen, and the one the bass line and the key lights follow.
 
 The progressions are written from the first note of the major scale, so a minor one starts on its sixth step: with
 KEY C and SCALE MAJOR, SAD FOUR is in A minor. HIDEOUT starts on the second step, which makes it Dorian: KEY Eb gives
-F Dorian. Two of its chords have a sixth on top (Eb6, Abmaj13), which no black key makes: those belong to the
-progression.
+F Dorian. Two of its chords have a sixth on top (Eb6, Abmaj13): the 6TH black key makes those by hand.
 
 ### The band (ARP: STYLE)
 
@@ -337,22 +426,10 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none |
 | PRESETS |  | SOUND | the chosen part's sound |
 | MASTER |  | VOLUME | the volume |
-| KNOB 1 | drums | TONE | dark to bright |
-| KNOB 2 | drums | LENGTH | tight to ringing |
-| KNOB 3 | drums | PITCH | the kit tuned down or up |
-| KNOB 4 | drums | ROOM | the room around the kit |
-| KNOB 1 | bass | TONE | dark to bright |
-| KNOB 2 | bass | LENGTH | plucked to held |
-| KNOB 3 | bass | GLIDE | how slowly a note slides to the next |
-| KNOB 4 | bass | DRIVE | clean to growling |
-| KNOB 1 | chords | TONE | dark to bright |
-| KNOB 2 | chords | LENGTH | stabs to slow pads |
-| KNOB 3 | chords | MOTION | still to swirling |
-| KNOB 4 | chords | SPACE | the reverb |
-| KNOB 1 | lead | TONE | thin to full |
-| KNOB 2 | lead | VIBRATO | the late vibrato: deeper as it turns, and past halfway a tremolo joins in |
-| KNOB 3 | lead | GLIDE | how slowly a note slides to the next |
-| KNOB 4 | lead | ECHO | the echo, in time with the tempo |
+| KNOB 1 |  | VALUE 1 | the chosen sound's first value: each sound has four of its own, named on the screen (see The sounds and their knobs) |
+| KNOB 2 |  | VALUE 2 | its second |
+| KNOB 3 |  | VALUE 3 | its third |
+| KNOB 4 |  | VALUE 4 | its fourth |
 | white keys | drums | PADS | the sixteen drums |
 | black keys | drums | ROLLS | held: the last drum rolls, a different speed on each black key |
 | white keys | bass | NOTES | play the bass |

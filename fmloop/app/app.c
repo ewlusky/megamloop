@@ -524,9 +524,12 @@ static void fa_speak(uint32_t now)
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
                 } else if (!FL.fx_layer && fa_knob32(part, i) != fa_sp.knob[i]) {
-                    fa_ts(&t, FL_KNOB_LABEL[part][i]);
+                    fa_ts(&t, fl_eng_knob_name(part, i));
                     fa_ts(&t, " ");
-                    fa_ti(&t, fa_knob32(part, i));
+                    if (fl_eng_knob_word(part, i))
+                        fa_ts(&t, fl_eng_knob_word(part, i));
+                    else
+                        fa_ti(&t, fa_knob32(part, i));
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
                 }
