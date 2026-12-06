@@ -322,6 +322,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back |
 | PLAY |  | PLAY | start from the top, or stop |
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
+| SAVE held |  | EDIT | held: the note editor for the chosen part's loop (the next table) |
 | ARP |  | STYLE | the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios |
 | ARP held |  | STYLE OFF | the chosen part stops playing by itself |
 | SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once |
@@ -397,12 +398,27 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | HOME held |  | ONLY THIS | held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back |
 | MASTER |  | VOLUME | the volume |
 
+### The note editor (KEEP held)
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| KNOB 1 |  | NOTE | which note: the next or the one before, round the loop; it sounds, and it is marked on its lane |
+| KNOB 2 |  | START | move it, a step of SNAP at a time (a sixteenth when SNAP is off) |
+| KNOB 3 |  | LENGTH | make it longer or shorter; on the drums LEVEL: louder or softer |
+| KNOB 4 |  | PITCH | a semitone up or down; on the drums another drum, on the chords another chord (its changes kept) |
+| REC |  | DELETE | delete the note |
+| REC held |  | BACK | the note deleted last comes back |
+| SAVE |  | DONE | close the editor |
+| HOME |  | DONE | close the editor |
+| PLAY |  | PLAY | start from the top, or stop |
+| MASTER |  | VOLUME | the volume |
+
 ### The setup page (GLO)
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
 | SELECT |  | ROW | which setting |
-| PRESETS |  | VALUE | change it |
+| PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves) |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |

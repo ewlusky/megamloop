@@ -3,7 +3,7 @@
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
  * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), SEQ (while SEQ is
- *          held), SETUP (the GLO page)
+ *          held), SETUP (the GLO page), EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
  * gesture  TAP, HOLD (held down: 0.6 s for REC and ARP, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
@@ -26,6 +26,7 @@ CTL(PLAY, REC,    TAP,  ANY,    RECORD,       "REC",      "record on the chosen 
 CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back")
 CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
 CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
+CTL(PLAY, SAVE,   HOLD, ANY,    EDIT_OPEN,    "EDIT",     "held: the note editor for the chosen part's loop (the next table)")
 CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios")
 CTL(PLAY, ARP,    HOLD, ANY,    STYLE_OFF,    "STYLE OFF", "the chosen part stops playing by itself")
 CTL(PLAY, SEQ,    TAP,  ANY,    SEC_SWAP,     "A / B",    "to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once")
@@ -92,9 +93,21 @@ CTL(SEQ,  EDIT,   TAP,  ANY,    FILL,         "FILL",     "the drums play a fill
 CTL(SEQ,  HOME,   HOLD, ANY,    SEC_ONLY,     "ONLY THIS", "held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back")
 CTL(SEQ,  MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
+/* ---- EDIT: the note editor (KEEP held; the loop plays on, the keys go on playing) ------------------------ */
+CTL(EDIT, K1,     TURN, ANY,    ED_NOTE,      "NOTE",     "which note: the next or the one before, round the loop; it sounds, and it is marked on its lane")
+CTL(EDIT, K2,     TURN, ANY,    ED_START,     "START",    "move it, a step of SNAP at a time (a sixteenth when SNAP is off)")
+CTL(EDIT, K3,     TURN, ANY,    ED_LENGTH,    "LENGTH",   "make it longer or shorter; on the drums LEVEL: louder or softer")
+CTL(EDIT, K4,     TURN, ANY,    ED_PITCH,     "PITCH",    "a semitone up or down; on the drums another drum, on the chords another chord (its changes kept)")
+CTL(EDIT, REC,    TAP,  ANY,    ED_DELETE,    "DELETE",   "delete the note")
+CTL(EDIT, REC,    HOLD, ANY,    ED_UNDELETE,  "BACK",     "the note deleted last comes back")
+CTL(EDIT, SAVE,   TAP,  ANY,    ED_DONE,      "DONE",     "close the editor")
+CTL(EDIT, HOME,   TAP,  ANY,    ED_HOME,      "DONE",     "close the editor")
+CTL(EDIT, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(EDIT, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
+
 /* ---- SETUP: the GLO page (the keys go on playing) ------------------------------------------------------- */
 CTL(SETUP, SELECT, TURN, ANY,   SETUP_ROW,    "ROW",      "which setting")
-CTL(SETUP, PRESET, TURN, ANY,   SETUP_VALUE,  "VALUE",    "change it")
+CTL(SETUP, PRESET, TURN, ANY,   SETUP_VALUE,  "VALUE",    "change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves)")
 CTL(SETUP, GLO,    TAP,  ANY,   SETUP_CLOSE,  "BACK",     "back to the main page")
 CTL(SETUP, HOME,   TAP,  ANY,   SETUP_HOME,   "BACK",     "back to the main page")
 CTL(SETUP, PLAY,   TAP,  ANY,   TRANSPORT,    "PLAY",     "start from the top, or stop")

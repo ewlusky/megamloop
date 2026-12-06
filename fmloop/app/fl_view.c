@@ -23,6 +23,8 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_SECBTN {"F1", "F2", "F3", "F4"}
 #define HINT_SECBACK "RETURN 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "RETURN 2 S: ONLY THIS ONE KEPT"
+#define HINT_EDIT "K1 OR RETURN: DONE"
+#define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
 #define HINT_BACK "GLO OR HOME: BACK"
@@ -30,6 +32,8 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_SECBTN {"SEL", "ENV", "LFO", "EDIT"}
 #define HINT_SECBACK "HOME 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "HOME 2 S: ONLY THIS ONE KEPT"
+#define HINT_EDIT "KEEP OR HOME: DONE"
+#define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -655,6 +659,17 @@ static void draw_lanes(void)
                     p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
                 fill(x, y, w, 2, T->rec && e->take == T->take && !T->fresh ? FL_COL_WHITE : col);
             }
+            if (FL.edit && sel && FL.edit_i >= 0 && FL.edit_i < T->n) {     /* the note being edited, marked */
+                const fl_ev *e = &T->ev[FL.edit_i];
+                int x = 6 + (int)((int32_t)e->at * 232 / len), w, y;
+                w = p == FL_DRUMS ? 3 : (int)((int32_t)(e->len ? e->len : 120) * 232 / len);
+                if (w < 3) w = 3;
+                if (x + w > 238) w = 238 - x;
+                y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] :
+                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
+                fill(x, y0 + 1, 1, 15, FL_COL_GOLD);
+                fill(x, y - 1, w, 4, FL_COL_GOLD);
+            }
         }
         if (FL.run == 2) {               /* the playhead: where the sound is */
             pos = ((pos % len) + len) % len;
@@ -726,6 +741,20 @@ static void draw_knobs(void)
             text_mid(x + 30, 29, buf, on || next ? FL_COL_INK : FL_COL_TEXT, 1);
         }
         text_mid(120, 43, "TAP SEQ: THE OTHER ONE, WITH A FILL", FL_COL_LINE, 1);
+        return;
+    }
+    if (FL.edit) {                       /* the note editor: the chosen note's four values */
+        d = put(buf, "EDIT ");
+        put(d, PART_NAME[p]);
+        text(6, 4, buf, FL_COL_GOLD, 1);
+        text_right(W - 6, 4, HINT_EDIT, FL_COL_DIM, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60;
+            text_mid(x + 30, 17, fl_seq_edit_name(i), FL_COL_DIM, 1);
+            pill(x + 4, 26, 52, 13, i ? FL_COL_GROUND : FL_PARTCOL[p][1]);
+            text_mid(x + 30, 29, fl_seq_edit_value(i, buf), FL_COL_TEXT, 1);
+        }
+        text_mid(120, 43, HINT_EDITDEL, FL_COL_LINE, 1);
         return;
     }
     if (FL.fx_layer) {
@@ -841,6 +870,11 @@ static uint32_t sum_of(int band)
         }
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
         h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.meter);
+        h = mix(h, FL.edit); h = mix(h, (uint32_t)FL.edit_i);
+        if (FL.edit && FL.edit_i >= 0 && FL.edit_i < FL.tr[FL.part].n) {
+            const fl_ev *e = &FL.tr[FL.part].ev[FL.edit_i];
+            h = mix(h, e->at); h = mix(h, e->len); h = mix(h, e->note); h = mix(h, e->vel);
+        }
         for (p = 0; p < FL_NPART; p++) {
             const fl_track *T = &FL.tr[p];
             int32_t len = lane_len(p), pos = fl_seq_heard();
@@ -856,7 +890,14 @@ static uint32_t sum_of(int band)
         break;
     default:
         h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
-        h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held);
+        h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held); h = mix(h, FL.edit);
+        if (FL.edit) {
+            char buf[16];
+            const char *v;
+            for (i = 0; i < 4; i++)
+                for (v = fl_seq_edit_value(i, buf); *v; v++)
+                    h = mix(h, (uint8_t)*v);
+        }
         if (FL.seq_held) {
             h = mix(h, FL.sec); h = mix(h, FL.sec_own); h = mix(h, FL.sec_next); h = mix(h, FL.fill);
             h = mix(h, (uint32_t)fl_seq_sec_src()); h = mix(h, (uint32_t)fl_seq_sec_back());

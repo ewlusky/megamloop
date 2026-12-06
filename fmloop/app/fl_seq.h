@@ -60,7 +60,8 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_NEW, FL_MSG_RESET, FL_MSG_STYLE, FL_MSG_SOUND, FL_MSG_TEMPO, FL_MSG_PROG, FL_MSG_OCT,
        FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED,
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
-       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER };
+       FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
+       FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
@@ -116,6 +117,8 @@ typedef struct {
     /* the page */
     uint8_t setup;                      /* the setup page is open */
     uint8_t setup_row;
+    uint8_t edit;                       /* the note editor is open (KEEP held): the knobs move the chosen note */
+    int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
     uint8_t fx_layer;                   /* FX is held */
     uint8_t msg, msg_part, msg_fx;      /* a word to show for a moment (about which part, which effect key or section), and when */
     uint32_t msg_ms;
@@ -153,6 +156,10 @@ int fl_seq_white(int key);              /* a key's place among the white keys 0.
 int fl_seq_sec_src(void);               /* the section whose loops play: FL.sec itself, or the one it is the same as */
 int fl_seq_sec_back(void);              /* SEQ and HOME held would now give the other sections their loops back */
 int fl_seq_click_on(void);              /* the metronome sounds now */
+/* the note editor's four values as the screen names them (k 0..3: NOTE, START, LENGTH or LEVEL, PITCH or DRUM or
+ * CHORD); buf: 16 bytes */
+const char *fl_seq_edit_name(int k);
+const char *fl_seq_edit_value(int k, char *buf);
 const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15 holds, as the screen names it; buf: 12 bytes */
 /* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
 int fl_seq_save(uint8_t *buf, int max);

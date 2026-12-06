@@ -1149,6 +1149,65 @@ static void t_monkey(void)
     fl_eng_dump();
 }
 
+static void t_edit(void)
+{
+    int i, a0;
+    char buf[16];
+    printf("the note editor: KEEP held\n");
+    fresh();
+    tap(FL_B_ENV);                       /* the bass: three notes in a bar */
+    tap(FL_B_REC);
+    key_at(0, K_C4, 200);
+    key_at(960, K_E4, 200);
+    key_at(1920, K_G4, 200);
+    tap_at(FL_BAR + 100, FL_B_REC);
+    run_to(FL_BAR + 600);
+    ok(FL.tr[FL_BASS].bars == 1 && fl_seq_notes(FL_BASS) == 3, "a bar of three notes", fl_seq_notes(FL_BASS), 3);
+    hold(FL_B_SAVE, 700);
+    ok(FL.edit == 1, "KEEP held: the editor", FL.edit, 1);
+    ok(FL.edit_i >= 0, "a note chosen", FL.edit_i, 0);
+    FL.edit_i = 0;
+    turn(FL_E_K1, 1); run_ms(20);
+    ok(FL.edit_i == 1, "KNOB 1: the next note", FL.edit_i, 1);
+    is("its pitch", fl_seq_edit_value(3, buf), "E2");
+    a0 = FL.tr[FL_BASS].ev[1].at;
+    turn(FL_E_K2, 2); run_ms(20);
+    ok(FL.tr[FL_BASS].ev[FL.edit_i].at == a0 + 480, "KNOB 2: two sixteenths later", FL.tr[FL_BASS].ev[FL.edit_i].at, a0 + 480);
+    turn(FL_E_K4, 1); run_ms(20);
+    is("KNOB 4: a semitone up", fl_seq_edit_value(3, buf), "F2");
+    turn(FL_E_K3, 4); run_ms(20);
+    ok(FL.tr[FL_BASS].ev[FL.edit_i].len >= 600, "KNOB 3: longer", FL.tr[FL_BASS].ev[FL.edit_i].len, 600);
+    turn(FL_E_K2, -20); run_ms(20);      /* past the start: round to the end of the loop, still in order */
+    sorted("in order after a move round the loop");
+    tap(FL_B_REC);
+    ok(fl_seq_notes(FL_BASS) == 2, "REC: deleted", fl_seq_notes(FL_BASS), 2);
+    ok(FL.rec == 0, "REC did not start a recording", FL.rec, 0);
+    hold(FL_B_REC, 700);
+    ok(fl_seq_notes(FL_BASS) == 3, "REC held: it is back", fl_seq_notes(FL_BASS), 3);
+    sorted("in order after it came back");
+    tap(FL_B_SAVE);
+    ok(FL.edit == 0, "KEEP tapped: done", FL.edit, 0);
+    for (i = 0; i < 3; i++)
+        key_at(FL.tick + 100, K_C4, 50);
+    tap(FL_B_SAVE);                      /* a plain tap still keeps */
+    ok(FL.edit == 0, "a tap of KEEP does not open the editor", FL.edit, 0);
+    /* the drums: KNOB 3 is the level, KNOB 4 the drum; deleting the last note wipes the loop */
+    fresh();
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    tap_at(FL_BAR + 100, FL_B_REC);
+    run_to(FL_BAR + 600);
+    hold(FL_B_SAVE, 700);
+    is("drums: KNOB 3 is the level", fl_seq_edit_name(2), "LEVEL");
+    turn(FL_E_K4, 1); run_ms(20);
+    ok((FL.tr[FL_DRUMS].ev[FL.edit_i].note & 15) == 1, "KNOB 4: the next drum", FL.tr[FL_DRUMS].ev[FL.edit_i].note, 1);
+    tap(FL_B_REC);
+    ok(FL.tr[FL_DRUMS].bars == 0 && FL.edit == 0, "the last note deleted: no loop, the editor shut", FL.tr[FL_DRUMS].bars, 0);
+    hold(FL_B_SAVE, 700);
+    ok(FL.edit == 0, "nothing to edit: it stays shut", FL.edit, 0);
+}
+
 static void t_loop_len(void)
 {
     static uint8_t song[FL_SONG_MAX];
@@ -1196,6 +1255,7 @@ int main(void)
     t_latency();
     t_first_loop();
     t_loop_len();
+    t_edit();
     t_early();
     t_overdub();
     t_keep();
