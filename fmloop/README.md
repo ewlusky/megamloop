@@ -13,7 +13,10 @@ arpeggiator, ARP (twelve orders, eight rates, one to four octaves) and CHIP (one
 times a second, the way the old consoles played chords). The lead gets the arpeggiator too: hold a key and it runs
 up the chord from it. ARP held opens each style's page, four knobs of its own, DICE among them. The strums were
 measured with the same meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). It passes its
-checks here (the player's 964, the simulator's seven scripts); it has not been on the hardware yet.
+checks here (the player's 964, the simulator's seven scripts), and on 7 December 2026 it played on a real FM-1:
+the strums measured off its USB output rise and spread as the guitars' do, CHIP stepped through the chord about thirty
+notes a second, the lead's arpeggio ran in sixteenths up from a held key, and with the chords strumming the load was
+at most 53 %.
 
 Version 1.7, the band improvises: GLO twice opens the DICE page,
 where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
@@ -384,7 +387,9 @@ the high strings 30 to 55 ms after the low ones (about 9 ms a string), downstrok
 one, and the strokes start 20 to 40 ms before the grid so that they sound on the beat. The same meter on FMLOOP's
 STRUM (FOLK, 9 ms, HUMAN, at 120, VANIA HARP and WABI KOTO): rises of 61 and 55 ms, downstrokes 46 and 48 ms from low
 to high, downstrokes seven to one, and the strokes 16 to 21 ms ahead of the grid. BLOCK, through the same meter:
-14 ms and no lag.
+14 ms and no lag. On a real FM-1 (1.8, its USB output, the same STRUM on VANIA HARP over a one-bar chords loop):
+42 strokes in 12 seconds, rises of 63 ms (half of them 54 to 79 ms), 32 downstrokes to 4 upstrokes, and 29 ms from
+the low strings to the high ones.
 
 ## Meter
 
@@ -821,7 +826,7 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware |
+| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 % |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |
