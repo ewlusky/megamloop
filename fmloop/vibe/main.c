@@ -559,13 +559,12 @@ void vibe_on_init(float sample_rate)
 }
 
 /* ======================================================================= the picture (control flow) === */
-static const char *const HELP[] = {      /* (the second column holds about seventeen letters) */
+static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, the second column about eighteen
+                                            letters: keep to both, or rows are dropped and words cut) */
     "KEYS", "play the part",
-    "PADS 1-4", "part; again: mute",
-    "PAD 1-4 HELD", "wipe its loop",
-    "PADS 5-16", "punch-in effects",
+    "PADS 1-4", "part; held: wipe",
+    "PADS 5-16", "effects; +A: swap",
     "PAD + ENC 1-4", "its values; 4: lock",
-    "PAD + A", "another effect",
     "ENC 1-4", "the part's values",
     "A / B", "the part / its sound",
     "SHIFT + A", "the tempo",
@@ -574,13 +573,10 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "F1 F2 F3", "sections A B C",
     "F4 / F5", "a fill / mute",
     "SHIFT + F1-F4", "the four parts",
-    "K1 KEEP", "last pass: a loop",
-    "K1 HELD", "edit the notes",
-    "K2 SETUP", "key, scale, meter",
-    "SETUP + ENC 1-4", "the four levels",
-    "K2 AGAIN: DICE", "parts improvise",
-    "DICE + ENC 1-4", "how far; 0 off",
-    "K3 TAPE", "loop IN 1; held: wipe",
+    "K1 KEEP", "loop; held: edit",
+    "K2 SETUP", "key, scale, levels",
+    "K2 TWICE: DICE", "ENC: improvise",
+    "K3 TAPE: IN 1", "held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "band; held: off",
     "K5 FX HELD", "16 effects on keys",
