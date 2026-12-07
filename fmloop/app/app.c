@@ -447,13 +447,14 @@ static void fa_speak(uint32_t now)
     } else {
         if (FL.msg && FL.msg_ms != fa_sp.msg_ms) {   /* a word the player has just put on the screen */
             const char *m = fl_seq_msg_text(buf);
-            if (FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_MUTE || FL.msg == FL_MSG_LOOP ||
-                FL.msg == FL_MSG_WIPED) {              /* (the screen shows which part: the reader is told) */
+            if (FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL || FL.msg == FL_MSG_MUTE ||
+                FL.msg == FL_MSG_LOOP || FL.msg == FL_MSG_WIPED) {              /* (the screen shows which part: the reader is told) */
                 fa_ts(&t, FA_PART[FL.msg_part & 3]);
                 fa_ts(&t, " ");
             }
             fa_ts(&t, m);
-            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP)
+            if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP ||
+                FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
             else
                 ann_say(t.t, 0, ANN_NOW);

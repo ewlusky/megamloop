@@ -60,6 +60,9 @@ void fl_eng_tempo(float bpm);
 void fl_eng_sync(float beat);                    /* where the clock is, in beats (the effects that keep time) */
 void fl_eng_note_on(int part, int note, float vel, int src, int gate);   /* gate: samples until it lets go; 0: note_off does */
 void fl_eng_note_off(int part, int note, int src);
+/* the note `from` that player src holds becomes `to` at once, the same voice (no new attack, no slide): an 8-bit
+ * console's arpeggio. 0 when it holds no such note */
+int fl_eng_note_move(int part, int from, int to, int src);
 void fl_eng_drum(int drum, float vel);
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */

@@ -429,7 +429,8 @@ void vibe_on_event(const vibe_event *e)
             put(Q_TURN, FL_E_PRESET, c);
         else if (k == VE_DATA)
             put(Q_TURN, FL_E_ALGO, c);
-        else if (shift || FL.setup || FL.fx_focus)   /* A: the tempo with SHIFT, the setup's row, another effect */
+        else if (shift || FL.setup || FL.fx_focus || FL.style_page)  /* A: the tempo with SHIFT, the setup's row,
+                                                                       * another effect, another style */
             put(Q_TURN, FL_E_SELECT, c);
         else
             part_step(c);
@@ -578,7 +579,7 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "K2 TWICE: DICE", "ENC: improvise",
     "K3 TAPE: IN 1", "held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
-    "K4 STYLE", "band; held: off",
+    "K4 STYLE", "next; held: page",
     "K5 FX HELD", "16 effects on keys",
     "K6 SEQ", "tap: other section",
     "K6 HELD + F1-F3", "a chain, in turn",
@@ -745,6 +746,16 @@ static void draw_values(void)
             } else {
                 nm = "LOCK";
                 val = FL.fx_latch >> key & 1u ? "LOCKED" : "FREE";
+            }
+        } else if (FL.style_page) {      /* K4 held: the style's four values (A: the style) */
+            int eng = fl_seq_style_engine(part);
+            const uint8_t *sv = fl_seq_style_vals(part);
+            if (eng) {
+                nm = fl_style_knob(eng, c);
+                val = fl_style_word(eng, c, sv[c], b);
+            } else {
+                nm = c ? "" : "STYLE";
+                val = c ? "" : fl_seq_style_name(part);
             }
         } else if (FL.setup == 2) {      /* DICE: how far each part improvises (A and B: the row and its value) */
             nm = PART[c];

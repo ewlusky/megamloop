@@ -27,6 +27,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDIT "K1 OR RETURN: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
+#define HINT_STYLE "A: STYLE    RETURN: OFF"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
 #define HINT_BACK "GLO: DICE   HOME: BACK"
@@ -37,6 +38,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDIT "KEEP OR HOME: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
+#define HINT_STYLE "SELECT: STYLE    HOME: OFF"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -1149,11 +1151,63 @@ static void lane_plays(int p, int y0, int32_t len)
         }
     }
 }
+/* the style page (ARP held): a bar of what the style plays. Strokes: down from the top, up from the bottom (to the
+ * middle: the top strings only), a chuck as a cross, a stop as a dash. An arpeggio: its first sixteen notes as steps
+ * from low to high, over a chord of four notes in its range. The song's place, while it runs */
+static void draw_style(void)
+{
+    int p = FL.part, e = fl_seq_style_engine(p), i;
+    const uint8_t *v = fl_seq_style_vals(p);
+    uint16_t c0 = FL_PARTCOL[p][0], c1 = FL_PARTCOL[p][1];
+    fill(0, 0, W, BH, FL_COL_BG);
+    fill(0, 0, W, 1, FL_COL_LINE);
+    text(6, 5, fl_seq_style_name(p), FL_COL_GOLD, 1);
+    if (e == FL_SE_NONE) {
+        text_mid(120, 26, p == FL_CHORDS ? "THE CHORD, HELD" : p == FL_LEAD ? "THE LEAD AS PLAYED" :
+                 FL.tr[p].style ? "IT PLAYS BY ITSELF" : "AS PLAYED", FL_COL_TEXT, 1);
+        text_mid(120, 50, HINT_STYLE, FL_COL_LINE, 1);
+        return;
+    }
+    text_right(W - 6, 5, HINT_STYLE, FL_COL_LINE, 1);
+    for (i = 0; i < 16; i++) {           /* (the beats: a tick under each) */
+        int x = 8 + i * 14;
+        fill(x + 2, 57, 10, 1, i % 4 ? FL_COL_GROUND : FL_COL_DIM);
+    }
+    if (FL.run == 2)
+        fill(8 + (int)((fl_seq_heard() / FL_STEP) % 16) * 14, 18, 14, 38, FL_COL_BG2);
+    if (e == FL_SE_RHYTHM) {
+        const char *st = fl_rhythm_get(v[FL_SK_RHYTHM])->steps;
+        for (i = 0; i < 16; i++) {
+            int x = 8 + i * 14 + 5;
+            switch (st[i]) {
+            case 'D': fill(x, 20, 4, 34, c0); fill(x - 2, 50, 8, 4, c0); break;
+            case 'd': fill(x, 30, 4, 24, c1); fill(x - 2, 50, 8, 4, c1); break;
+            case 'U': fill(x, 37, 4, 17, c0); fill(x - 2, 37, 8, 4, c0); break;
+            case 'u': fill(x, 43, 4, 11, c1); fill(x - 2, 43, 8, 4, c1); break;
+            case 'x': glyph(x - 1, 40, 'X', FL_COL_DIM, 1); break;
+            case '-': fill(x - 3, 46, 10, 2, FL_COL_DIM); break;
+            default: fill(x + 1, 47, 2, 2, FL_COL_GROUND); break;
+            }
+        }
+    } else {
+        int n = 4 * (1 + (v[2] & 3)), r = fl_rate_ticks(v[1]);
+        for (i = 0; i < 16; i++) {
+            int k = fl_order_pick(v[0], n, (uint32_t)i, (uint32_t)(i * 40503u)), h = 3 + k * 30 / (n - 1);
+            int x = 8 + i * 14 + 2;
+            fill(x, 54 - h, 10, 3, r < 0 ? FL_COL_GOLD : c0);
+            fill(x + 4, 57 - h, 2, h - 3, c1);
+        }
+    }
+}
 static void draw_lanes(void)
 {
     int p, i;
     if (FL.fx_layer || FL.fx_focus) {
         draw_fx_grid();
+        return;
+    }
+    if (FL.style_page && !FL.setup) {
+        draw_style();
         return;
     }
     if (FL.setup == 2) {                 /* DICE: what each part plays now */
@@ -1307,6 +1361,39 @@ static void draw_knobs(void)
         } else
             text_mid(210, 29, "FREE", FL_COL_TEXT, 1);
         text_mid(120, 43, HINT_FX, FL_COL_LINE, 1);
+        return;
+    }
+    if (FL.style_page && !FL.setup) {    /* ARP held: the style and its four values */
+        int e = fl_seq_style_engine(p), n = 0;
+        const uint8_t *v = fl_seq_style_vals(p);
+        d = put(buf, "STYLE ");
+        put(d, PART_NAME[p]);
+        text(6, 4, buf, FL_PARTCOL[p][0], 1);
+        d = putn(buf, FL.tr[p].style + 1);
+        d = put(d, " OF ");
+        putn(d, p == FL_DRUMS ? fl_nbeat() : p == FL_BASS ? fl_nline() : p == FL_CHORDS ? FL_NCSTYLE : FL_NLSTYLE);
+        text_right(W - 6, 4, buf, FL_COL_DIM, 1);
+        if (e == FL_SE_NONE) {
+            text_mid(120, 25, fl_seq_style_name(p), FL_COL_TEXT, 1);
+            text_mid(120, 43, p == FL_CHORDS || p == FL_LEAD ? "THE KNOBS: A STYLE'S OWN VALUES" : "", FL_COL_LINE, 1);
+            return;
+        }
+        for (i = 0; i < 4; i++) {
+            int x = i * 60;
+            const char *w = fl_style_word(e, i, v[i], buf);
+            text_mid(x + 30, 17, fl_style_knob(e, i), FL_COL_DIM, 1);
+            if (w) {
+                pill(x + 4, 27, 52, 11, FL_PARTCOL[p][0]);
+                text_mid(x + 30, 29, w, FL_COL_INK, 1);
+            } else {
+                int b = v[i] * 48 / FL_DICE_MAX;
+                fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+                fill(x + 6, 29, b, 7, v[i] ? FL_COL_GOLD : FL_COL_GROUND);
+                fill(x + 6 + (b > 46 ? 46 : b), 27, 2, 11, FL_COL_TEXT);
+                n = v[i];
+            }
+        }
+        text_mid(120, 43, n ? "DICE: A VARIATION EVERY TWO BARS" : "K1 TO K4: ITS OWN VALUES", FL_COL_LINE, 1);
         return;
     }
     if (FL.setup == 2) {                 /* DICE: the four knobs are how far the four parts improvise */
@@ -1499,7 +1586,16 @@ static uint32_t sum_of(int band)
         h = mix(h, (uint32_t)scene()); h = mix(h, scene() ? beats : 0);
         break;
     case FL_BAND_LANES:
-        h = mix(h, FL.fx_layer); h = mix(h, FL.setup); h = mix(h, FL.fx_focus);
+        h = mix(h, FL.fx_layer); h = mix(h, FL.setup); h = mix(h, FL.fx_focus); h = mix(h, FL.style_page);
+        if (FL.style_page && !FL.setup) {
+            const uint8_t *v = fl_seq_style_vals(FL.part);
+            h = mix(h, FL.part); h = mix(h, FL.tr[FL.part].style); h = mix(h, FL.run);
+            for (i = 0; i < 4; i++)
+                h = mix(h, v[i]);
+            if (FL.run == 2)
+                h = mix(h, (uint32_t)((fl_seq_heard() / FL_STEP) % 16));
+            break;
+        }
         if (FL.fx_layer || FL.fx_focus) {
             h = mix(h, FL.fx_held); h = mix(h, FL.fx_latch);
             for (i = 0; i < FL_NFXKEY; i++) {
@@ -1541,6 +1637,12 @@ static uint32_t sum_of(int band)
     default:
         h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
         h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held); h = mix(h, FL.edit); h = mix(h, FL.setup);
+        h = mix(h, FL.style_page);
+        if (FL.style_page) {
+            const uint8_t *v = fl_seq_style_vals(FL.part);
+            for (i = 0; i < 4; i++)
+                h = mix(h, v[i]);
+        }
         if (FL.seq_held) {
             const uint8_t *ch = fl_seq_chain_new();
             h = mix(h, (uint32_t)fl_seq_chain_building()); h = mix(h, FL.chain_n);

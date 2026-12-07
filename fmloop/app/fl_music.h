@@ -104,7 +104,53 @@ typedef struct {
 int fl_nline(void);                     /* 0 is OFF */
 const fl_line *fl_line_get(int i);
 
-enum { FL_CS_BLOCK, FL_CS_STRUM, FL_CS_ARP, FL_CS_UPDOWN, FL_CS_PULSE, FL_CS_PUSH, FL_NCSTYLE };
+/* ---- how the chords and the lead play: the styles (ARP: the next one; ARP held: its page) ---- */
+/* A style is played by one of two players. STRUM and STAB play a RHYTHM of strokes across the chord's notes, as a
+ * guitarist's hand does (down from the bass up, up across the top strings, a muted chuck, a stop): STROKE is the time
+ * from string to string (0: all at once, a keyboard's stab), FEEL where the strokes fall against the grid. PICK, ARP
+ * and CHIP play an arpeggio: ORDER, RATE, RANGE (octaves). CHIP's rates are a game console's frames: one voice that
+ * changes its note sixty or thirty times a second, the chords of an 8-bit soundtrack. DICE varies what each plays,
+ * by the DICE page's ROLL, HOLD and RETURN. Each style keeps its own four values, with the song. */
+enum { FL_CS_BLOCK, FL_CS_STRUM, FL_CS_PICK, FL_CS_STAB, FL_CS_ARP, FL_CS_CHIP, FL_NCSTYLE };
 const char *fl_cstyle_name(int i);
-enum { FL_LS_OFF, FL_LS_ARP8, FL_LS_ARP16, FL_LS_TWINKLE, FL_NLSTYLE };
+enum { FL_LS_OFF, FL_LS_ARP, FL_LS_CHIP, FL_LS_TWINKLE, FL_NLSTYLE };
 const char *fl_lstyle_name(int i);
+#define FL_NSTYLE_MAX 6                 /* the most styles a part has (CHORDS) */
+enum { FL_SE_NONE, FL_SE_RHYTHM, FL_SE_ARP };   /* who plays a style: nobody (BLOCK, OFF), the strokes, the arpeggio */
+int fl_style_engine(int chords, int style);     /* chords: 1 the CHORDS' styles, 0 the LEAD's */
+void fl_style_home(int chords, int style, uint8_t *v);  /* its four values as they come */
+const char *fl_style_knob(int engine, int k);   /* knob k's name: RHYTHM STROKE FEEL DICE, ORDER RATE RANGE DICE */
+int fl_style_n(int engine, int k);              /* how many values it has */
+/* value v of knob k as the screen shows it (8 letters at most); 0: an amount, shown as a bar. buf: 12 bytes */
+const char *fl_style_word(int engine, int k, int v, char *buf);
+enum { FL_SK_RHYTHM, FL_SK_STROKE, FL_SK_FEEL, FL_SK_DICE };        /* (the arpeggio's: ORDER, RATE, RANGE, DICE) */
+#define FL_DICE_MAX 10
+
+/* a rhythm of strokes, sixteen sixteenths of a 4/4 bar: D down (loud), d down (soft), U up (loud), u up (soft),
+ * x a muted chuck, - a stop (the hand damps the strings), . the strings ring on */
+typedef struct {
+    const char *name;
+    char steps[17];
+} fl_rhythm;
+int fl_nrhythm(void);
+const fl_rhythm *fl_rhythm_get(int i);
+/* where the strokes fall: swing (65536ths of a beat at which its second eighth falls: 32768 straight), late or early
+ * (ms), how far each stroke strays (ms), whether a strum is centred on the beat (its middle string on it, as a
+ * guitarist's is) and how hard the hand plays (of 256) */
+typedef struct {
+    const char *name;
+    uint16_t swing;
+    int8_t late, stray;
+    uint8_t centre, force;
+} fl_feel;
+#define FL_NFEEL 6
+const fl_feel *fl_feel_get(int i);
+#define FL_NORDER 12
+enum { FL_OR_UP, FL_OR_DOWN, FL_OR_UPDOWN, FL_OR_DOWNUP, FL_OR_IN, FL_OR_OUT, FL_OR_THUMB, FL_OR_PINKY, FL_OR_ALBERTI,
+       FL_OR_STAIRS, FL_OR_TRAVIS, FL_OR_RANDOM };
+const char *fl_order_name(int o);
+/* the i-th note of an order among n notes (low to high), 0..n-1; roll: a dice roll for RANDOM (16 bits) */
+int fl_order_pick(int order, int n, uint32_t i, uint32_t roll);
+#define FL_NRATE 8
+int fl_rate_ticks(int r);               /* ticks from note to note; below 0: frames of a console's 60 a second (-1, -2) */
+const char *fl_rate_name(int r);

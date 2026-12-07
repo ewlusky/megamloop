@@ -102,9 +102,10 @@ wait 2100
 expect chord 5
 expect voices >0
 shot 04-band.png
-# ARP held: the bass stops playing by itself
+# ARP held opens the style page; HOME on it: the bass stops playing by itself
 press ARP
-wait 700
+wait 400
+tap HOME
 release ARP
 expect style1 0
 # HOME held two seconds: a new song, the band and the progression off
