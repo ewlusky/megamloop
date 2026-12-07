@@ -8,10 +8,17 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.3.0.** This is FMLOOP 1.7 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
+**Status: version 2.4.0.** This is FMLOOP 1.8 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
 same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch, the stage and VIBE FM
 Link. It passes the SDK's `vibe-check` and runs in the [VIBE FM Playground](https://play.thefirmwarehub.com/). There
 is no VIBE Box to try it on yet.
+
+**New in 2.4.0** (FMLOOP 1.8's, see [its changes](../README.md#changes-in-18-strums-and-arpeggios)): the chords
+strum like a guitarist (downstrokes, upstrokes, scratches, in twelve rhythms and six feels), pick, stab, or run
+through an arpeggiator (twelve orders, eight rates, one to four octaves) or a console's frame-fast CHIP arpeggio; the
+lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style page: **A** picks the style,
+**encoders 1 to 4** its four values, **RETURN** turns it off. See
+[the band and the styles](../README.md#the-band-and-the-styles-arp).
 
 **New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
 improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
@@ -79,7 +86,8 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: all as played; K2 a third time or RETURN: back |
 | **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
 | K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
-| **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio. Held: off |
+| **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio |
+| **K4 held** | the style page: **A** the style, **encoders 1 to 4** its own values (a strum's rhythm, stroke, feel, dice; an arpeggio's order, rate, range, dice), **RETURN** off |
 | **K5 FX** held + white keys | all sixteen effects on the keys (pads 5 to 16 hold the first twelve). With K5 held, encoders 1 to 4 are the four parts' levels |
 | **K6 SEQ** | tapped: the other section, with a fill. Held + pads 1 to 4: A, B, C, FILL |
 | **OCT − / +** | the keys an octave down or up |

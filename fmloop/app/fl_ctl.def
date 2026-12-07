@@ -2,10 +2,10 @@
  *
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
- * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), SEQ (while SEQ is
- *          held), SETUP (the GLO page), DICE (GLO again), EDIT (the note editor, KEEP held)
+ * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), STYLE (while ARP is
+ *          held), SEQ (while SEQ is held), SETUP (the GLO page), DICE (GLO again), EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
- * gesture  TAP, HOLD (held down: 0.6 s for REC and ARP, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
+ * gesture  TAP, HOLD (held down: 0.6 s for REC, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
  * part     ANY, or DRUMS / BASS / CHORDS / LEAD when the job depends on the chosen part
  * job      the job's own name: no two controls may share one inside a mode
@@ -27,8 +27,8 @@ CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last l
 CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
 CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
 CTL(PLAY, SAVE,   HOLD, ANY,    EDIT_OPEN,    "EDIT",     "held: the note editor for the chosen part's loop (the next table)")
-CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios")
-CTL(PLAY, ARP,    HOLD, ANY,    STYLE_OFF,    "STYLE OFF", "the chosen part stops playing by itself")
+CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chosen part plays: drum beats and bass lines by themselves; the chords held, strummed, picked, stabbed, arpeggiated or chip-arpeggiated; the lead's keys arpeggiated")
+CTL(PLAY, ARP,    HOLD, ANY,    STYLE_PAGE,   "STYLE PAGE", "while held: the chosen part's style page (the table While ARP is held)")
 CTL(PLAY, SEQ,    TAP,  ANY,    SEC_SWAP,     "A / B",    "to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once. A chain playing: it lets go, and the song stays where it is")
 CTL(PLAY, SEQ,    HOLD, ANY,    SEC_LAYER,    "SECTIONS", "while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look)")
 CTL(PLAY, GLO,    TAP,  ANY,    SETUP_OPEN,   "SETUP",    "open the setup page")
@@ -72,6 +72,19 @@ CTL(FXKEY, K4,    TURN, ANY,    FX_LOCK,      "LOCK",     "to the right: the eff
 CTL(FXKEY, SELECT, TURN, ANY,   FX_SWAP,      "EFFECT",   "another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once")
 CTL(FXKEY, HOME,  TAP,  ANY,    FX_ASNEW,     "AS NEW",   "this key gets back the effect and the values it came with")
 CTL(FXKEY, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
+
+/* ---- STYLE: while ARP is held (the main page's other controls keep their jobs) ------------------------------ */
+CTL(STYLE, SELECT, TURN, ANY,   STYLE_PICK,   "STYLE",    "the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round")
+CTL(STYLE, K1,    TURN, CHORDS, ST_FIRST_C,   "RHYTHM / ORDER", "STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM)")
+CTL(STYLE, K2,    TURN, CHORDS, ST_SECOND_C,  "STROKE / RATE", "STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). PICK, ARP, CHIP: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames: one voice that changes its note 30 or 60 times a second")
+CTL(STYLE, K3,    TURN, CHORDS, ST_THIRD_C,   "FEEL / RANGE", "STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP: over 1 to 4 octaves")
+CTL(STYLE, K4,    TURN, CHORDS, ST_DICE_C,    "DICE",     "0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say. 0: as set")
+CTL(STYLE, K1,    TURN, LEAD,   ST_ORDER_L,   "ORDER",    "the order of the arpeggio's notes (as for the chords)")
+CTL(STYLE, K2,    TURN, LEAD,   ST_RATE_L,    "RATE",     "how fast (as for the chords)")
+CTL(STYLE, K3,    TURN, LEAD,   ST_RANGE_L,   "RANGE",    "over 1 to 4 octaves")
+CTL(STYLE, K4,    TURN, LEAD,   ST_DICE_L,    "DICE",     "as for the chords")
+CTL(STYLE, HOME,  TAP,  ANY,    STYLE_OFF,    "OFF",      "the part plays as it is played (no style), and the style's four values are as they came")
+CTL(STYLE, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SEQ: while SEQ is held ----------------------------------------------------------------------------- */
 CTL(SEQ,  SEL,    TAP,  ANY,    SEC_A,        "A",        "to section A at the next bar line, with no fill (the section you are in: a change that waits is called off). After another section: the chain's next place")

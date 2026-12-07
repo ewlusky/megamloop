@@ -405,7 +405,144 @@ static const fl_line LINES[] = {
 int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
 const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }
 
-static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "ARP", "UP DOWN", "PULSE", "PUSH"};
+/* ---- the styles ---- */
+static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "PICK", "STAB", "ARP", "CHIP"};
 const char *fl_cstyle_name(int i) { return CSTYLE[i < 0 || i >= FL_NCSTYLE ? 0 : i]; }
-static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "FAST ARP", "TWINKLE"};
+static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "CHIP", "TWINKLE"};
 const char *fl_lstyle_name(int i) { return LSTYLE[i < 0 || i >= FL_NLSTYLE ? 0 : i]; }
+/* each style's player and its four values as they come */
+static const struct { uint8_t eng, v[4]; } SDEF[2][FL_NSTYLE_MAX] = {
+    {   {FL_SE_NONE, {0, 0, 0, 0}},     /* OFF */
+        {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},       /* ARP: up, sixteenths, two octaves */
+        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}},       /* CHIP: up, every frame */
+        {FL_SE_ARP, {FL_OR_RANDOM, 3, 1, 9}},   /* TWINKLE: anywhere in two octaves, sixteenths, many left out */
+        {FL_SE_NONE, {0, 0, 0, 0}}, {FL_SE_NONE, {0, 0, 0, 0}}},
+    {   {FL_SE_NONE, {0, 0, 0, 0}},     /* BLOCK */
+        {FL_SE_RHYTHM, {4, 4, 1, 0}},   /* STRUM: FOLK, 9 ms a string, HUMAN */
+        {FL_SE_ARP, {FL_OR_TRAVIS, 1, 0, 0}},   /* PICK: a thumb and two fingers, eighths */
+        {FL_SE_RHYTHM, {8, 0, 0, 0}},   /* STAB: PUSH, all at once, STRAIGHT */
+        {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},
+        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}}},
+};
+int fl_style_engine(int chords, int style)
+{
+    return style < 0 || style >= FL_NSTYLE_MAX ? FL_SE_NONE : SDEF[chords != 0][style].eng;
+}
+void fl_style_home(int chords, int style, uint8_t *v)
+{
+    int k;
+    for (k = 0; k < 4; k++)
+        v[k] = style < 0 || style >= FL_NSTYLE_MAX ? 0 : SDEF[chords != 0][style].v[k];
+}
+/* The rhythms. A guitarist's hand goes down on the beat and its eighths and comes up between them; these say which
+ * of its passes strike. Measured on real comping (strummed guitar loops): a downstroke crosses the strings in 30 to
+ * 55 ms, about 9 ms a string; an upstroke catches the top half of them; the strokes stray some 20 ms from the grid
+ * and are centred on the beat rather than starting on it. */
+static const fl_rhythm RHY[] = {
+    {"ONCE",     "D..............."},
+    {"HALVES",   "D.......D......."},
+    {"QUARTERS", "D...d...D...d..."},
+    {"EIGHTHS",  "D.u.D.u.D.u.D.u."},
+    {"FOLK",     "D...D.U...U.D.U."},   /* down, down-up, up-down-up: the campfire one */
+    {"POP",      "D..U.UD.D..U.UD."},
+    {"FUNK",     "D.xU.UxUD.xU.Ux."},   /* sixteenths, the muted chucks between */
+    {"CHUCK",    "D...x...D...x..."},   /* boom-chick: a strum, a muted chuck on two and four */
+    {"PUSH",     "D..D..D.D..D..D."},   /* three, three, two */
+    {"COMP",     "D-....D-........"},   /* a jazz player's Charleston: one, and the and of two, short */
+    {"OFFBEAT",  "..U-..U-..U-..U-"},   /* the and of every beat, chopped: ska, house */
+    {"GALLOP",   "D.DDD.DDD.DDD.DD"},
+};
+int fl_nrhythm(void) { return (int)(sizeof RHY / sizeof RHY[0]); }
+const fl_rhythm *fl_rhythm_get(int i) { return &RHY[i < 0 || i >= fl_nrhythm() ? 0 : i]; }
+static const fl_feel FEEL[FL_NFEEL] = {
+    {"STRAIGHT", 32768u, 0, 0, 0, 255},  /* the grid, exactly */
+    {"HUMAN", 32768u, 0, 8, 1, 240},
+    {"BEHIND", 32768u, 14, 5, 1, 220},   /* laid back: later, and played softer, as players do */
+    {"AHEAD", 32768u, -10, 5, 1, 255},
+    {"SWING", 39322u, 0, 5, 1, 240},     /* the second eighth of a beat at 60 % */
+    {"SHUFFLE", 43691u, 0, 5, 1, 240},   /* at two thirds: triplets */
+};
+const fl_feel *fl_feel_get(int i) { return &FEEL[i < 0 || i >= FL_NFEEL ? 0 : i]; }
+static const char *const ORDER[FL_NORDER] = {"UP", "DOWN", "UP DOWN", "DOWN UP", "INWARD", "OUTWARD", "THUMB",
+                                             "PINKY", "ALBERTI", "STAIRS", "TRAVIS", "RANDOM"};
+const char *fl_order_name(int o) { return ORDER[o < 0 || o >= FL_NORDER ? 0 : o]; }
+int fl_order_pick(int o, int n, uint32_t i, uint32_t roll)
+{
+    uint32_t c, j, u = (uint32_t)n;
+    if (n <= 1)
+        return 0;
+    switch (o) {
+    case FL_OR_DOWN: return n - 1 - (int)(i % u);
+    case FL_OR_UPDOWN:                   /* (the ends once each: 0 1 2 3 2 1 0 1 ...) */
+    case FL_OR_DOWNUP:
+        c = 2u * u - 2u;
+        j = i % c;
+        j = j < u ? j : c - j;
+        return o == FL_OR_UPDOWN ? (int)j : n - 1 - (int)j;
+    case FL_OR_IN:                       /* from both ends to the middle: 0 n-1 1 n-2 ... */
+    case FL_OR_OUT:                      /* from the middle out */
+        j = o == FL_OR_IN ? i % u : u - 1u - i % u;
+        return (int)(j & 1u ? u - 1u - j / 2u : j / 2u);
+    case FL_OR_THUMB: return i & 1u ? 1 + (int)((i / 2u) % (u - 1u)) : 0;           /* the lowest between each */
+    case FL_OR_PINKY: return i & 1u ? n - 1 : (int)((i / 2u) % (u - 1u));           /* the highest between each */
+    case FL_OR_ALBERTI: {                /* low, high, middle, high (C G E G), a chord's worth at a time, upward */
+        static const uint8_t A[4] = {0, 2, 1, 2};
+        if (n < 3)
+            return (int)(i & 1u);
+        return A[i & 3u] + 3 * (int)((i / 4u) % (u / 3u));
+    }
+    case FL_OR_STAIRS: return (int)((i / 3u + i % 3u) % u);       /* up two, back one: 0 1 2 1 2 3 2 3 4 */
+    case FL_OR_TRAVIS: {                 /* the thumb on the beats, low and a little higher; two fingers between */
+        uint32_t b2 = u >= 4u ? 1u : 0u, m = u >= 3u ? u - 2u : u - 1u;
+        static const uint8_t T[8] = {0, 3, 1, 2, 0, 3, 1, 2};    /* 0 the bass, 1 the second bass, 2 middle, 3 top */
+        switch (T[i & 7u]) {
+        case 0: return 0;
+        case 1: return (int)b2;
+        case 2: return (int)m;
+        default: return n - 1;
+        }
+    }
+    case FL_OR_RANDOM: return (int)((roll & 0xFFFFu) * u >> 16);
+    default: return (int)(i % u);
+    }
+}
+static const int16_t RATE_T[FL_NRATE] = {960, 480, 320, 240, 160, 120, -2, -1};
+static const char *const RATE_N[FL_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "CHIP 30", "CHIP 60"};
+int fl_rate_ticks(int r) { return RATE_T[r < 0 || r >= FL_NRATE ? 3 : r]; }
+const char *fl_rate_name(int r) { return RATE_N[r < 0 || r >= FL_NRATE ? 3 : r]; }
+static const char *const SKNOB[3][4] = {{"", "", "", ""}, {"RHYTHM", "STROKE", "FEEL", "DICE"},
+                                        {"ORDER", "RATE", "RANGE", "DICE"}};
+const char *fl_style_knob(int e, int k) { return SKNOB[e < 0 || e > 2 ? 0 : e][k & 3]; }
+int fl_style_n(int e, int k)
+{
+    static const uint8_t N[3][4] = {{1, 1, 1, 1}, {0, 11, FL_NFEEL, FL_DICE_MAX + 1}, {FL_NORDER, FL_NRATE, 4, FL_DICE_MAX + 1}};
+    if (e == FL_SE_RHYTHM && k == 0)
+        return fl_nrhythm();
+    return N[e < 0 || e > 2 ? 0 : e][k & 3];
+}
+const char *fl_style_word(int e, int k, int v, char *buf)
+{
+    k &= 3;
+    if (k == 3 || e == FL_SE_NONE)
+        return 0;
+    if (e == FL_SE_RHYTHM) {
+        if (k == 0)
+            return fl_rhythm_get(v)->name;
+        if (k == 2)
+            return fl_feel_get(v)->name;
+        if (v <= 0)
+            return "TOGETHER";
+        v = (v * 9 + 2) / 4;             /* (the milliseconds a string: 4 is 9, as measured) */
+        buf[0] = (char)(v >= 10 ? '0' + v / 10 : ' ');
+        buf[1] = (char)('0' + v % 10);
+        buf[2] = ' '; buf[3] = 'M'; buf[4] = 'S'; buf[5] = 0;
+        return buf[0] == ' ' ? buf + 1 : buf;
+    }
+    if (k == 0)
+        return fl_order_name(v);
+    if (k == 1)
+        return fl_rate_name(v);
+    buf[0] = (char)('1' + (v & 3));
+    buf[1] = ' '; buf[2] = 'O'; buf[3] = 'C'; buf[4] = 'T'; buf[5] = 0;
+    return buf;
+}

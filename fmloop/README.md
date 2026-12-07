@@ -6,11 +6,21 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.7: the band improvises (listed at the end, "Changes in 1.7").** GLO twice opens the DICE page,
+**Status: version 1.8: the chords strum and the parts arpeggiate (listed at the end, "Changes in 1.8").** The
+chords can be played the way a guitarist plays them, STRUM (downstrokes low to high, upstrokes on the top strings,
+in a rhythm), PICK (one string at a time, a thumb on the bass) or STAB (all together, on the off-beats), or by an
+arpeggiator, ARP (twelve orders, eight rates, one to four octaves) and CHIP (one voice changing its note 30 or 60
+times a second, the way the old consoles played chords). The lead gets the arpeggiator too: hold a key and it runs
+up the chord from it. ARP held opens each style's page, four knobs of its own, DICE among them. The strums were
+measured with the same meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). It passes its
+checks here (the player's 964, the simulator's seven scripts); it has not been on the hardware yet.
+
+Version 1.7, the band improvises: GLO twice opens the DICE page,
 where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
 loop's own times, with the loop as you played it coming back every so often. Two new progressions, WANDER and WANDER
 FAR, walk a new way each time round and always come home. Turned to 0, everything plays exactly as before. It passes
-its checks here (the player's 896, the simulator's seven scripts); it has not been on the hardware.
+its checks here (the player's 896, the simulator's seven scripts), and on 7 December 2026 it played on a real FM-1
+(all four parts improvising at 10: load 47 %, no audio block late). It is the release before 1.8.
 
 Version 1.6, made from the wishes of the second playtest ("Changes in 1.6"): a lead
 that sings like the PO-128's (the vibrato waits, the first knob says how long), six ways to slide, thirty Mega Drive
@@ -308,16 +318,73 @@ The progressions are written from the first note of the major scale, so a minor 
 KEY C and SCALE MAJOR, SAD FOUR is in A minor. HIDEOUT starts on the second step, which makes it Dorian: KEY Eb gives
 F Dorian. Two of its chords have a sixth on top (Eb6, Abmaj13): the 6TH black key makes those by hand.
 
-### The band (ARP: STYLE)
+### The band and the styles (ARP)
 
-ARP steps the chosen part through the ways it can play by itself; ARP held turns that off.
+**ARP** steps the chosen part through the ways it can play by itself. **ARP held** opens the style page: SELECT
+picks a style without tapping round, the four knobs set that style's own values, and HOME (ARP still held) turns the
+style off and puts its values back as they came. Let ARP go and the page closes. Each style keeps its own values,
+and the song keeps them.
 
 | Part | Styles |
 | --- | --- |
 | DRUMS | FOUR FLOOR, BACKBEAT, BOOM BAP, BREAK, HALF TIME, CHIP RUN, SHUFFLE, TRIBAL, DISCO |
 | BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP, CLIMB (all follow the chord sounding) |
-| CHORDS | BLOCK, STRUM, ARP, UP DOWN, PULSE, PUSH (how a chord is played, by hand or by the progression) |
-| LEAD | ARP, FAST ARP, TWINKLE (the lead plays the notes of the chord sounding, by itself) |
+| CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP: how every chord is played, by hand, by a chords loop or by the progression |
+| LEAD | OFF, ARP, CHIP, TWINKLE: the lead's own arpeggiator |
+
+**The chords.** BLOCK is the chord as it comes, all notes at once, held. The others:
+
+- **STRUM**: strokes, as a guitarist's right hand makes them. K1 RHYTHM picks the strokes in a bar, K2 STROKE the
+  time from one string to the next (TOGETHER to 23 ms; 9 ms as it comes), K3 FEEL where the strokes fall, K4 DICE.
+- **STAB**: the same engine, all strings together, in the PUSH rhythm: the chord hit on the off-beats.
+- **PICK**: one string at a time, TRAVIS as it comes: the thumb alternates two bass notes under the fingers.
+- **ARP**: the arpeggiator, up the chord in sixteenths over two octaves as it comes. K1 ORDER, K2 RATE, K3 RANGE
+  (1 to 4 octaves), K4 DICE. A new chord starts it from the bottom again.
+- **CHIP**: one voice that changes its note with every frame of an old console, 60 times a second (or 30): the
+  chord as a buzz, as in Mega Man.
+
+| Rhythm | Strokes in a bar (D down, U up, d u soft, x a muted scratch, - the strings damped) |
+| --- | --- |
+| ONCE, HALVES, QUARTERS, EIGHTHS | `D...............` `D.......D.......` `D...d...D...d...` `D.u.D.u.D.u.D.u.` |
+| FOLK (as it comes), POP | `D...D.U...U.D.U.` `D..U.UD.D..U.UD.` |
+| FUNK, CHUCK | `D.xU.UxUD.xU.Ux.` `D...x...D...x...` |
+| PUSH, COMP, OFFBEAT, GALLOP | `D..D..D.D..D..D.` `D-....D-........` `..U-..U-..U-..U-` `D.DDD.DDD.DDD.DD` |
+
+| Feel | Where the strokes fall |
+| --- | --- |
+| STRAIGHT | on the grid |
+| HUMAN (as it comes) | a few ms either way, and centred: the stroke starts early, so its middle string is on the beat |
+| BEHIND · AHEAD | late, laid back · early, pushing |
+| SWING · SHUFFLE | the off-beat sixteenths late, 60 % · 67 % |
+
+| Order | The notes |
+| --- | --- |
+| UP, DOWN, UP DOWN, DOWN UP | the chord's notes low to high, high to low, or both ways without playing the turn twice |
+| INWARD, OUTWARD | from the outside in, from the middle out |
+| THUMB, PINKY | the lowest (or highest) note between every other note |
+| ALBERTI, STAIRS | low, high, middle, high; two up and one back |
+| TRAVIS | the thumb's two bass notes alternating under the fingers' notes |
+| RANDOM | any of the chord's notes, at random (the same in every pass of a variation, as DICE plays) |
+
+RATE is 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, or CHIP 30 and CHIP 60 (a console's frames). The arpeggio plays the
+chord's notes above its bass (the bass line has the bass); THUMB and TRAVIS take the bass too.
+
+**DICE** (K4, 0 to 10) lets each style vary itself: strokes or notes left out or added, a note played harder or
+softer, an octave up, now and then twice in one step. A new variation comes every two bars, and the DICE page's
+ROLL, HOLD and RETURN say which (the same ROLL plays the same again; every RETURN-th time it plays as set). 0: as set.
+
+**The lead.** With a style on (ARP, CHIP or TWINKLE), the keys you hold are arpeggiated: one key, that note and the
+chord's notes above it, an octave's worth; two or more keys, those notes. A lead loop is kept as you played it and
+its notes are arpeggiated each time round. With no keys and no lead loop, while the song plays, the lead
+arpeggiates the chord by itself.
+
+**How a strum is made, and how it was checked.** The numbers come from Evan's own guitar loops, measured onset by
+onset (the low strings' band against the high strings'): a strummed chord rises in 52 to 62 ms, a downstroke reaches
+the high strings 30 to 55 ms after the low ones (about 9 ms a string), downstrokes outnumber upstrokes about five to
+one, and the strokes start 20 to 40 ms before the grid so that they sound on the beat. The same meter on FMLOOP's
+STRUM (FOLK, 9 ms, HUMAN, at 120, VANIA HARP and WABI KOTO): rises of 61 and 55 ms, downstrokes 46 and 48 ms from low
+to high, downstrokes seven to one, and the strokes 16 to 21 ms ahead of the grid. BLOCK, through the same meter:
+14 ms and no lag.
 
 ## Meter
 
@@ -518,8 +585,8 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | PLAY |  | PLAY | start from the top, or stop |
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
 | SAVE held |  | EDIT | held: the note editor for the chosen part's loop (the next table) |
-| ARP |  | STYLE | the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios |
-| ARP held |  | STYLE OFF | the chosen part stops playing by itself |
+| ARP |  | STYLE | the next way the chosen part plays: drum beats and bass lines by themselves; the chords held, strummed, picked, stabbed, arpeggiated or chip-arpeggiated; the lead's keys arpeggiated |
+| ARP held |  | STYLE PAGE | while held: the chosen part's style page (the table While ARP is held) |
 | SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once. A chain playing: it lets go, and the song stays where it is |
 | SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
@@ -568,6 +635,22 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 4 |  | LOCK | to the right: the effect stays on when the key is let go; to the left: it is free again (HOME lets every lock go) |
 | SELECT |  | EFFECT | another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once |
 | HOME |  | AS NEW | this key gets back the effect and the values it came with |
+| MASTER |  | VOLUME | the volume |
+
+### While ARP is held
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round |
+| KNOB 1 | chords | RHYTHM / ORDER | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM) |
+| KNOB 2 | chords | STROKE / RATE | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). PICK, ARP, CHIP: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames: one voice that changes its note 30 or 60 times a second |
+| KNOB 3 | chords | FEEL / RANGE | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP: over 1 to 4 octaves |
+| KNOB 4 | chords | DICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say. 0: as set |
+| KNOB 1 | lead | ORDER | the order of the arpeggio's notes (as for the chords) |
+| KNOB 2 | lead | RATE | how fast (as for the chords) |
+| KNOB 3 | lead | RANGE | over 1 to 4 octaves |
+| KNOB 4 | lead | DICE | as for the chords |
+| HOME |  | OFF | the part plays as it is played (no style), and the style's four values are as they came |
 | MASTER |  | VOLUME | the volume |
 
 ### While SEQ is held
@@ -797,6 +880,26 @@ makes the `.fwsc` package.
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
 no code or samples of either are used, and every sound is made by the firmware.
+
+## Changes in 1.8 (strums and arpeggios)
+
+- **Chords styles**: BLOCK, STRUM, PICK, STAB, ARP, CHIP (were BLOCK, STRUM, ARP, UP DOWN, PULSE, PUSH). **Lead
+  styles**: OFF, ARP, CHIP, TWINKLE (were ARP, FAST ARP, TWINKLE, always on).
+- **The style page** (ARP held): SELECT the style, K1 to K4 its own four values, HOME off. ARP held no longer turns
+  the part's style off; HOME with ARP held does.
+- **STRUM, STAB**: twelve rhythms of downstrokes, upstrokes, scratches and damps; the time from string to string;
+  six feels. **PICK, ARP, CHIP**: twelve orders, eight rates (two of them a console's frames), one to four octaves.
+- **The lead's arpeggiator** plays the keys you hold, and its loop's notes as they come round.
+- **DICE** on every style, varied every two bars by the DICE page's ROLL, HOLD and RETURN.
+- **The song** keeps each style's values (a block "SV" at the end); a song of 1.7 opens with its styles mapped to
+  the new ones (STRUM as STRUM ONCE, ARP as ARP in eighths, UP DOWN, PULSE as STAB on the beats, FAST ARP in
+  sixteenths).
+- The screen draws the style on the chosen part's lane (the strokes as arrows, the arpeggio's steps), with the
+  playhead; the screen reader says the style and each value ("STRUM FOLK", "STROKE 9 MS").
+- New checks: FOLK's strokes in their places, 9 ms from string to string, upstrokes on the top half high to low;
+  HUMAN centred; STAB on PUSH; PICK's thumb; ARP up in sixteenths, round again, two octaves; 1/8T and DOWN; CHIP 60
+  notes a second on one voice; DICE different per block and the same on replay; HOME on the page; values kept with a
+  song; a 1.7 song mapped; the lead's arpeggio from one key, two keys and a loop's note; silence after the stop.
 
 ## Changes in 1.7 (the band improvises)
 

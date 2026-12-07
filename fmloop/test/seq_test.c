@@ -62,6 +62,7 @@ static void run_ms(double ms)
         block();
 }
 static double spt(void) { return FL_SR * 60.0 / (FL.tempo * 960.0); }
+static long ms_t(double ms) { return (long)(ms * FL_SR / 1000.0 / spt() + 0.5); }      /* ms in ticks */
 /* the world time at which the song's tick t is heard (the song must be running) */
 static double when(int32_t t)
 {
@@ -130,10 +131,16 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length as 1.7 wrote it: without each style's values ("SV") that 1.8 adds at the end */
+static int pre18(const uint8_t *b, int n)
+{
+    int j = n - (4 + 4 * (FL_NCSTYLE + FL_NLSTYLE));
+    return j >= 0 && b[j] == 'S' && b[j + 1] == 'V' ? j : -1;
+}
 /* the song's length as 1.6 wrote it: without the DICE page ("DI") that 1.7 adds at the end */
 static int pre17(const uint8_t *b, int n)
 {
-    int j = n - (2 + FL_NPART + 3);
+    int j = pre18(b, n) - (2 + FL_NPART + 3);
     return j >= 0 && b[j] == 'D' && b[j + 1] == 'I' ? j : -1;
 }
 /* the song's length as 1.5 wrote it: without what 1.6 adds at the end (the sounds' own knobs "KN", the chain "CH") */
@@ -519,8 +526,15 @@ static void t_prog(void)
            heard(0, FL_BASS, i * FL_BAR, 0)->a & 255, ROOT[i]);
     }
     fl_eng_heard = 0;
-    hold(FL_B_ARP, 700);
-    ok(FL.tr[FL_BASS].style == 0, "ARP held: the bass line off", FL.tr[FL_BASS].style, 0);
+    hold(FL_B_ARP, 700);                 /* (1.8: held, ARP opens the style page; let go, nothing has changed) */
+    ok(FL.tr[FL_BASS].style == 2 && !FL.style_page, "ARP held and let go: the bass line as it was", FL.tr[FL_BASS].style, 2);
+    add(world, 1, FL_B_ARP, 1);
+    run_ms(400);
+    ok(FL.style_page == 1, "ARP held: its page", FL.style_page, 1);
+    tap(FL_B_HOME);
+    add(world, 1, FL_B_ARP, 0);
+    run_ms(40);
+    ok(FL.tr[FL_BASS].style == 0 && FL.prog != 0, "ARP held and HOME: the bass line off, nothing else", FL.tr[FL_BASS].style, 0);
     hold(FL_B_HOME, 2100);
     ok(FL.prog == 0 && FL.tr[FL_DRUMS].style == 0, "HOME held: a new song", FL.prog, 0);
     tap(FL_B_PLAY);
@@ -1107,7 +1121,12 @@ static void t_meter(void)
     run_to(2 * 4800 + 300);
     ok(count_heard(1, 0, 4800, 9600) == 5, "five kicks a bar in 5/4", count_heard(1, 0, 4800, 9600), 5);
     tap(FL_B_PLAY);
-    hold(FL_B_ARP, 700);                 /* the beat off: the click counts */
+    add(world, 1, FL_B_ARP, 1);          /* the beat off (ARP held, HOME): the click counts */
+    run_ms(400);
+    tap(FL_B_HOME);
+    add(world, 1, FL_B_ARP, 0);
+    run_ms(40);
+    ok(FL.tr[FL_DRUMS].style == 0, "the beat off", FL.tr[FL_DRUMS].style, 0);
     nhd = 0;
     tap(FL_B_REC);
     ok(fl_seq_countin() == 5, "five beats of count", fl_seq_countin(), 5);
@@ -1706,6 +1725,280 @@ static void t_dice(void)
     }
 }
 
+/* 1.8: the chords' and the lead's styles. The notes the engine is asked for, part CHORDS (or LEAD), from tick a to b */
+static int notes_in(int part, int32_t a, int32_t b, int32_t *tick, int *note, int max)
+{
+    int i, n = 0;
+    for (i = 0; i < nhd; i++)
+        if (hd[i].what == 0 && (hd[i].a >> 8) == part && hd[i].tick >= a && hd[i].tick < b) {
+            if (n < max) {
+                tick[n] = hd[i].tick;
+                note[n] = hd[i].a & 255;
+            }
+            n++;
+        }
+    return n;
+}
+static void arp_held(int on)
+{
+    add(world, 1, FL_B_ARP, on);
+    run_ms(on ? 400 : 40);
+}
+static void t_styles(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    int32_t tk[256], gap;
+    int nt[256], i, n, k, m, ok_order;
+    char buf[24];
+    printf("the chords' and the lead's styles: strum, stab, pick, arpeggio, chip; the style page; DICE\n");
+    fresh();
+    for (k = 0; k < fl_nprog(); k++)
+        if (!strcmp(fl_prog_get(k)->name, "POP FOUR"))
+            break;
+    turn(FL_E_ALGO, k);
+    tap(FL_B_LFO);
+    tap(FL_B_ARP);
+    is("ARP: the next style", fl_seq_style_name(FL_CHORDS), "STRUM");
+    is("and what it plays", fl_seq_msg_text(buf), "STRUM FOLK");
+    arp_held(1);
+    ok(FL.style_page == 1, "ARP held: the page", FL.style_page, 1);
+    turn(FL_E_K3, -9);
+    ok(fl_seq_style_vals(FL_CHORDS)[FL_SK_FEEL] == 0, "K3: FEEL STRAIGHT", fl_seq_style_vals(FL_CHORDS)[FL_SK_FEEL], 0);
+    is("its word", fl_seq_msg_text(buf), "FEEL STRAIGHT");
+    arp_held(0);
+    ok(FL.style_page == 0 && FL.tr[FL_CHORDS].style == FL_CS_STRUM, "let go: STRUM still", FL.tr[FL_CHORDS].style, FL_CS_STRUM);
+
+    /* FOLK: down, down-up, up-down-up. A down stroke from the bass up, 9 ms a string; an up stroke the top half */
+    fl_eng_heard = hear_note;
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(2 * FL_BAR + 100);
+    n = notes_in(FL_CHORDS, FL_BAR - 4, 2 * FL_BAR - 4, tk, nt, 256);
+    m = notes_in(FL_CHORDS, FL_BAR + 4 * FL_STEP - 4, FL_BAR + 5 * FL_STEP, tk, nt, 256);
+    ok(m >= 3 && m <= 6, "the down stroke on the second beat: every note of the chord", m, 4);
+    near("it starts on the beat (STRAIGHT)", tk[0], FL_BAR + 4 * FL_STEP, 3);
+    gap = (int32_t)(9.0 * FL_SR / 1000.0 / spt() + 0.5);
+    for (i = 1, ok_order = 1; i < m; i++) {
+        near("a string after the one before: 9 ms", tk[i] - tk[i - 1], gap, 3);
+        ok_order &= nt[i] > nt[i - 1];
+    }
+    ok(ok_order, "from the bass up", ok_order, 1);
+    k = notes_in(FL_CHORDS, FL_BAR + 6 * FL_STEP - 4, FL_BAR + 7 * FL_STEP, tk, nt, 256);
+    ok(k == (m + 1) / 2, "the up stroke after it: the top half", k, (m + 1) / 2);
+    ok(k >= 2 && nt[0] > nt[1], "from the top down", nt[0], nt[1] + 1);
+    ok(n == 3 * m + 3 * ((m + 1) / 2), "a bar of FOLK: three downs and three ups", n, 3 * m + 3 * ((m + 1) / 2));
+    ok(!notes_in(FL_CHORDS, FL_BAR + 2 * FL_STEP - 4, FL_BAR + 4 * FL_STEP - 4, tk, nt, 256), "nothing where it rests", 0, 0);
+
+    /* HUMAN: a stroke centred on the beat (its middle string there), a little off the grid each time */
+    arp_held(1);
+    turn(FL_E_K3, 1);
+    arp_held(0);
+    run_to(4 * FL_BAR + 100);
+    {
+        long sum = 0, off = 0;
+        int strokes = 0;
+        for (i = 0; i < 4; i++) {        /* the downs on the beats of bar 3: 0, 4, 12 */
+            static const int S[3] = {0, 4, 12};
+            int32_t t0 = 3 * FL_BAR + S[i % 3] * FL_STEP;
+            if (i == 3)
+                break;
+            m = notes_in(FL_CHORDS, t0 - FL_STEP / 2, t0 + FL_STEP / 2, tk, nt, 256);
+            if (m < 2)
+                continue;
+            ok(tk[0] < t0, "HUMAN: the stroke begins before the beat", tk[0], t0 - 1);
+            sum += (tk[0] + tk[m - 1]) / 2 - t0;
+            off += labs((tk[0] + tk[m - 1]) / 2 - t0);
+            strokes++;
+        }
+        ok(strokes == 3, "three down strokes", strokes, 3);
+        ok(off / (strokes ? strokes : 1) <= ms_t(10), "their middles within 10 ms of the beat", off / (strokes ? strokes : 1), ms_t(10));
+        ok(off > 0, "and not exactly on it", off, 1);
+        (void)sum;
+    }
+
+    /* STAB (SELECT while ARP is held): PUSH, three-three-two, every note at once */
+    arp_held(1);
+    turn(FL_E_SELECT, 2);
+    arp_held(0);
+    ok(FL.tr[FL_CHORDS].style == FL_CS_STAB, "SELECT with ARP held: STAB", FL.tr[FL_CHORDS].style, FL_CS_STAB);
+    run_to(6 * FL_BAR + 100);
+    m = notes_in(FL_CHORDS, 5 * FL_BAR + 3 * FL_STEP - 4, 5 * FL_BAR + 4 * FL_STEP - 4, tk, nt, 256);
+    ok(m >= 3 && tk[m - 1] - tk[0] <= 2, "STAB: the chord at once on the fourth sixteenth", tk[m - 1] - tk[0], 0);
+    n = notes_in(FL_CHORDS, 5 * FL_BAR - 4, 6 * FL_BAR - 4, tk, nt, 256);
+    ok(n == 6 * m, "six stabs a bar", n, 6 * m);
+
+    /* PICK: a thumb on the beats, low and a little higher; two fingers between, in eighths */
+    arp_held(1);
+    turn(FL_E_SELECT, -1);
+    arp_held(0);
+    is("PICK", fl_seq_style_name(FL_CHORDS), "PICK");
+    run_to(8 * FL_BAR + 100);
+    n = notes_in(FL_CHORDS, 7 * FL_BAR - 4, 8 * FL_BAR - 4, tk, nt, 256);
+    ok(n == 8, "eight notes a bar", n, 8);
+    ok(nt[0] < nt[1] && nt[0] < nt[2] && nt[2] < nt[1] && nt[3] < nt[1], "the bass, the top, the second bass, a middle one", nt[1], nt[0]);
+    for (i = 1; i < n; i++)
+        near("an eighth apart", tk[i] - tk[i - 1], 2 * FL_STEP, 3);
+
+    /* ARP: up, sixteenths, two octaves; it starts from the bottom with each new chord */
+    arp_held(1);
+    turn(FL_E_SELECT, 2);
+    arp_held(0);
+    is("ARP", fl_seq_style_name(FL_CHORDS), "ARP");
+    run_to(10 * FL_BAR + 100);
+    n = notes_in(FL_CHORDS, 9 * FL_BAR - 4, 10 * FL_BAR - 4, tk, nt, 256);
+    ok(n == 16, "sixteen notes a bar", n, 16);
+    for (i = 1, m = 0; i < n; i++)       /* the set: the chord's notes in order, over two octaves */
+        if (nt[i] == nt[0]) {
+            m = i;
+            break;
+        }
+    ok(m >= 4, "round again", m, 4);
+    for (i = 1, ok_order = 1; i < m; i++)
+        ok_order &= nt[i] > nt[i - 1];
+    ok(ok_order, "going up all the way", ok_order, 1);
+    ok(m >= 2 && nt[m - 1] >= nt[0] + 12 && nt[m - 1] < nt[0] + 24, "the second octave", nt[m - 1] - nt[0], 19);
+    arp_held(1);
+    turn(FL_E_K2, -1);                   /* 1/8T */
+    turn(FL_E_K1, 1);                    /* DOWN */
+    arp_held(0);
+    run_to(12 * FL_BAR + 100);
+    n = notes_in(FL_CHORDS, 11 * FL_BAR - 4, 12 * FL_BAR - 4, tk, nt, 256);
+    ok(n == 12, "1/8T: twelve a bar", n, 12);
+    ok(n >= 2 && nt[1] < nt[0], "DOWN", nt[1], nt[0] - 1);
+
+    /* CHIP: one voice that changes its note sixty times a second */
+    arp_held(1);
+    turn(FL_E_SELECT, 1);
+    arp_held(0);
+    is("CHIP", fl_seq_style_name(FL_CHORDS), "CHIP");
+    run_to(14 * FL_BAR + 100);
+    n = notes_in(FL_CHORDS, 13 * FL_BAR, 13 * FL_BAR + 2 * FL_PPQ, tk, nt, 256);       /* (a second at 120) */
+    near("CHIP 60: sixty notes a second", n, 60, 2);
+    ok(fl_eng_voices() <= 3, "one voice at a time", fl_eng_voices(), 3);
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+
+    /* DICE: a variation every two bars; the pattern as set on the first and on every RETURN-th; the same again */
+    {
+        static int first[64], again[64];
+        int nf, na, same = 1, differ = 0;
+        arp_held(1);
+        turn(FL_E_SELECT, -1);           /* ARP: DOWN, 1/8T as left */
+        turn(FL_E_K4, 6);
+        arp_held(0);
+        ok(fl_seq_style_vals(FL_CHORDS)[3] == 6, "DICE 6", fl_seq_style_vals(FL_CHORDS)[3], 6);
+        for (k = 0; k < 2; k++) {
+            fl_eng_heard = hear_note;
+            nhd = 0;
+            tap(FL_B_PLAY);
+            run_to(10 * FL_BAR + 100);
+            tap(FL_B_PLAY);
+            fl_eng_heard = 0;
+            n = notes_in(FL_CHORDS, 0, 2 * FL_BAR, tk, nt, 64);
+            na = notes_in(FL_CHORDS, 4 * FL_BAR, 6 * FL_BAR, tk + 64, nt + 64, 64);   /* the same chords, block 2 */
+            m = notes_in(FL_CHORDS, 8 * FL_BAR, 10 * FL_BAR, tk + 128, nt + 128, 64); /* block 4: RETURN */
+            if (!k) {
+                ok(n == 24, "block 0: as set (1/8T over two bars)", n, 24);
+                for (i = 0; i < na && i < n; i++)
+                    differ += nt[64 + i] != nt[i];
+                ok(differ > 0 || na != n, "block 2: a variation", differ, 1);
+                ok(m == n, "block 4: as set again (RETURN every 4th)", m, n);
+                for (i = 0; i < m && i < n; i++)
+                    same &= nt[128 + i] == nt[i];
+                ok(same, "note for note", same, 1);
+                nf = na;
+                for (i = 0; i < na && i < 64; i++)
+                    first[i] = nt[64 + i];
+                (void)nf;
+            } else {
+                for (i = 0; i < na && i < 64; i++)
+                    again[i] = nt[64 + i];
+                same = na == nf;
+                for (i = 0; i < na && i < 64; i++)
+                    same &= again[i] == first[i];
+                ok(same, "the song played again: the same variation", same, 1);
+            }
+        }
+    }
+
+    /* HOME with ARP held: the style off, its values as they came */
+    arp_held(1);
+    tap(FL_B_HOME);
+    arp_held(0);
+    ok(FL.tr[FL_CHORDS].style == FL_CS_BLOCK && fl_style_engine(1, FL_CS_ARP) == FL_SE_ARP &&
+       FL.sval[1][FL_CS_ARP][3] == 0 && FL.sval[1][FL_CS_ARP][0] == FL_OR_UP, "ARP and HOME: BLOCK, ARP as it came",
+       FL.sval[1][FL_CS_ARP][3], 0);
+    ok(FL.prog == k || FL.prog != 0, "the progression stays", FL.prog, 1);
+
+    /* the song keeps each style's values; a song of 1.7 gets its old styles as the new ones */
+    FL.sval[1][FL_CS_STRUM][FL_SK_RHYTHM] = 6;
+    FL.sval[0][FL_LS_ARP][0] = FL_OR_ALBERTI;
+    n = fl_seq_save(song, sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.sval[1][FL_CS_STRUM][0] == 6 && FL.sval[0][FL_LS_ARP][0] == FL_OR_ALBERTI,
+       "each style's values kept with the song", FL.sval[1][FL_CS_STRUM][0], 6);
+    FL.tr[FL_CHORDS].style = 4;          /* (as 1.7 numbered them: PULSE, and the lead's FAST ARP) */
+    FL.tr[FL_LEAD].style = 2;
+    n = fl_seq_save(song, sizeof song);
+    k = pre18(song, n);
+    ok(k > 0, "the song as 1.7 wrote it", k, n - 44);
+    fresh();
+    ok(fl_seq_load(song, k) == k && FL.tr[FL_CHORDS].style == FL_CS_STAB && FL.sval[1][FL_CS_STAB][0] == 2 &&
+       FL.tr[FL_LEAD].style == FL_LS_ARP && FL.sval[0][FL_LS_ARP][1] == 3, "1.7's PULSE is STAB on the beats; FAST ARP is ARP in sixteenths",
+       FL.tr[FL_CHORDS].style, FL_CS_STAB);
+
+    /* the lead: its keys arpeggiated. One key: it and the chord's notes above it; two: those two; over two octaves */
+    fresh();
+    if (FL.part != FL_LEAD)
+        tap(FL_B_EDIT);
+    ok(FL.part == FL_LEAD && !FL.tr[FL_LEAD].mute, "the lead, awake", FL.tr[FL_LEAD].mute, 0);
+    tap(FL_B_ARP);
+    is("the lead's ARP", fl_seq_style_name(FL_LEAD), "ARP");
+    fl_eng_heard = hear_note;
+    nhd = 0;
+    key_now(K_C4, 1);
+    run_ms(1100);
+    key_now(K_C4, 0);
+    run_ms(300);
+    {
+        static const int WANT[7] = {72, 76, 79, 84, 88, 91, 72};
+        for (i = 0, n = 0; i < nhd; i++)
+            if (hd[i].what == 0 && (hd[i].a >> 8) == FL_LEAD && n < 256)
+                nt[n++] = hd[i].a & 255;
+        ok(n >= 8 && n <= 10, "one key held a second: eight or nine sixteenths at 120", n, 9);
+        for (i = 0, ok_order = 1; i < 7 && i < n; i++)
+            ok_order &= nt[i] == WANT[i];
+        ok(ok_order, "C, then E and G above it, then the octave above", nt[1], 76);
+    }
+    nhd = 0;
+    key_now(K_C4, 1);
+    key_now(K_G4, 1);
+    run_ms(1100);
+    key_now(K_C4, 0);
+    key_now(K_G4, 0);
+    run_ms(300);
+    for (i = 0, n = 0; i < nhd; i++)
+        if (hd[i].what == 0 && (hd[i].a >> 8) == FL_LEAD && n < 256)
+            nt[n++] = hd[i].a & 255;
+    ok(n >= 5 && nt[0] == 72 && nt[1] == 79 && nt[2] == 84 && nt[3] == 91 && nt[4] == 72, "C and G: C G C G round", nt[1], 79);
+    /* recorded: the key is kept as it was played, and the loop's note is arpeggiated each time round */
+    tap(FL_B_REC);
+    run_to(0);
+    key_at(0, K_C4, 2 * FL_PPQ);
+    run_to(FL_BAR - 300);
+    tap(FL_B_REC);
+    nhd = 0;
+    run_to(2 * FL_BAR + 100);
+    ok(FL.tr[FL_LEAD].bars == 1 && fl_seq_notes(FL_LEAD) == 1, "one note kept", fl_seq_notes(FL_LEAD), 1);
+    n = notes_in(FL_LEAD, FL_BAR, FL_BAR + 2 * FL_PPQ, tk, nt, 256);
+    near("the loop's note arpeggiated: eight sixteenths", n, 8, 1);
+    ok(!notes_in(FL_LEAD, FL_BAR + 2 * FL_PPQ + FL_STEP, 2 * FL_BAR - 4, tk, nt, 256), "and nothing after it", 0, 0);
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+    run_ms(3000);
+    ok(fl_eng_voices() == 0, "silence after the stop", fl_eng_voices(), 0);
+}
+
 static void t_wander(void)
 {
     const harm_style ST[2] = {HARM_GENTLE, HARM_STRANGE};
@@ -1783,6 +2076,7 @@ int main(void)
     t_monkey();
     t_dice();
     t_wander();
+    t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
     if (fails)
