@@ -154,6 +154,8 @@ int fl_seq_countin(void);               /* beats left of the count-in, 0 when no
 int fl_seq_pulse(void);                 /* the counted beat of the bar the song is in, 0 the first; -1 when stopped */
 int32_t fl_seq_heard(void);             /* the song's place that is in the air now, ticks: where a playhead belongs */
 const char *fl_seq_style_name(int part);
+void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
+                                        /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
 const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);
