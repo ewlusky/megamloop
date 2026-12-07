@@ -122,6 +122,16 @@ wait 400
 said BASS LEVEL
 turn K2 2
 wait 400
+# GLO again: the DICE page, its row and the four parts' IMPROVISE
+tap GLO
+said DICE. ROLL 1
+where
+said IMPROVISE DRUMS 0, BASS 0, CHORDS 0, LEAD 0.
+turn K3 2
+wait 400
+said CHORDS IMPROVISE 2
+turn K3 -2
+wait 400
 tap GLO
 said MAIN PAGE
 # the sections: stopped, SEQ goes to B at once; B has nothing of its own yet

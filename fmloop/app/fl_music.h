@@ -1,6 +1,6 @@
 /* FMLOOP's harmony: scales, the chords the white keys play and what the black keys do to them, how a chord is laid
  * out for the hands, which notes go well over it, and the lists the band plays from (chord progressions, drum
- * beats, bass lines). Tables and small pure functions: no state. SPDX-License-Identifier: MIT
+ * beats, bass lines). Tables and small pure functions; the one state is the two WANDER walks (fl_prog_walk). SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Evan (ewlusky). */
 #pragma once
 #include <stdint.h>
@@ -75,6 +75,10 @@ typedef struct {
 } fl_prog;
 int fl_nprog(void);
 const fl_prog *fl_prog_get(int i);
+/* the last two progressions, WANDER and WANDER FAR, are walks the dice lay out (1, 2; 0: a written one) */
+int fl_prog_wander(int i);
+/* lay both walks out afresh for this key and scale: the same lane and var, the same walks */
+void fl_prog_walk(int key, int scale, uint32_t lane, uint32_t var);
 int32_t fl_prog_pos(int meter, int beats);      /* the ticks from a progression's start to `beats` into it */
 int32_t fl_prog_ticks(const fl_prog *p, int meter);     /* its length in ticks */
 /* the step that plays `at` ticks into the progression (0 .. its length), and the tick that step ends at */

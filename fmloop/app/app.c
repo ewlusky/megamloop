@@ -323,7 +323,7 @@ static uint32_t fa_text_sum(const char *s)
     return h;
 }
 static struct {
-    uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART];
+    uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART], imp[FL_NPART];
     uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
@@ -337,18 +337,29 @@ static void fa_speak_part(fa_txt *t, int part)       /* "BASS, TRI BASS" */
     if (FL.tr[part].mute)
         fa_ts(t, ", ASLEEP");
 }
-static void fa_speak_row(fa_txt *t)                  /* "SCALE MINOR" */
+static void fa_speak_row(fa_txt *t)                  /* "SCALE MINOR" (on the DICE page "HOLD 2 TIMES ROUND") */
 {
     char buf[24];
-    fa_ts(t, fl_seq_set_name(FL.setup_row));
+    fa_ts(t, fl_seq_set_name(fl_seq_row()));
     fa_ts(t, " ");
-    fa_ts(t, fl_seq_set_value(FL.setup_row, buf));
+    fa_ts(t, fl_seq_set_value(fl_seq_row(), buf));
 }
 static void fa_speak_all(fa_txt *t)                  /* where everything stands */
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup) {                      /* (the setup page's own two lines too: the load is on no other page) */
+    if (FL.setup == 2) {                 /* DICE: the row, and how far each part improvises */
+        fa_ts(t, "DICE. ");
+        fa_speak_row(t);
+        fa_ts(t, ". IMPROVISE");
+        for (p = 0; p < FL_NPART; p++) {
+            fa_ts(t, p ? ", " : " ");
+            fa_ts(t, FA_PART[p]);
+            fa_ts(t, " ");
+            fa_ti(t, FL.imp[p]);
+        }
+        fa_ts(t, ". ");
+    } else if (FL.setup) {               /* (the setup page's own two lines too: the load is on no other page) */
         fa_ts(t, "SETUP. LOAD ");
         fa_ti(t, (int)plat_cpu_pct());
         fa_ts(t, " PERCENT, ");
@@ -468,7 +479,7 @@ static void fa_speak(uint32_t now)
         }
         if (FL.setup != fa_sp.setup && !said) {
             if (FL.setup) {
-                fa_ts(&t, "SETUP. ");
+                fa_ts(&t, FL.setup == 2 ? "DICE. " : "SETUP. ");
                 fa_speak_row(&t);
             } else
                 fa_ts(&t, "MAIN PAGE");
@@ -476,8 +487,8 @@ static void fa_speak(uint32_t now)
             said = 1;
         }
         if (FL.setup && !said) {
-            sum = fa_text_sum(fl_seq_set_value(FL.setup_row, buf));
-            if (FL.setup_row != fa_sp.row || sum != fa_sp.set_sum) {
+            sum = fa_text_sum(fl_seq_set_value(fl_seq_row(), buf));
+            if (fl_seq_row() != fa_sp.row || sum != fa_sp.set_sum) {
                 fa_speak_row(&t);
                 ann_later(t.t, ANN_NOW, 200u, now);
                 said = 1;
@@ -517,7 +528,13 @@ static void fa_speak(uint32_t now)
             }
         if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
             for (i = 0; i < 4 && !said; i++) {
-                if ((FL.fx_layer || FL.setup) && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
+                if (FL.setup == 2 && FL.imp[i] != fa_sp.imp[i]) {    /* DICE: "LEAD IMPROVISE 3" */
+                    fa_ts(&t, FA_PART[i]);
+                    fa_ts(&t, " IMPROVISE ");
+                    fa_ti(&t, FL.imp[i]);
+                    ann_later(t.t, ANN_NOW, 250u, now);
+                    said = 1;
+                } else if ((FL.fx_layer || FL.setup == 1) && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
                     fa_ts(&t, FA_PART[i]);
                     fa_ts(&t, " LEVEL ");
                     fa_ti(&t, FL.level[i]);
@@ -544,8 +561,8 @@ static void fa_speak(uint32_t now)
     fa_sp.run = FL.run;
     fa_sp.rec = FL.rec;
     fa_sp.setup = FL.setup;
-    fa_sp.row = FL.setup_row;
-    fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(FL.setup_row, buf)) : 0u;
+    fa_sp.row = (uint8_t)fl_seq_row();
+    fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(fl_seq_row(), buf)) : 0u;
     fa_sp.msg_ms = FL.msg_ms;
     fa_sp.fx = fx;
     fa_sp.fx_focus = FL.fx_focus;
@@ -557,6 +574,7 @@ static void fa_speak(uint32_t now)
     for (i = 0; i < 4; i++) {
         fa_sp.knob[i] = (uint8_t)fa_knob32(part, i);
         fa_sp.level[i] = FL.level[i];
+        fa_sp.imp[i] = FL.imp[i];
     }
     ann_tick(now);
 }
@@ -707,8 +725,12 @@ int app_expect(const char *what, int *got)
         *got = FL.prog;
     else if (!strcmp(what, "click"))
         *got = FL.click;
-    else if (!strcmp(what, "setup"))
+    else if (!strcmp(what, "setup"))                 /* 0 the main page, 1 SETUP, 2 DICE */
         *got = FL.setup;
+    else if (!strncmp(what, "imp", 3) && what[3] >= '0' && what[3] < '0' + FL_NPART && !what[4])
+        *got = FL.imp[what[3] - '0'];                /* IMPROVISE of a part, 0..10 */
+    else if (!strcmp(what, "dice"))                  /* ROLL */
+        *got = FL.dice;
     else if (!strcmp(what, "sec"))                   /* the section the song is in, 0..2 */
         *got = FL.sec;
     else if (!strcmp(what, "secnext"))               /* the one it goes to at the next bar line, 1..3; 0: it stays */
