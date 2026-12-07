@@ -6,11 +6,17 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.6, made from the wishes of the second playtest (listed at the end, "Changes in 1.6"):** a lead
+**Status: version 1.7: the band improvises (listed at the end, "Changes in 1.7").** GLO twice opens the DICE page,
+where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
+loop's own times, with the loop as you played it coming back every so often. Two new progressions, WANDER and WANDER
+FAR, walk a new way each time round and always come home. Turned to 0, everything plays exactly as before. It passes
+its checks here (the player's 896, the simulator's seven scripts); it has not been on the hardware.
+
+Version 1.6, made from the wishes of the second playtest ("Changes in 1.6"): a lead
 that sings like the PO-128's (the vibrato waits, the first knob says how long), six ways to slide, thirty Mega Drive
 FM sounds taken from real game patches, a louder bass, sounds that keep their knobs, sections chained in an order
 with repeats as on a Pocket Operator, the four levels on the setup page's knobs, a creature for every sound, a
-picture for every effect, and a hat party. It passes its checks here; it has not been on the hardware.
+picture for every effect, and a hat party. It is the release before 1.7.
 
 Version 1.5, from the first playtest ("Changes in 1.5"): every
 sound has four knobs of its own, new chip and Mega Drive FM sounds, eleven chord changes on the eleven black keys, a
@@ -288,6 +294,7 @@ FREE is none. The next three chords are shown beside the one sounding.
 | Film and further out | STARSHIP, LYDIAN LIFT, DORIAN VAMP, ROCK STEPS, DREAM, ICE CAVE |
 | Odd time | HIDEOUT, in the manner of Dorian Concept's "Hide": a minor ninth chord, then the major chords a third, a fifth and a seventh above it (see "Meter") |
 | Long ones: five to eight chords | FIVE ALIVE (5), DRIFT (5), BLUE BOMBER (6, a Mega Man minor), SUNSET (6), ALL FIFTHS (7: every chord of the key round the circle), DESCENT (8: the bass walks down a step a bar, with inversions) |
+| Walks: eight chords, a new way each time round | WANDER (keeps mostly to the key), WANDER FAR (takes the film-score turns: C to Ab, C to E, C to Eb). See "The DICE page" |
 
 **A long progression and the loop.** A progression of five, six or seven bars goes round in five, six or seven bars,
 and the band follows it. A loop you record closes on the bar line as always, so a two-bar drum loop simply goes round
@@ -522,7 +529,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | OCT- |  | OCT- | the chosen part an octave lower |
 | OCT+ |  | OCT+ | the chosen part an octave higher |
 | SELECT |  | TEMPO | the tempo, 40 to 240 beats a minute |
-| ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none |
+| ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none. The last two, WANDER and WANDER FAR, walk a new way each time round and always come home (the DICE page says how) |
 | PRESETS |  | SOUND | the chosen part's sound; each sound keeps its knobs as you left them, and the song keeps them too |
 | MASTER |  | VOLUME | the volume |
 | KNOB 1 |  | VALUE 1 | the chosen sound's first value: each sound has four of its own, named on the screen (see The sounds and their knobs) |
@@ -599,17 +606,22 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 2 |  | BASS | the bass level |
 | KNOB 3 |  | CHORDS | the chords' level |
 | KNOB 4 |  | LEAD | the lead's level |
-| GLO |  | BACK | back to the main page |
+| GLO |  | DICE | the DICE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
 | MASTER |  | VOLUME | the volume |
 
-## The setup page (GLO)
+### The DICE page (GLO again)
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| SELECT |  | ROW | which setting |
-| PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves) |
+| KNOB 1 |  | DRUMS | how far the drums improvise on their loop, 0 to 10: a hit becomes another drum the player put on that sixteenth (the kick keeps the one). 0: the loop as played |
+| KNOB 2 |  | BASS | how far the bass improvises: the player's own notes in a new order, every two in a row two the player played in a row, at the loop's own times |
+| KNOB 3 |  | CHORDS | how far the chords loop improvises: the player's chords, with their changes, in another order |
+| KNOB 4 |  | LEAD | how far the lead improvises, as the bass does |
+| SELECT |  | ROW | ROLL, HOLD or RETURN |
+| PRESETS |  | VALUE | change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never |
+| HOME held |  | AS PLAYED | held two seconds: all four back to 0, every loop as it was played |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -633,6 +645,49 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 **The four knobs on this page are the four parts' levels**, shown as MIX under the list: the easy way to balance
 the band (FX held does the same from the main page). The page also shows the processor load and the number of audio
 blocks that came late.
+
+## The DICE page (GLO again): the band improvises
+
+Press **GLO** on the setup page and the DICE page opens (GLO a third time, or HOME, goes back). Its four knobs say how
+far each part **improvises** on its own loop, 0 to 10, drawn as bars like the MIX of the setup page. At 0 a part plays
+its loop exactly as you played it, note for note; that is how every song starts, and how every older song opens.
+
+- **What improvising is.** The loop keeps its rhythm: every note comes at its own time and lasts as long as it did.
+  What changes is which note. The part listens to the notes it has just played, finds the places in your loop where
+  you played the same ones, and goes on as you did after one of them, choosing one you played at the same place in
+  the beat and, on the bass and the lead, one that belongs to the chord that sounds. It then goes on through your
+  notes in your order until it chooses again. So it plays your own turns of phrase, joined in new ways: on the bench
+  (a lead loop of sixteen notes, IMPROVISE 6), every note it played was one of the loop's, and 191 of 192 pairs of
+  notes in a row were pairs you had played in a row. The knob sets how often it chooses (1: one note in a hundred,
+  5: a quarter, 10: every note) and how freely it joins your phrases.
+- **The drums** choose each hit on its own: a drum you put on that sixteenth of the bar. At 10, over 24 bars on the
+  bench, the kick stayed on the one in every bar and the snare on two and four 46 times of 48; one hit in twenty
+  moved.
+- **The chords loop** plays your chords, with their changes, in another order.
+- **Time round.** The first time round is always the loop as played; then each time round is a variation, held for
+  **HOLD** (1, 2 or 4 times round). The loop as played comes back on every **RETURN** (every 2nd, 4th as it comes,
+  or 8th variation, or never), and now and then a variation heard a little before comes back (as a musician repeats
+  an idea). A part that records, or whose notes the editor has open, plays its loop as played.
+- **ROLL** (1 to 99) picks the dice. The same song with the same ROLL plays the same improvising every time it is
+  played from the top; another ROLL, other variations.
+- **HOME held two seconds** on the DICE page puts all four back to 0: everything as you played it.
+- Under the rows, **NOW** says what each part plays this time round: AS PLAYED, or a die and the variation's number.
+  On the main page an improvising creature steps from side to side on the beat, throws a die now and then and a few
+  when a new variation starts, and has a die beside its name.
+- **WANDER and WANDER FAR**, the last two progressions (ALGORITHM), are eight chords, a bar each, that leave the key's
+  own chord one step at a time and always end a step from home, so the loop closes. A step keeps two of a chord's
+  three notes and moves one (the neo-Riemannian moves P, L and R), or, as a pair, goes up or down a fifth (WANDER) or
+  to a chord a third away (WANDER FAR). Each time round is another walk, as HOLD, RETURN and ROLL say. On the bench,
+  WANDER kept to C major in 94 of 96 chords, WANDER FAR in 39 of 96, and every change was one such step.
+
+The DICE page, its four amounts, ROLL, HOLD and RETURN are kept with the song.
+
+How it is made: the parts improvise with **dicebox**, a small library shared by FMLOOP, FINGERPAINT and PIKOVIBE
+(`app/db_*.h`, copies of `dicebox/` in [ewlusky/fingerpaint](https://github.com/ewlusky/fingerpaint/tree/main/dicebox)):
+a variable-order Markov model read straight from your loop (after François Pachet's Continuator and Marcus Pearce's
+IDyOM), Riemann's moves on the 24 major and minor chords for the walks (after Richard Cohn and Dmitri Tymoczko), and a
+form that holds, returns and repeats (after the deja vu of Mutable Instruments Marbles). Every choice is a roll of
+dice that depend only on the song, ROLL, the part, the variation and the note: nothing random is kept, nothing grows.
 
 ## What the lights say
 
@@ -733,6 +788,7 @@ makes the `.fwsc` package.
 | `app/fl_seq.c` | the clock, the loops, the sections, what every control does, the lights |
 | `app/fl_view.c`, `app/fl_art.h` | the picture; the pixel art is made by `tools/gen_art.py` |
 | `app/fl_ctl.def` | the control map |
+| `app/db_*.h` | dicebox: the dice, EAR, HARMONY and FORM the DICE page improvises with. Copies: change them in ewlusky/fingerpaint `dicebox/`, then `sh dicebox/vendor.sh`; `app/dicebox-check.sh` (run by `build.sh check`) fails on a copy edited here |
 | `app/app.c` | the only file that talks to fm1-base: keys in, sound out, the screen, the song in flash |
 | `docs/DESIGN.md`, `docs/VIBE-PORT.md` | the design brief; how this goes back to the VIBE FM edition |
 
@@ -741,6 +797,21 @@ makes the `.fwsc` package.
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
 no code or samples of either are used, and every sound is made by the firmware.
+
+## Changes in 1.7 (the band improvises)
+
+- **The DICE page** (GLO twice): four knobs, how far each part improvises on its own loop (0: as played); ROLL,
+  HOLD, RETURN; HOME held two seconds: everything as played. See "The DICE page".
+- **WANDER and WANDER FAR**: two progressions at the end of the list that walk a new way each time round and come
+  home. Songs keep their progressions by place, so older songs are unchanged.
+- **GLO on the setup page** now opens the DICE page; HOME is the way back from both pages (GLO a third time too).
+- **Creatures** that improvise step to the beat, throw dice and wear a die beside their names.
+- **The song** keeps the DICE page (a block "DI" after the chain); a song of 1.6 opens with every part as played.
+- The screen reader says the DICE page ("DICE. ROLL 1", "LEAD IMPROVISE 3").
+- New checks: IMPROVISE 0 plays the loop note for note sixteen times round; at 6 every note is one of the loop's and
+  191 of 192 note pairs are the player's; the same ROLL plays the same twice, another ROLL differs; RETURN brings the
+  loop back on every 4th; the drums keep the one; every WANDER change is one step and each walk starts at home; the
+  DICE page is kept with a song and a 1.6 song loads.
 
 ## Changes in 1.6 (the second playtest)
 

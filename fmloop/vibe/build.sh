@@ -18,6 +18,7 @@ cp "$HERE"/vibe/*.c "$HERE"/vibe/*.h "$HERE/vibe/firmware.json" "$S/"
 for f in fl_engine.c fl_music.c fl_seq.c fl_view.c fl_engine.h fl_music.h fl_seq.h fl_view.h fl_art.h fl_ctl_gen.h fl_megasyn.h; do
     { case $f in *.c) echo "#define FL_VIBE 1      /* (vibe/build.sh: the VIBE FM edition) */";; esac; cat "$HERE/app/$f"; } > "$S/$f"
 done
+cp "$HERE"/app/db_*.h "$S/"              # dicebox: the dice, the ear, harmony and form the player improvises with
 (cd "$SDK" && sh tools/build.sh fmloop)
 cp "$SDK/build/fmloop.wasm" "$SDK/build/fmloop.zip" "$HERE/out/vibe/"
 if [ "$2" = check ]; then

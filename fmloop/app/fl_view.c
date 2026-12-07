@@ -6,7 +6,8 @@
  *   KNOBS   186..239 the chosen part's sound and what its four knobs do
  * While FX is held LANES shows the sixteen effect keys and KNOBS the four levels; while an effect key is held KNOBS
  * shows that effect: its three values and its lock. While SEQ is held KNOBS shows the three sections and the fill.
- * The setup page takes STAGE and LANES. */
+ * The setup page takes STAGE and LANES, and KNOBS shows the four levels; the DICE page (GLO again) the same with
+ * the four parts' IMPROVISE, and LANES says what each part plays now. */
 #include "fl_view.h"
 #include "fl_seq.h"
 #include "fl_art.h"
@@ -18,22 +19,24 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 /* the controls as the hints name them: the FM-1's, or the VIBE FM edition's (vibe/build.sh defines FL_VIBE) */
 #ifdef FL_VIBE
 #define HINT_SETUP "A: ROW     B: CHANGE"
-#define HINT_BACK "SETUP OR RETURN: BACK"
+#define HINT_BACK "SETUP: DICE   RETURN: BACK"
 #define HINT_FX "A: OTHER EFFECT  RETURN: AS NEW"
 #define HINT_SECBTN {"F1", "F2", "F3", "F4"}
 #define HINT_SECBACK "RETURN 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "RETURN 2 S: ONLY THIS ONE KEPT"
 #define HINT_EDIT "K1 OR RETURN: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
+#define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
-#define HINT_BACK "GLO OR HOME: BACK"
+#define HINT_BACK "GLO: DICE   HOME: BACK"
 #define HINT_FX "SELECT: OTHER EFFECT  HOME: AS NEW"
 #define HINT_SECBTN {"SEL", "ENV", "LFO", "EDIT"}
 #define HINT_SECBACK "HOME 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "HOME 2 S: ONLY THIS ONE KEPT"
 #define HINT_EDIT "KEEP OR HOME: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
+#define HINT_DICE "HOME 2 S: ALL AS PLAYED"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -192,6 +195,7 @@ static char was_chord[12];
 static uint8_t was_msg;
 static uint32_t was_msg_ms;
 static uint8_t beat_glow, beats;
+static uint8_t was_imp[FL_NPART];       /* the variation each part played at the last look (fl_seq_imp_now) */
 static int cpu_pct, xruns;
 /* how each creature looks this frame, worked out once so that the drawing and "has it changed" agree */
 typedef struct { uint8_t st, jump, mood; int8_t dx; int8_t tint; uint8_t ghost, trail, tier; } fl_look;
@@ -333,6 +337,8 @@ void fl_view_init(void)
     pop = 99;
     frame = 0;
     beat_glow = beats = 0;
+    for (i = 0; i < FL_NPART; i++)
+        was_imp[i] = 0;
 }
 void fl_view_tick(uint32_t ms)
 {
@@ -349,7 +355,7 @@ void fl_view_tick(uint32_t ms)
     was_fxm = fxm;
     for (p = 0; p < FL_NPART; p++) {
         int st = fl_seq_stage(p), n = fl_seq_notes(p), mute = FL.tr[p].mute, jump, mood = 0, dx = 0, k, tier;
-        int sway = 0, hop = 16, tn = 0, gh = 0, tr = 0, fierce = 0, seen_col = 0;
+        int sway = 0, hop = 16, tn = 0, gh = 0, tr = 0, fierce = 0, seen_col = 0, impv;
         float pk = fl_eng_peak(p);
         if (!st && plays(p))
             st = 1;
@@ -404,6 +410,15 @@ void fl_view_tick(uint32_t ms)
         was_mute[p] = (uint8_t)mute;
         if (hatch[p])
             hatch[p]--;
+        {                                /* improvising: a new variation throws dice; while it plays, now and then one */
+            int v = fl_seq_imp_now(p);
+            if (v && v != was_imp[p] && st)
+                burst(p, 5, FL_ICON_DICE, FL_PARTCOL[p][2]);
+            else if (v && st && !mute && lvl[p] > 0.05f && frame % 23u == (uint32_t)p * 5u)
+                spark(30 + 60 * p + (int)(rnd() % 13) - 6, 50, (int)(rnd() % 17) - 8, -16, 22, FL_ICON_DICE, FL_PARTCOL[p][2]);
+            was_imp[p] = (uint8_t)v;
+            impv = v;
+        }
         if (p == FL_DRUMS && FL.fill && frame % 3 == 0)  /* a fill: bits fly off the drummer */
             spark(30 + (int)(rnd() % 25) - 12, 54, (int)(rnd() % 41) - 20, -(int)(rnd() % 30) - 16, 16, FL_ICON_BIT, FL_COL_GOLD);
         jump = mute ? 0 : (int)(lvl[p] * 34.0f) * hop / 16;
@@ -424,6 +439,8 @@ void fl_view_tick(uint32_t ms)
                 mood |= MOOD_FIERCE;
             if (hatch[p])
                 jump = hatch[p] > 6 ? 12 - hatch[p] : hatch[p];      /* it jumps out */
+            if (impv && sway <= 2 && !mute && lvl[p] > 0.04f)  /* improvising: a step to each side on the beat */
+                dx = (beats & 1) ? 3 : -3;
             if (sway > 2 && !mute && lvl[p] > 0.04f) {       /* a to and fro, wider as the knob turns */
                 int ph = (int)(frame % 16u);
                 ph = ph < 8 ? ph - 4 : 12 - ph;  /* -4 .. 4 .. -4 */
@@ -569,21 +586,32 @@ static void draw_head(void)
 
 static void draw_setup_rows(void)
 {
+    /* the DICE page in a few words, under its three rows */
+    static const char *const DICE_SAYS[6] = {
+        "THE FOUR KNOBS: HOW FAR EACH PART", "IMPROVISES ON ITS OWN LOOP, ITS OWN",
+        "NOTES IN ITS OWN ORDER. 0: AS PLAYED.", "ROLL: OTHER DICE. HOLD: HOW LONG A",
+        "VARIATION STAYS. RETURN: HOW OFTEN", "THE LOOP COMES BACK AS IT WAS PLAYED."};
     char buf[16];
-    int r;
+    int r, dice = FL.setup == 2, nrow = dice ? FL_NDICE : FL_NSET, base = dice ? FL_NSET : 0;
+    int row = dice ? FL.dice_row : FL.setup_row;
     fill(0, 0, W, BH, FL_COL_BG);
-    text(8, 3, "SETUP", FL_COL_GOLD, 1);
-    if (msg_live() && FL.msg == FL_MSG_NOMETER)  /* (the one word the player says on this page: why the meter stays) */
-        text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_RED, 1);
+    text(8, 3, dice ? "DICE" : "SETUP", FL_COL_GOLD, 1);
+    if (msg_live() && FL.msg == FL_MSG_NOMETER && !dice)     /* (the words the player says on these pages: why */
+        text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_RED, 1);      /*  the meter stays, all as played) */
+    else if (msg_live() && FL.msg == FL_MSG_ASPLAYED && dice)
+        text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_GOLD, 1);
     else
         text_right(W - 8, 3, HINT_SETUP, FL_COL_DIM, 1);
-    for (r = 0; r < FL_NSET; r++) {
-        int y = 13 + r * 8, on = r == FL.setup_row;
+    for (r = 0; r < nrow; r++) {
+        int y = 13 + r * 8, on = r == row;
         if (on)
             pill(4, y - 1, W - 8, 9, FL_COL_GROUND);
-        text(10, y, fl_seq_set_name(r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
-        text_right(W - 10, y, fl_seq_set_value(r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
+        text(10, y, fl_seq_set_name(base + r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
+        text_right(W - 10, y, fl_seq_set_value(base + r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
     }
+    if (dice)
+        for (r = 0; r < 6; r++)
+            text(10, 44 + r * 9, DICE_SAYS[r], FL_COL_DIM, 1);
 }
 
 /* the scene behind the creatures: each section its own. A: NIGHT, B: DUSK, C: SEA */
@@ -952,6 +980,8 @@ static void draw_stage(void)
             fill(cx - 27, 90, 5, 5, FL_COL_RED);
         if (plays(p) && !mute)           /* it plays by itself: a small note beside its name */
             glyph(cx + 22, 89, FL_ICON_NOTE, FL_COL_GOLD, 1);
+        if (fl_seq_imp_now(p) && !mute)  /* it improvises on its loop now: a die on the other side */
+            glyph(cx - 28, 89, FL_ICON_DICE, FL_PARTCOL[p][2], 1);
     }
     for (i = 0; i < NSPARK; i++)
         if (sp[i].life)
@@ -1126,6 +1156,34 @@ static void draw_lanes(void)
         draw_fx_grid();
         return;
     }
+    if (FL.setup == 2) {                 /* DICE: what each part plays now */
+        char buf[16];
+        fill(0, 0, W, BH, FL_COL_BG);
+        fill(0, 0, W, 1, FL_COL_LINE);
+        text(6, 6, "NOW", FL_COL_GOLD, 1);
+        for (p = 0; p < FL_NPART; p++) {
+            int x = p * 60, v = fl_seq_imp_now(p);
+            uint16_t col = FL_COL_TEXT;
+            const char *say = "AS PLAYED";
+            if (!FL.tr[p].bars) {
+                say = "NO LOOP";
+                col = FL_COL_LINE;
+            } else if (!FL.imp[p])
+                col = FL_COL_DIM;
+            else if (v) {
+                buf[0] = FL_ICON_DICE;   /* the die, and the variation's number */
+                buf[1] = ' ';
+                putn(buf + 2, v);
+                say = buf;
+                col = FL_COL_GOLD;
+            } else if (FL.run != 2)
+                say = "READY";
+            text_mid(x + 30, 18, PART_NAME[p], FL_PARTCOL[p][0], 1);
+            text_mid(x + 30, 30, say, col, 1);
+        }
+        text_mid(120, 47, HINT_DICE, FL_COL_LINE, 1);
+        return;
+    }
     if (FL.setup) {
         char buf[40], *d;
         fill(0, 0, W, BH, FL_COL_BG);
@@ -1249,6 +1307,21 @@ static void draw_knobs(void)
         } else
             text_mid(210, 29, "FREE", FL_COL_TEXT, 1);
         text_mid(120, 43, HINT_FX, FL_COL_LINE, 1);
+        return;
+    }
+    if (FL.setup == 2) {                 /* DICE: the four knobs are how far the four parts improvise */
+        text(6, 4, "IMPROVISE", FL_COL_GOLD, 1);
+        text_right(W - 6, 4, "0: THE LOOP AS PLAYED", FL_COL_DIM, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60, v = FL.imp[i] * 48 / FL_IMP_MAX;
+            char nb[4];
+            text_mid(x + 30, 17, PART_NAME[i], FL_PARTCOL[i][0], 1);
+            fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+            fill(x + 6, 29, v, 7, FL_PARTCOL[i][0]);
+            fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);
+            putn(nb, FL.imp[i]);
+            text_mid(x + 30, 41, nb, FL.imp[i] ? FL_COL_TEXT : FL_COL_LINE, 1);
+        }
         return;
     }
     if (FL.setup) {                      /* the setup page: the four knobs are the four parts' levels */
@@ -1393,6 +1466,8 @@ static uint32_t sum_of(int band)
         break;
     case FL_BAND_STAGE:
         if (FL.setup) {
+            h = mix(h, FL.setup); h = mix(h, FL.dice_row); h = mix(h, FL.dice); h = mix(h, FL.hold); h = mix(h, FL.ret);
+            h = mix(h, msg_live() && FL.msg == FL_MSG_ASPLAYED);
             h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant); h = mix(h, FL.loop_len);
             h = mix(h, FL.meter); h = mix(h, msg_live() && FL.msg == FL_MSG_NOMETER);
             h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms); h = mix(h, FL.party);
@@ -1419,7 +1494,7 @@ static uint32_t sum_of(int band)
             h = mix(h, look[p].st); h = mix(h, look[p].jump); h = mix(h, look[p].mood); h = mix(h, (uint32_t)look[p].dx);
             h = mix(h, hatch[p] > 12); h = mix(h, FL.tr[p].mute); h = mix(h, (uint32_t)plays(p)); h = mix(h, FL.tr[p].bars != 0);
             h = mix(h, (uint32_t)look[p].tint); h = mix(h, look[p].ghost); h = mix(h, look[p].trail); h = mix(h, look[p].tier);
-            h = mix(h, (uint32_t)fl_eng_patch_now(p));
+            h = mix(h, (uint32_t)fl_eng_patch_now(p)); h = mix(h, (uint32_t)fl_seq_imp_now(p));
         }
         h = mix(h, (uint32_t)scene()); h = mix(h, scene() ? beats : 0);
         break;
@@ -1429,6 +1504,13 @@ static uint32_t sum_of(int band)
             h = mix(h, FL.fx_held); h = mix(h, FL.fx_latch);
             for (i = 0; i < FL_NFXKEY; i++) {
                 h = mix(h, FL.fx_slot[i].type); h = mix(h, FL.fx_slot[i].v[0]);
+            }
+            break;
+        }
+        if (FL.setup == 2) {
+            h = mix(h, FL.run);
+            for (p = 0; p < FL_NPART; p++) {
+                h = mix(h, FL.tr[p].bars); h = mix(h, FL.imp[p]); h = mix(h, (uint32_t)fl_seq_imp_now(p));
             }
             break;
         }
@@ -1488,6 +1570,7 @@ static uint32_t sum_of(int band)
         for (i = 0; i < 4; i++) {
             h = mix(h, (uint32_t)(fl_eng_knob_now(FL.part, i) * 48.0f + 0.5f));
             h = mix(h, FL.level[i]);
+            h = mix(h, FL.imp[i]);
         }
         break;
     }

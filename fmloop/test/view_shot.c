@@ -318,7 +318,17 @@ int main(int argc, char **argv)
     run_ms(200);
     shot("setup");
     turn(FL_E_K2, 3);
+    /* GLO again: the DICE page. The bass and the lead improvise on their loops; a few bars later, what each plays */
     tap(FL_B_GLO);
+    turn(FL_E_K2, 4);
+    turn(FL_E_K4, 7);
+    run_ms(200);
+    shot("dice");
+    run_ms(9000);
+    shot("dice-now");
+    tap(FL_B_GLO);                       /* a third time: the main page, where they dance as they improvise */
+    run_ms(1500);
+    shot("improvising");
 
     /* stopped, then a new song */
     tap(FL_B_PLAY);
@@ -333,7 +343,7 @@ int main(int argc, char **argv)
     turn(FL_E_PRESET, 3);
     run_ms(200);
     shot("meter-stays");
-    tap(FL_B_GLO);
+    tap(FL_B_HOME);
     add(world, 1, FL_B_HOME, 1);
     add(world + 2.2 * FL_SR, 1, FL_B_HOME, 0);
     run_ms(2300);
@@ -343,8 +353,9 @@ int main(int argc, char **argv)
     shot("meter-seven");
     turn(FL_E_SELECT, -20);
     turn(FL_E_PRESET, 3);                /* KEY Eb: F Dorian's notes */
-    tap(FL_B_GLO);
-    turn(FL_E_ALGO, 99);
+    tap(FL_B_HOME);
+    turn(FL_E_ALGO, -99);                /* HIDEOUT, the thirtieth */
+    turn(FL_E_ALGO, 30);
     tap(FL_B_SEL);
     tap(FL_B_ARP); tap(FL_B_ARP);
     tap(FL_B_ENV);

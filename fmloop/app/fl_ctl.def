@@ -3,7 +3,7 @@
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
  * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), SEQ (while SEQ is
- *          held), SETUP (the GLO page), EDIT (the note editor, KEEP held)
+ *          held), SETUP (the GLO page), DICE (GLO again), EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
  * gesture  TAP, HOLD (held down: 0.6 s for REC and ARP, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
@@ -38,7 +38,7 @@ CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the white
 CTL(PLAY, OCTDN,  TAP,  ANY,    OCT_DOWN,     "OCT-",     "the chosen part an octave lower")
 CTL(PLAY, OCTUP,  TAP,  ANY,    OCT_UP,       "OCT+",     "the chosen part an octave higher")
 CTL(PLAY, SELECT, TURN, ANY,    TEMPO,        "TEMPO",    "the tempo, 40 to 240 beats a minute")
-CTL(PLAY, ALGO,   TURN, ANY,    PROGRESSION,  "CHORDS",   "the chord progression that plays by itself; FREE: none")
+CTL(PLAY, ALGO,   TURN, ANY,    PROGRESSION,  "CHORDS",   "the chord progression that plays by itself; FREE: none. The last two, WANDER and WANDER FAR, walk a new way each time round and always come home (the DICE page says how)")
 CTL(PLAY, PRESET, TURN, ANY,    SOUND,        "SOUND",    "the chosen part's sound; each sound keeps its knobs as you left them, and the song keeps them too")
 CTL(PLAY, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 CTL(PLAY, K1,     TURN, ANY,    KNOB_1,       "VALUE 1",  "the chosen sound's first value: each sound has four of its own, named on the screen (see The sounds and their knobs)")
@@ -100,7 +100,20 @@ CTL(SETUP, K1,     TURN, ANY,   LEVEL_DRUMS,  "DRUMS",    "the drums' level (the
 CTL(SETUP, K2,     TURN, ANY,   LEVEL_BASS,   "BASS",     "the bass level")
 CTL(SETUP, K3,     TURN, ANY,   LEVEL_CHORDS, "CHORDS",   "the chords' level")
 CTL(SETUP, K4,     TURN, ANY,   LEVEL_LEAD,   "LEAD",     "the lead's level")
-CTL(SETUP, GLO,    TAP,  ANY,   SETUP_CLOSE,  "BACK",     "back to the main page")
+CTL(SETUP, GLO,    TAP,  ANY,   DICE_OPEN,    "DICE",     "the DICE page (the next table)")
 CTL(SETUP, HOME,   TAP,  ANY,   SETUP_HOME,   "BACK",     "back to the main page")
 CTL(SETUP, PLAY,   TAP,  ANY,   TRANSPORT,    "PLAY",     "start from the top, or stop")
 CTL(SETUP, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
+
+/* ---- DICE: GLO again from the setup page (the keys go on playing) ----------------------------------------- */
+CTL(DICE, K1,     TURN, ANY,    IMP_DRUMS,    "DRUMS",    "how far the drums improvise on their loop, 0 to 10: a hit becomes another drum the player put on that sixteenth (the kick keeps the one). 0: the loop as played")
+CTL(DICE, K2,     TURN, ANY,    IMP_BASS,     "BASS",     "how far the bass improvises: the player's own notes in a new order, every two in a row two the player played in a row, at the loop's own times")
+CTL(DICE, K3,     TURN, ANY,    IMP_CHORDS,   "CHORDS",   "how far the chords loop improvises: the player's chords, with their changes, in another order")
+CTL(DICE, K4,     TURN, ANY,    IMP_LEAD,     "LEAD",     "how far the lead improvises, as the bass does")
+CTL(DICE, SELECT, TURN, ANY,    DICE_ROW,     "ROW",      "ROLL, HOLD or RETURN")
+CTL(DICE, PRESET, TURN, ANY,    DICE_VALUE,   "VALUE",    "change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never")
+CTL(DICE, HOME,   HOLD, ANY,    DICE_CLEAR,   "AS PLAYED", "held two seconds: all four back to 0, every loop as it was played")
+CTL(DICE, GLO,    TAP,  ANY,    DICE_CLOSE,   "BACK",     "back to the main page")
+CTL(DICE, HOME,   TAP,  ANY,    DICE_HOME,    "BACK",     "back to the main page")
+CTL(DICE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(DICE, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
