@@ -103,18 +103,29 @@ static uint16_t mix565(uint16_t a, uint16_t b, int t)
     return a;
 }
 static int tint;                         /* the body's colour, -16 (its shade) .. 16 (its light): a knob's doing */
-/* a sprite at sc2 half pixels a pixel (4: twice its size, 5: two and a half times) */
-static void sprite(int x, int y, const uint8_t *s, int sc2, int part, int mood)
+/* each sound its own creature: a colour, a thing on its head, a thing on its face (each part's first sound: as drawn).
+ * Where its eyes and mouth are, and the middle of its head, are found in its drawing */
+enum { FACE_NONE, FACE_BLUSH, FACE_SHADES, FACE_TASH, FL_NFACE };
+#define NPAL 8
+typedef struct { int8_t ex0, ex1, ey0, ey1, mx0, mx1, my0, top; } fl_geo;
+static uint16_t pal[FL_NPART][NPAL][5];
+static fl_geo geo[FL_NPART][3];
+static const fl_geo *sg;                 /* the creature being drawn: its eyes and mouth, for the face */
+static int sface, stop;                  /* its face; the first of its rows drawn (what it wears on its head instead) */
+/* the rows on top of a creature that a thing on its head takes the place of: the lead's tuft, the big chords' crowns */
+static const uint8_t DROP[FL_NPART][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 3}, {2, 3, 3}};
+/* a sprite at sc2 half pixels a pixel (4: twice its size, 5: two and a half times), in the colours pc */
+static void sprite(int x, int y, const uint8_t *s, int sc2, const uint16_t *pc, int mood)
 {
     int w = s[0], h = s[1], i, j;
-    const uint16_t *pc = FL_PARTCOL[part];
-    const uint8_t *p = s + 2;
+    const uint8_t *p = s + 2 + stop * w;
     uint16_t body = tint > 0 ? mix565(pc[0], pc[2], tint) : tint < 0 ? mix565(pc[0], pc[1], -tint) : pc[0];
-    for (j = 0; j < h; j++)
+    int face = (mood & (MOOD_GHOST | MOOD_EGG)) || !sg ? FACE_NONE : sface;
+    for (j = stop; j < h; j++)
         for (i = 0; i < w; i++) {
             uint16_t c;
-            int x0, y0;
-            switch (*p++) {
+            int x0, y0, t = *p++;
+            switch (t) {
             case FL_PX_NONE: continue;
             case FL_PX_INK: c = FL_COL_INK; break;
             case FL_PX_BODY: c = body; break;
@@ -131,7 +142,26 @@ static void sprite(int x, int y, const uint8_t *s, int sc2, int part, int mood)
             case FL_PX_GOLD: c = FL_COL_HATGOLD; break;
             case FL_PX_RED: c = FL_COL_HATRED; break;
             case FL_PX_FELT: c = FL_COL_FELT; break;
+            case FL_PX_LEAF: c = FL_COL_LEAF; break;
+            case FL_PX_PINK: c = FL_COL_PINK; break;
             default: c = (mood & MOOD_SING) ? pc[3] : pc[0]; break;      /* FL_PX_BEAK */
+            }
+            switch (face) {              /* its face: rosy cheeks, dark glasses, a moustache */
+            case FACE_BLUSH:
+                if (t == FL_PX_BODY && j == sg->ey1 + 1 && (i == sg->ex0 - 1 || i == sg->ex0 - 2 || i == sg->ex1 + 1 || i == sg->ex1 + 2))
+                    c = FL_COL_PINK;
+                break;
+            case FACE_SHADES:
+                if (j >= sg->ey0 && j <= sg->ey1 && i >= sg->ex0 - 1 && i <= sg->ex1 + 1 &&
+                    (t == FL_PX_BODY || t == FL_PX_EYE || t == FL_PX_PUPIL || t == FL_PX_SHADE || t == FL_PX_LIGHT))
+                    c = i == sg->ex0 && j == sg->ey0 ? FL_COL_WHITE : FL_COL_INK;
+                break;
+            case FACE_TASH:
+                if (t == FL_PX_BODY && ((j == sg->my0 - 1 && i >= sg->mx0 - 1 && i <= sg->mx1 + 1) ||
+                                        (j == sg->my0 && (i == sg->mx0 - 2 || i == sg->mx1 + 2))))
+                    c = FL_COL_INK;
+                break;
+            default: break;
             }
             if (mood & MOOD_GHOST) {     /* its echo: a see-through shadow of it */
                 if ((i + j) & 1)
@@ -203,8 +233,69 @@ static void burst(int p, int n, int ch, uint16_t col)
         spark(cx + (int)(rnd() % 21) - 10, 60 + (int)(rnd() % 14), (int)(rnd() % 49) - 24, -(int)(rnd() % 40) - 14,
               22 + (int)(rnd() % 14), ch, col);
 }
+/* which creature a sound is: its colour, what it wears on its head, its face. No two of a part's first 48 alike */
+typedef struct { uint8_t pal, orn, face; } fl_kind;
+static fl_kind kind_of(int p)
+{
+    fl_kind k;
+    int i = fl_eng_patch_now(p), o = i ? p : 0;      /* (the parts' first sounds as drawn; the rest differ part to part) */
+    k.pal = (uint8_t)((i + 3 * o) % NPAL);
+    k.orn = (uint8_t)((i * 3 + i / 8 + 2 * o) % FL_NORN);
+    k.face = (uint8_t)((i / 2 + i / 16 + o) % FL_NFACE);
+    return k;
+}
+static void kinds_init(void)
+{
+    static const uint16_t HUE[NPAL] = {0, FL_C(0xFB76u), FL_C(0x6EADu), FL_C(0x4D3Fu), FL_C(0xFACBu), FL_C(0xB47Fu),
+                                       FL_C(0x2E36u), FL_C(0xFE87u)};     /* pink, green, sky, red, lilac, sea, sun */
+    int p, k, st;
+    for (p = 0; p < FL_NPART; p++) {
+        for (k = 0; k < NPAL; k++) {
+            uint16_t *c = pal[p][k];
+            for (st = 0; st < 5; st++)
+                c[st] = FL_PARTCOL[p][st];
+            if (k) {
+                c[0] = mix565(FL_PARTCOL[p][0], HUE[k], 10);
+                c[1] = mix565(c[0], FL_COL_INK, 5);
+                c[2] = mix565(c[0], FL_COL_WHITE, 9);
+            }
+        }
+        for (st = 0; st < 3; st++) {     /* where its eyes and mouth are, and where its head's middle begins */
+            const uint8_t *s = FL_CREATURE[p][st];
+            int w = s[0], h = s[1], i, j;
+            fl_geo *g = &geo[p][st];
+            g->ex0 = g->mx0 = 99;
+            g->ex1 = g->ey1 = g->mx1 = -1;
+            g->ey0 = g->my0 = 99;
+            g->top = -1;
+            for (j = 0; j < h; j++)
+                for (i = 0; i < w; i++) {
+                    int t = s[2 + j * w + i];
+                    if (t == FL_PX_EYE || t == FL_PX_PUPIL) {
+                        if (i < g->ex0) g->ex0 = (int8_t)i;
+                        if (i > g->ex1) g->ex1 = (int8_t)i;
+                        if (j < g->ey0) g->ey0 = (int8_t)j;
+                        if (j > g->ey1) g->ey1 = (int8_t)j;
+                    } else if (t == FL_PX_MOUTH || t == FL_PX_LIP || t == FL_PX_TEETH || t == FL_PX_BEAK) {
+                        if (i < g->mx0) g->mx0 = (int8_t)i;
+                        if (i > g->mx1) g->mx1 = (int8_t)i;
+                        if (j < g->my0) g->my0 = (int8_t)j;
+                    }
+                    if (g->top < 0 && j >= DROP[p][st] && t != FL_PX_NONE && (i == w / 2 || i == (w - 1) / 2))
+                        g->top = (int8_t)j;
+                }
+            if (g->top < 0)
+                g->top = 0;
+        }
+    }
+}
 /* the part plays by itself: its creature is out of the egg whether or not it has a loop */
 static int plays(int p) { return p == FL_CHORDS ? fl_prog_get(FL.prog)->n != 0 : FL.tr[p].style != 0; }
+static uint32_t was_fxm;
+static uint32_t fx_since[FL_NFXT];       /* when each effect came on */
+static uint32_t party_ms;                /* when the hat party began (see below) */
+static uint8_t party_armed = 1;
+static void party_check(uint32_t ms);
 void fl_view_stats(int c, int x)
 {
     cpu_pct = c;
@@ -230,6 +321,10 @@ void fl_view_init(void)
         xp[i] = 0.0f;
     }
     was_ms = 0;
+    was_fxm = 0;
+    party_ms = 0;
+    party_armed = 1;
+    kinds_init();
     for (i = 0; i < FL_NBAND; i++)
         shown[i] = 0xFFFFFFFFu;
     was_chord[0] = 0;
@@ -242,12 +337,16 @@ void fl_view_init(void)
 void fl_view_tick(uint32_t ms)
 {
     int p, i;
-    uint32_t dt = ms - was_ms;
+    uint32_t dt = ms - was_ms, fxm = fl_eng_fx_mask();
     if (dt > 250u)
         dt = was_ms ? 250u : 0u;
     was_ms = ms;
     now = ms;
     frame++;
+    for (i = 0; i < FL_NFXT; i++)
+        if ((fxm & ~was_fxm) >> i & 1u)
+            fx_since[i] = ms;
+    was_fxm = fxm;
     for (p = 0; p < FL_NPART; p++) {
         int st = fl_seq_stage(p), n = fl_seq_notes(p), mute = FL.tr[p].mute, jump, mood = 0, dx = 0, k, tier;
         int sway = 0, hop = 16, tn = 0, gh = 0, tr = 0, fierce = 0, seen_col = 0;
@@ -293,6 +392,10 @@ void fl_view_tick(uint32_t ms)
             default: tr = v; break;              /* a slide or an arpeggio: speed lines behind it */
             }
         }
+        if (fxm >> FL_FX_DRIVE & 1u)             /* DRIVE: every eye red */
+            fierce = 1;
+        if ((fxm >> FL_FX_HARMONY & 1u) && st && frame % 7u == (uint32_t)p * 2u)   /* HARMONY: notes from all four */
+            spark(30 + 60 * p + (int)(rnd() % 13) - 6, 52, (int)(rnd() % 17) - 8, -20, 24, FL_ICON_NOTE, FL_PARTCOL[p][2]);
         if (n > was_notes[p] && FL.tr[p].rec)    /* a note went into the loop: one rises from the creature */
             spark(30 + 60 * p + (int)(rnd() % 13) - 6, 56, (int)(rnd() % 17) - 8, -22, 26, FL_ICON_NOTE, FL_PARTCOL[p][0]);
         was_notes[p] = (uint16_t)n;
@@ -329,6 +432,8 @@ void fl_view_tick(uint32_t ms)
             if (fierce && !mute && lvl[p] > 0.1f && frame % 9u == (uint32_t)p)
                 spark(30 + 60 * p + (int)(rnd() % 21) - 10, 62, (int)(rnd() % 31) - 15, -18, 12, FL_ICON_BIT, FL_COL_RED);
         }
+        if (fxm >> FL_FX_FREEZE & 1u)            /* FREEZE: they stand as they were */
+            continue;
         look[p].st = (uint8_t)st;
         look[p].jump = (uint8_t)jump;
         look[p].mood = (uint8_t)mood;
@@ -337,6 +442,7 @@ void fl_view_tick(uint32_t ms)
         look[p].ghost = (uint8_t)(mood & MOOD_EGG ? 0 : gh);
         look[p].trail = (uint8_t)(mood & MOOD_EGG || mute || lvl[p] < 0.04f ? 0 : tr);
     }
+    party_check(ms);
     if (FL.msg != was_msg || FL.msg_ms != was_msg_ms) {
         was_msg = FL.msg;
         was_msg_ms = FL.msg_ms;
@@ -402,7 +508,7 @@ static int msg_live(void) { return FL.msg && now - FL.msg_ms < 1100u; }
 
 static void draw_head(void)
 {
-    char buf[24];
+    char buf[24], *d;
     int i, beat = fl_seq_pulse(), cnt = fl_seq_countin();
     const fl_prog *pr = fl_prog_get(FL.prog);
     const fl_meter *mt = fl_meter_get(FL.meter);
@@ -434,7 +540,17 @@ static void draw_head(void)
         buf[0] = (char)('A' + FL.sec);
         buf[1] = 0;
         text(126, 4, buf, own ? FL_COL_INK : FL_COL_TEXT, 2);
-        if (FL.sec_next) {
+        if (FL.chain_n) {                /* a chain: where it is, and the two places after */
+            for (i = 0; i < 3; i++) {
+                buf[0] = (char)('A' + FL.chain[(FL.chain_at + i) % FL.chain_n]);
+                buf[1] = 0;
+                text(141 + i * 6, 3, buf, i ? FL_COL_DIM : FL_COL_GOLD, 1);
+            }
+            d = putn(buf, FL.chain_at + 1);
+            d = put(d, "/");
+            putn(d, FL.chain_n);
+            text(141, 12, buf, FL_COL_LINE, 1);
+        } else if (FL.sec_next) {
             uint16_t c = (now >> 7 & 1) ? FL_COL_GOLD : FL_COL_DIM;
             glyph(140, 8, FL_ICON_PLAY, c, 1);
             buf[0] = (char)('A' + FL.sec_next - 1);
@@ -519,43 +635,315 @@ static void draw_scene(void)
     }
 }
 
+/* where the song is in its beat, 0..255 (stopped: a beat that goes on at the tempo) */
+static int beat_phase(void)
+{
+    if (FL.run == 2 && FL.tick >= 0)
+        return (int)(FL.tick % FL_PPQ * 256 / FL_PPQ);
+    return (int)((uint32_t)((uint64_t)now * FL.tempo % 60000u) * 256u / 60000u);
+}
+
+/* ------------------------------------------------------------- the hat party --- */
+/* when all four wear their hats (and HAT PARTY is ON on the setup page): four bars of disco, and a fanfare. Again
+ * only once one of them has lost its hat */
+static uint32_t party_len(void)
+{
+    uint32_t l = 16u * 60000u / (FL.tempo ? FL.tempo : 120u);
+    return l < 5000u ? 5000u : l > 12000u ? 12000u : l;
+}
+static int partying(void) { return party_ms && now - party_ms < party_len(); }
+static const uint16_t DISCO[6] = {FL_C(0xFB76u), FL_C(0xFE87u), FL_C(0x6EADu), FL_C(0x4D3Fu), FL_C(0xB47Fu), FL_C(0xFACBu)};
+static void party_check(uint32_t ms)
+{
+    int p, all = 1;
+    for (p = 0; p < FL_NPART; p++)
+        if (look[p].tier < 2 || !look[p].st || (look[p].mood & MOOD_EGG))
+            all = 0;
+    if (!all)
+        party_armed = 1;
+    else if (party_armed && FL.party) {
+        party_armed = 0;
+        party_ms = ms | 1u;
+        fl_seq_party();
+    }
+    if (partying() && (frame & 1u))      /* confetti */
+        spark((int)(rnd() % W), 0, (int)(rnd() % 33) - 16, 4, 30, (rnd() & 1u) ? FL_ICON_BIT : FL_ICON_STAR, DISCO[rnd() % 6u]);
+}
+static void party_lights(void)
+{
+    int i, k, cx = 120, cy = 16, r = 10;
+    for (i = 0; i < 6; i++)              /* the sky goes round the colours, a band a beat */
+        fill(0, i * 14, W, 14, mix565(FL_COL_BG, DISCO[(i + beats) % 6], 5));
+    for (k = 0; k < 12; k++) {           /* the spots the ball throws, going round */
+        int x = (int)((uint32_t)(k * 47) + now / 18u) % W, y = (int)((uint32_t)(k * 29) + now / 31u) % 80;
+        fill(x, y, 4, 3, DISCO[(k + beats) % 6]);
+    }
+    fill(cx, 0, 1, cy - r, FL_COL_DIM);  /* the mirror ball on its string, its squares turning */
+    for (i = -r; i <= r; i++)
+        for (k = -r; k <= r; k++)
+            if (i * i + k * k <= r * r)
+                fill(cx + k, cy + i, 1, 1, (((k + r + (int)(now / 90u)) / 3 + (i + r) / 3) & 1) ? FL_COL_WHITE : FL_COL_DIM);
+}
+
+/* ------------------------------------------------------- what the effects do --- */
+static uint16_t rowbuf[W];
+static const int8_t SIN16[16] = {0, 49, 90, 117, 127, 117, 90, 49, 0, -49, -90, -117, -127, -117, -90, -49};
+#ifdef FL_LCD_SWAP
+#define RAW(c) ((uint16_t)((c) << 8 | (c) >> 8))
+#else
+#define RAW(c) ((uint16_t)(c))
+#endif
+static void shift_row(int y, int d)      /* a row moved right by d, round */
+{
+    uint16_t *r = B + y * W;
+    int x;
+    d = ((d % W) + W) % W;
+    if (!d)
+        return;
+    for (x = 0; x < W; x++)
+        rowbuf[(x + d) % W] = r[x];
+    for (x = 0; x < W; x++)
+        r[x] = rowbuf[x];
+}
+static void tone_all(uint16_t to, int t, int skip_ink)       /* every pixel t sixteenths of the way to `to` */
+{
+    int i;
+    for (i = 0; i < W * BH; i++)
+        if (!skip_ink || B[i] != FL_COL_INK)
+            B[i] = mix565(B[i], to, t);
+}
+static void fx_picture(uint32_t m, int bp)
+{
+    int x, y, i, k, tri = bp < 128 ? bp : 255 - bp;
+    for (k = 0; k < FL_NFXT; k++) {
+        uint32_t el;
+        if (!(m >> k & 1u))
+            continue;
+        el = now - fx_since[k];
+        switch (k) {
+        case FL_FX_REPEAT:               /* the chosen one, over and over */
+            for (y = 0; y < BH; y++) {
+                uint16_t *r = B + y * W;
+                for (i = 0; i < 4; i++)
+                    if (i != FL.part)
+                        for (x = 0; x < 60; x++)
+                            r[i * 60 + x] = r[FL.part * 60 + x];
+            }
+            break;
+        case FL_FX_HALF:                 /* slow motion: a tape's lines */
+            for (y = 0; y < BH; y += 3)
+                for (x = 0; x < W; x++)
+                    B[y * W + x] = mix565(B[y * W + x], FL_COL_BG, 9);
+            break;
+        case FL_FX_DOUBLE:               /* twice as fast: lines rush past */
+            for (i = 0; i < 12; i++) {
+                int ly = (i * 37 + 11) % 84, lx = W - (int)(((uint32_t)i * 53u + now / 2u) % (uint32_t)(W + 60));
+                fill(lx, ly, 26 + (i % 3) * 8, 1, FL_COL_TEXT);
+            }
+            break;
+        case FL_FX_REVERSE:              /* backwards: the picture the other way round */
+            for (y = 0; y < BH; y++) {
+                uint16_t *r = B + y * W, t;
+                for (x = 0; x < W / 2; x++) {
+                    t = r[x];
+                    r[x] = r[W - 1 - x];
+                    r[W - 1 - x] = t;
+                }
+            }
+            break;
+        case FL_FX_STOP: {               /* the tape stops: the picture sinks and goes dark */
+            int d = (int)(el / 28u), t = (int)(el / 160u);
+            if (d > 48) d = 48;
+            if (t > 9) t = 9;
+            for (x = 0; x < W; x++) {
+                int off = d * (8 + (x * 13) % 9) / 16;
+                for (y = BH - 1; y >= 0; y--)
+                    B[y * W + x] = y >= off ? B[(y - off) * W + x] : FL_COL_BG;
+            }
+            if (t)
+                tone_all(FL_COL_INK, t, 1);
+            break;
+        }
+        case FL_FX_SCRATCH:              /* scratched: back and forth */
+            for (y = 0; y < BH; y++)
+                shift_row(y, SIN16[(now / 25u + (uint32_t)(y / 10)) & 15u] * 10 / 127);
+            break;
+        case FL_FX_SHUFFLE: {            /* shuffled: they swap places each beat */
+            static const uint8_t PERM[6][4] = {{1, 0, 3, 2}, {2, 3, 0, 1}, {3, 2, 1, 0}, {1, 2, 3, 0}, {3, 0, 1, 2}, {2, 0, 3, 1}};
+            const uint8_t *pm = PERM[beats % 6u];
+            for (y = 0; y < BH; y++) {
+                uint16_t *r = B + y * W;
+                for (x = 0; x < W; x++)
+                    rowbuf[x] = r[x];
+                for (i = 0; i < 4; i++)
+                    for (x = 0; x < 60; x++)
+                        r[i * 60 + x] = rowbuf[pm[i] * 60 + x];
+            }
+            break;
+        }
+        case FL_FX_FREEZE:               /* frozen: ice, and icicles from the top (they stand still, too) */
+            tone_all(FL_C(0xAF3Fu), 5, 1);
+            for (i = 0; i < 12; i++)
+                fill(i * 20 + 6, 0, 2 + (i & 1), 3 + (i * 7) % 9, FL_COL_WHITE);
+            break;
+        case FL_FX_LOWPASS:              /* muffled: under water */
+            tone_all(FL_C(0x08C7u), 8, 0);
+            break;
+        case FL_FX_HIPASS:               /* thin: washed out, the lines kept */
+            tone_all(FL_COL_WHITE, 8, 1);
+            break;
+        case FL_FX_SWEEP: {              /* a sweep: a light goes over */
+            int sx = tri * W / 127;
+            for (x = sx - 14; x <= sx + 14; x++) {
+                int t = 10 - 10 * (x > sx ? x - sx : sx - x) / 15;
+                if (x < 0 || x >= W || t <= 0)
+                    continue;
+                for (y = 0; y < BH; y++)
+                    B[y * W + x] = mix565(B[y * W + x], FL_COL_WHITE, t);
+            }
+            break;
+        }
+        case FL_FX_CRUSH:                /* crushed: big pixels */
+            for (y = 0; y < BH; y += 5)
+                for (x = 0; x < W; x += 5) {
+                    uint16_t c = B[y * W + x];
+                    fill(x, y, 5, 5, c);
+                }
+            break;
+        case FL_FX_DRIVE:                /* driven: red hot, the air shimmers (and their eyes go red) */
+            tone_all(FL_COL_RED, 5, 1);
+            for (y = 1; y < BH; y += 2)
+                shift_row(y, (int)((now / 40u + (uint32_t)(y / 3)) & 1u) * 2 - 1);
+            break;
+        case FL_FX_GATE: {               /* the gate: blinds that open and shut in sixteenths */
+            int st = FL.run == 2 && FL.tick >= 0 ? (int)(FL.tick / (FL_PPQ / 4) & 1) : (int)(now / 125u & 1u);
+            for (y = 0; y < BH; y++)
+                if (((y / 6) & 1) ^ st)
+                    for (x = 0; x < W; x++)
+                        B[y * W + x] = mix565(B[y * W + x], FL_COL_INK, 12);
+            break;
+        }
+        case FL_FX_PUMP:                 /* pumped: dark on the beat, the light coming back after */
+            tone_all(FL_COL_INK, (255 - bp) * 11 / 256, 0);
+            break;
+        case FL_FX_ECHO:                 /* echoes: a copy of the picture behind it */
+            for (y = 0; y + 3 < BH; y++)
+                for (x = W - 1; x >= 6; x--)
+                    B[y * W + x] = mix565(B[y * W + x], B[(y + 3) * W + x - 6], 6);
+            break;
+        case FL_FX_WASH:                 /* washed in the room: fog */
+            for (y = 0; y < BH; y++)
+                for (x = y & 1; x < W; x += 2)
+                    B[y * W + x] = mix565(B[y * W + x], FL_SCENE[scene()][8], 8);
+            break;
+        case FL_FX_ROBOT:                /* a robot's eyes: green, in lines */
+            for (y = 0; y < BH; y++)
+                for (x = 0; x < W; x++) {
+                    uint16_t c = RAW(B[y * W + x]);
+                    int l = (int)((c >> 11) * 2u + (c >> 5 & 63u) + (c & 31u)) * 63 / 156;
+                    if (y & 1)
+                        l = l * 5 / 8;
+                    B[y * W + x] = RAW((uint16_t)((l >> 3) << 11 | l << 5 | (l >> 2)));
+                }
+            break;
+        case FL_FX_WOBBLE:               /* wobbling: the picture waves */
+            for (y = 0; y < BH; y++)
+                shift_row(y, SIN16[((uint32_t)(y / 4) + now / 40u) & 15u] * 6 / 127);
+            break;
+        case FL_FX_FLANGE: {             /* the flanger: the colours go round */
+            int st = (int)(now / 150u % 3u);
+            if (!st)
+                break;
+            for (i = 0; i < W * BH; i++) {
+                uint16_t c = RAW(B[i]);
+                uint16_t r5 = c >> 11, g5 = c >> 6 & 31u, b5 = c & 31u, t;
+                if (st == 1) { t = r5; r5 = g5; g5 = b5; b5 = t; }
+                else { t = b5; b5 = g5; g5 = r5; r5 = t; }
+                B[i] = RAW((uint16_t)(r5 << 11 | g5 << 6 | b5));
+            }
+            break;
+        }
+        case FL_FX_BUILD: {              /* a build: lines rise, and the light grows */
+            int t = (int)(el / 500u);
+            if (t > 6) t = 6;
+            if (t)
+                tone_all(FL_COL_WHITE, t, 1);
+            for (i = 0; i < 4; i++) {
+                y = BH - 1 - (int)((now / 6u + (uint32_t)i * 25u) % (uint32_t)BH);
+                for (x = 0; x < W; x++)
+                    B[y * W + x] = mix565(B[y * W + x], FL_COL_GOLD, 9);
+            }
+            break;
+        }
+        case FL_FX_SOLO: {               /* solo: the light on those it keeps */
+            int keep = fl_eng_fx_solo();
+            for (y = 0; y < BH; y++)
+                for (x = 0; x < W; x++)
+                    if (!(keep >> (x / 60) & 1))
+                        B[y * W + x] = mix565(B[y * W + x], FL_COL_INK, 11);
+            break;
+        }
+        case FL_FX_HARMONY:              /* harmony: a rainbow over them (and notes from all four) */
+            for (y = 0; y < BH; y++)
+                for (x = 0; x < W; x++)
+                    B[y * W + x] = mix565(B[y * W + x], DISCO[((uint32_t)(x / 20) + now / 200u) % 6u], 3);
+            break;
+        default: break;                  /* (BOUNCE: they bounce) */
+        }
+    }
+}
+
 static void draw_stage(void)
 {
     char buf[24];
-    int p, i, cnt = fl_seq_countin(), fx_on = (FL.fx_held | FL.fx_latch) != 0;
+    int p, i, cnt = fl_seq_countin(), bp = beat_phase(), tri = bp < 128 ? bp : 255 - bp;
+    uint32_t fxm = fl_eng_fx_mask();
     if (FL.setup) {
         draw_setup_rows();
         return;
     }
     draw_scene();
-    if (fx_on)                           /* an effect is on: the picture tears */
-        for (i = 0; i < 4; i++) {
-            int y = (int)(rnd() % 80u), x = (int)(rnd() % 200u);
-            fill(x, y, 30 + (int)(rnd() % 60u), 1 + (i & 1), i == 3 ? FL_COL_STAR : FL_COL_GROUND);
-        }
+    if (partying())
+        party_lights();
     fill(0, 84, W, 16, FL_SCENE[scene()][6]);
     fill(0, 84, W, 1, FL.rec ? FL_COL_RED : beat_glow > 2 ? FL_COL_DIM : FL_COL_LINE);
     for (p = 0; p < FL_NPART; p++) {
-        int cx = 30 + 60 * p + (fx_on ? (int)(rnd() % 3u) - 1 : 0), sel = p == FL.part, mute = FL.tr[p].mute;
+        int cx = 30 + 60 * p, sel = p == FL.part, mute = FL.tr[p].mute, bounce = 0;
+        if (fxm >> FL_FX_BOUNCE & 1u)    /* BOUNCE: they all bounce on the beat */
+            bounce = tri * 14 / 128;
+        if (partying())                  /* the party: they dance, two on the beat and two off it */
+            bounce += ((p & 1) ? 127 - tri : tri) * 9 / 128;
         if (sel)                         /* the chosen one stands in a light: red while what it plays is kept */
             pill(cx - 28, 78, 56, 6, FL.rec ? FL_COL_REDDIM : FL_COL_LINE);
         tint = 0;
         if (look[p].mood & MOOD_EGG)     /* (two and a half times its drawing: the FM-1's screen is small) */
-            sprite(cx - 15 + look[p].dx, 84 - 35, hatch[p] > 12 ? FL_SPR_EGG_CRACK : FL_SPR_EGG, 5, p, MOOD_EGG);
+            sprite(cx - 15 + look[p].dx, 84 - 35, hatch[p] > 12 ? FL_SPR_EGG_CRACK : FL_SPR_EGG, 5, FL_PARTCOL[p], MOOD_EGG);
         else {
-            const uint8_t *s = FL_CREATURE[p][look[p].st - 1];
-            int x = cx - s[0] * 5 / 4 + look[p].dx, y = 84 - s[1] * 5 / 2 - look[p].jump;
+            const uint8_t *s = FL_CREATURE[p][look[p].st - 1], *orn;
+            const fl_geo *g = &geo[p][look[p].st - 1];
+            fl_kind kd = kind_of(p);
+            const uint16_t *pc = pal[p][kd.pal];
+            int x = cx - s[0] * 5 / 4 + look[p].dx, y = 84 - s[1] * 5 / 2 - look[p].jump - bounce;
+            orn = FL_ORN[kd.orn];
+            stop = orn ? DROP[p][look[p].st - 1] : 0;
             if (look[p].ghost > 2)       /* echo and room: its shadow behind it, further as they turn */
-                sprite(x + 2 + look[p].ghost / 2, y - 1 - look[p].ghost / 5, s, 5, p, MOOD_GHOST);
+                sprite(x + 2 + look[p].ghost / 2, y - 1 - look[p].ghost / 5, s, 5, pc, MOOD_GHOST);
             if (look[p].trail > 2)       /* a slide, an arpeggio: speed lines behind it */
                 for (i = 0; i < 3; i++)
-                    fill(x - 3 - look[p].trail / 2 - i * 2, y + s[1] * 5 / 4 - 6 + i * 6, look[p].trail / 2 + 2, 1, FL_PARTCOL[p][2]);
+                    fill(x - 3 - look[p].trail / 2 - i * 2, y + s[1] * 5 / 4 - 6 + i * 6, look[p].trail / 2 + 2, 1, pc[2]);
             tint = look[p].tint;
-            sprite(x, y, s, 5, p, look[p].mood);
+            sg = g;
+            sface = kd.face;
+            sprite(x, y, s, 5, pc, look[p].mood);
+            sg = 0;
+            stop = 0;
             tint = 0;
+            if (orn)                     /* what this sound's creature wears on its head (the halo floats) */
+                sprite(cx - orn[0] * 5 / 4 + look[p].dx, y + g->top * 5 / 2 - orn[1] * 5 / 2 - (kd.orn == FL_NORN - 1 ? 4 : 0), orn, 5,
+                       pc, look[p].mood & MOOD_GREY);
             if (look[p].tier >= 2) {     /* played long enough: its hat */
                 const uint8_t *h = FL_HAT[p];
-                sprite(cx - h[0] * 5 / 4 + look[p].dx, y + FL_HAT_Y[p][look[p].st - 1] * 5 / 2 - (h[1] - 1) * 5 / 2, h, 5, p,
+                sprite(cx - h[0] * 5 / 4 + look[p].dx, y + FL_HAT_Y[p][look[p].st - 1] * 5 / 2 - (h[1] - 1) * 5 / 2, h, 5, pc,
                        look[p].mood & MOOD_GREY);
             }
         }
@@ -568,6 +956,8 @@ static void draw_stage(void)
     for (i = 0; i < NSPARK; i++)
         if (sp[i].life)
             glyph((sp[i].x >> 4) - 2, (sp[i].y >> 4) - 3, sp[i].ch, sp[i].life < 6 ? FL_COL_DIM : sp[i].col, 1);
+    if (fxm)                             /* each effect does something of its own to the picture */
+        fx_picture(fxm, bp);
 
     /* above them: the count, or the chord that sounds with those that follow, and what was just done */
     if (cnt) {
@@ -861,6 +1251,19 @@ static void draw_knobs(void)
         text_mid(120, 43, HINT_FX, FL_COL_LINE, 1);
         return;
     }
+    if (FL.setup) {                      /* the setup page: the four knobs are the four parts' levels */
+        text(6, 4, "MIX", FL_COL_GOLD, 1);
+        text_right(W - 6, 4, "THE FOUR KNOBS: THE FOUR LEVELS", FL_COL_DIM, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60, v = FL.level[i] * 48 / 32;
+            text_mid(x + 30, 17, PART_NAME[i], FL_PARTCOL[i][0], 1);
+            fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+            fill(x + 6, 29, v, 7, FL_PARTCOL[i][0]);
+            fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);
+        }
+        text_mid(120, 43, "KEPT WITH THE SONG", FL_COL_LINE, 1);
+        return;
+    }
     if (FL.seq_held) {                   /* SEQ is held: the four part buttons are the three sections and the fill */
         static const char *const BN[4] = HINT_SECBTN;
         int src = fl_seq_sec_src();
@@ -884,7 +1287,16 @@ static void draw_knobs(void)
             }
             text_mid(x + 30, 29, buf, on || next ? FL_COL_INK : FL_COL_TEXT, 1);
         }
-        text_mid(120, 43, "TAP SEQ: THE OTHER ONE, WITH A FILL", FL_COL_LINE, 1);
+        if (fl_seq_chain_building() > 1 || FL.chain_n) {     /* the chain being made, or the one that plays */
+            int nb = fl_seq_chain_building() > 1 ? fl_seq_chain_building() : FL.chain_n;
+            const uint8_t *ch = fl_seq_chain_building() > 1 ? fl_seq_chain_new() : FL.chain;
+            d = put(buf, "CHAIN ");
+            for (i = 0; i < nb && i < FL_CHAIN; i++)
+                *d++ = (char)('A' + ch[i]);
+            *d = 0;
+            text_mid(120, 43, buf, fl_seq_chain_building() > 1 ? FL_COL_GOLD : FL_COL_TEXT, 1);
+        } else
+            text_mid(120, 43, "TAP TWO OR MORE: A CHAIN", FL_COL_LINE, 1);
         return;
     }
     if (FL.edit) {                       /* the note editor: the chosen note's four values */
@@ -975,16 +1387,19 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.tempo); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.prog); h = mix(h, FL.click);
         h = mix(h, FL.sec); h = mix(h, (uint32_t)fl_seq_sec_src()); h = mix(h, FL.sec_next);
         h = mix(h, FL.sec_next ? now >> 7 : 0);
+        h = mix(h, FL.chain_n); h = mix(h, FL.chain_at);
+        for (i = 0; i < FL.chain_n; i++)
+            h = mix(h, FL.chain[i]);
         break;
     case FL_BAND_STAGE:
         if (FL.setup) {
             h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant); h = mix(h, FL.loop_len);
             h = mix(h, FL.meter); h = mix(h, msg_live() && FL.msg == FL_MSG_NOMETER);
-            h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms);
+            h = mix(h, FL.countin); h = mix(h, FL.click); h = mix(h, FL.click_lvl); h = mix(h, FL.lat_ms); h = mix(h, FL.party);
             break;
         }
-        if (FL.fx_held | FL.fx_latch)
-            return frame;                /* the picture tears: every frame differs */
+        if (fl_eng_fx_mask() || partying())
+            return frame;                /* an effect or the party moves the picture: every frame differs */
         for (i = 0; i < NSPARK; i++)
             if (sp[i].life)
                 return frame;            /* something flies */
@@ -1004,6 +1419,7 @@ static uint32_t sum_of(int band)
             h = mix(h, look[p].st); h = mix(h, look[p].jump); h = mix(h, look[p].mood); h = mix(h, (uint32_t)look[p].dx);
             h = mix(h, hatch[p] > 12); h = mix(h, FL.tr[p].mute); h = mix(h, (uint32_t)plays(p)); h = mix(h, FL.tr[p].bars != 0);
             h = mix(h, (uint32_t)look[p].tint); h = mix(h, look[p].ghost); h = mix(h, look[p].trail); h = mix(h, look[p].tier);
+            h = mix(h, (uint32_t)fl_eng_patch_now(p));
         }
         h = mix(h, (uint32_t)scene()); h = mix(h, scene() ? beats : 0);
         break;
@@ -1042,7 +1458,15 @@ static uint32_t sum_of(int band)
         break;
     default:
         h = mix(h, FL.part); h = mix(h, FL.fx_layer); h = mix(h, (uint32_t)fl_eng_patch_now(FL.part));
-        h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held); h = mix(h, FL.edit);
+        h = mix(h, FL.fx_focus); h = mix(h, FL.seq_held); h = mix(h, FL.edit); h = mix(h, FL.setup);
+        if (FL.seq_held) {
+            const uint8_t *ch = fl_seq_chain_new();
+            h = mix(h, (uint32_t)fl_seq_chain_building()); h = mix(h, FL.chain_n);
+            for (i = 0; i < fl_seq_chain_building() && i < FL_CHAIN; i++)
+                h = mix(h, ch[i]);
+            for (i = 0; i < FL.chain_n; i++)
+                h = mix(h, FL.chain[i]);
+        }
         if (FL.edit) {
             char buf[16];
             const char *v;

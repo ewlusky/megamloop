@@ -1,6 +1,6 @@
 {
   "name": "FMLOOP",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "author": "Evan",
   "description": "A chiptune loop station with a band that plays along: four parts as pixel creatures that grow and earn hats, every sound with four knobs of its own (chip and Mega Drive FM), a chord synth whose keys light up what fits, thirty-six chord progressions, sections A B C with fills, odd meters, a Mega Man lead, a note editor, sixteen punch-in effects you can lock, and a TAPE that loops your guitar or voice from IN 1 in time with the band.",
   "license": "MIT",

@@ -36,6 +36,11 @@ const char *fl_eng_patch_name(int part, int idx);
 const char *fl_eng_drum_name(int drum);
 void fl_eng_patch(int part, int idx);            /* the part's sound, with that sound's own knob settings */
 int fl_eng_patch_now(int part);
+/* each sound remembers its knobs (the first FL_KMEM of a list): a byte a knob, 0 as made, else 1 + 254 x where it is */
+#define FL_KMEM 32
+int fl_eng_knob_mem(int part, int idx, uint8_t *k4);           /* 1 when sound idx has a knob of its own */
+void fl_eng_knob_mem_set(int part, int idx, const uint8_t *k4); /* 0: as made */
+void fl_eng_knob_forget(void);
 void fl_eng_knob(int part, int k, float v);      /* knob k of the part, 0..1 */
 float fl_eng_knob_now(int part, int k);
 /* Each sound has four knobs of its own: what knob k of the part's sound now does, as the screen names it, and as a
@@ -67,6 +72,8 @@ void fl_eng_fx_par(int type, int k, int v);      /* knob k (0..2) of an effect: 
 int fl_eng_fx_par_now(int type, int k);
 void fl_eng_fx(int type, int on);
 uint32_t fl_eng_fx_mask(void);                   /* the effects that are on, a bit each */
+int fl_eng_fx_solo(void);                        /* the parts SOLO keeps, a bit each (all four when it is off) */
+void fl_eng_fanfare(int root, int third, int fifth);     /* the hat party's fanfare: up the chord on root */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */

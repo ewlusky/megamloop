@@ -6,11 +6,17 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.5, made from the wishes of the first playtest (listed at the end, "Changes in 1.5"):** every
+**Status: version 1.6, made from the wishes of the second playtest (listed at the end, "Changes in 1.6"):** a lead
+that sings like the PO-128's (the vibrato waits, the first knob says how long), six ways to slide, thirty Mega Drive
+FM sounds taken from real game patches, a louder bass, sounds that keep their knobs, sections chained in an order
+with repeats as on a Pocket Operator, the four levels on the setup page's knobs, a creature for every sound, a
+picture for every effect, and a hat party. It passes its checks here; it has not been on the hardware.
+
+Version 1.5, from the first playtest ("Changes in 1.5"): every
 sound has four knobs of its own, new chip and Mega Drive FM sounds, eleven chord changes on the eleven black keys, a
 note editor, a loop length you can set, progressions of up to eight chords, creatures that show their knobs and earn
-hats, and a scene for each section. It passes its checks here and in fm1-base's simulator; it has not been on the
-hardware. Version 1.4.1 was the release before it. Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+hats, and a scene for each section. It passed its checks here and in fm1-base's simulator, ran in the FM-1 emulator,
+and is the release before 1.6. Version 1.4.1 was the release before it. Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
 over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
 FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
 it passes its checks here and in fm1-base's simulator, and its package runs in the
@@ -58,27 +64,48 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
 | SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT |
-| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS |
-| LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB |
-| EDIT | LEAD | notes, one at a time, with glide and a vibrato that arrives late | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER |
+| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS |
+| LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
+| EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
 
 A part's button chooses it; pressed when it is already chosen, it mutes or unmutes the part; held, it wipes the
 part's loop (REC held brings it back).
 
-**The lead sings like a Mega Man lead.** Hold a note and, a sixth of a second later, a vibrato comes in (HERO's
-KNOB 2, VIBRATO; halfway, where HERO starts, it swings about half a semitone either way; past halfway a tremolo joins
-it, so the level wobbles too). Each new note slides in from the last one (KNOB 3, GLIDE; HERO starts with a short,
-quick slide), and each starts with the console's "bwip", its pulse settling from square to thin. Play legato, the
-next key down before the last is up, and the same voice slides on and its vibrato waits again, as on a new note. A
-note after a rest of a second and a half or more starts clean, without a slide. Turn VIBRATO or GLIDE to the left to
-switch either off.
+**The lead sings like the PO-128's.** HERO is a plain 25 % pulse, as the PO-128 Mega Man's lead is (we measured it):
+hold a note and it stays dead straight for about half a second, then a wide vibrato comes in, about half a semitone
+either way at nearly six times a second. KNOB 1, VIB WAIT, is how long the vibrato waits (left: at once); KNOB 2,
+VIBRATO, how deep it is (past halfway a tremolo joins it); KNOB 3, SLIDE, how one note goes to the next; KNOB 4,
+WIDTH, the pulse. The slides, from the left:
+
+| SLIDE | What a note does |
+| --- | --- |
+| OFF | starts on its own pitch |
+| SCOOP | scoops up from two semitones below, every note |
+| LEGATO | slides from the last note only when you play legato (the next key down before the last is up), on the same voice; HERO starts here |
+| STEPS | the same, in half steps, as old game music does it |
+| FALL | falls away when let go |
+| ALWAYS | slides from the last note every time, if it was played in the last second and a half |
+
+How quick a slide is depends on the sound (GLIDE, where a sound has it). Several of the Mega Drive leads and basses
+have SLIDE too.
 
 **Every sound has four knobs of its own.** The screen names them above the knobs, and they change with the sound:
 HERO has WIDTH, VIBRATO, GLIDE and ECHO; FM BRASS has FM, FEEDBACK, VIBRATO and GLIDE; ARPY has ARP (a chip
 arpeggio on each note: octave, fifth, major, minor and more, named on the screen), SPEED, WIDTH and ECHO. No sound
-has two knobs that do one thing. A sound chosen again starts from its own settings. The FM sounds (FM BRASS, SEGA
+has two knobs that do one thing. **A sound keeps its knobs:** turn to another sound and back, and it is as you left
+it; the song keeps every sound's knobs, too. A new start has every sound as it was made. The FM sounds (FM BRASS, SEGA
 LEAD, SLAP, SEGA BASS, FM STAB and the SEGA KIT) are two operators with the modulator fed back into itself, as the
 Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and brassy.
+
+**The Mega Drive sounds** (the ten at the end of each list but the drums') are four operators, as the Mega Drive's
+YM2612 makes them: its eight algorithms, its envelopes counted in its own steps, its detune, its feedback on the first
+operator. Each one is a patch from a real game, taken from the Liven Mega Synthesis banks and picked out of 2,454 by
+rendering every one and choosing the ones that sound most unlike each other: WILY BASS from Mega Man: The Wily Wars,
+VANIA from Castlevania: Bloodlines, X3 from Mega Man X3, GUNSTAR from Gunstar Heroes, MOTAVIA from Phantasy Star IV,
+THUNDER from Thunder Force IV, NINJA and SHINOBI from The Revenge of Shinobi, GOTHAM from Batman, STREETS from Streets
+of Rage 2, AQUATIC and SONIC from Sonic the Hedgehog 2, CASINO, SPARK, WING, RISTAR and WABI from other Mega Drive
+games. Their BRIGHT knob turns the operators that bend the sound up or down, FEEDBACK the first operator's own.
+`tools/megasyn.py` reads the banks and writes them in.
 
 ### The sounds and their knobs
 
@@ -100,6 +127,16 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 | bass | SLAP | FM | FEEDBACK | LENGTH | GLIDE |
 | bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
 | bass | ZAP BASS | SWEEP | WIDTH | LENGTH | BITS |
+| bass | WILY BASS | BRIGHT | LENGTH | SLIDE | DRIVE |
+| bass | VANIA PLUCK | LENGTH | BRIGHT | GLIDE | ECHO |
+| bass | X3 BASS | BRIGHT | FEEDBACK | LENGTH | GLIDE |
+| bass | GUNSTAR BUZZ | FEEDBACK | BRIGHT | SLIDE | BITS |
+| bass | MOTAVIA POP | BRIGHT | LENGTH | FEEDBACK | DRIVE |
+| bass | THUNDER WAH | BRIGHT | CUTOFF | LENGTH | DRIVE |
+| bass | NINJA BASS | BRIGHT | FEEDBACK | SLIDE | ROOM |
+| bass | GOTHAM BASS | CUTOFF | RESO | BRIGHT | LENGTH |
+| bass | STREETS BASS | BRIGHT | SLIDE | LENGTH | BITS |
+| bass | AQUATIC BASS | FEEDBACK | LENGTH | SLIDE | DRIVE |
 | chords | SOFT PAD | CUTOFF | LENGTH | MOTION | ROOM |
 | chords | PULSE PAD | PWM | LENGTH | MOTION | ROOM |
 | chords | E PIANO | FM | LENGTH | TREMOLO | ROOM |
@@ -109,7 +146,17 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 | chords | STRINGS | ATTACK | CUTOFF | MOTION | ROOM |
 | chords | PLUCKS | CUTOFF | BITE | LENGTH | ECHO |
 | chords | FM STAB | FM | FEEDBACK | LENGTH | ROOM |
-| lead | HERO | WIDTH | VIBRATO | GLIDE | ECHO |
+| chords | STREETS PAD | BRIGHT | LENGTH | MOTION | ROOM |
+| chords | SHINOBI KEYS | BRIGHT | FEEDBACK | TREMOLO | ROOM |
+| chords | GOTHAM SWELL | LENGTH | BRIGHT | ECHO | ROOM |
+| chords | CASINO ORGAN | BRIGHT | MOTION | DRIVE | ROOM |
+| chords | VANIA HARP | FEEDBACK | BRIGHT | LENGTH | MOTION |
+| chords | SPARK PAD | BRIGHT | CUTOFF | MOTION | ROOM |
+| chords | WING STRINGS | BRIGHT | LENGTH | TREMOLO | ECHO |
+| chords | RISTAR KEYS | BRIGHT | BITS | LENGTH | ROOM |
+| chords | THUNDER BELL | LENGTH | FEEDBACK | MOTION | ECHO |
+| chords | WABI KOTO | BRIGHT | VIBRATO | MOTION | ROOM |
+| lead | HERO | VIB WAIT | VIBRATO | SLIDE | WIDTH |
 | lead | SWEEP | PWM | VIBRATO | VIB WAIT | ROOM |
 | lead | SQUARE | WIDTH | TREMOLO | GLIDE | BITS |
 | lead | BLEND | BLEND | VIBRATO | DETUNE | ECHO |
@@ -124,6 +171,16 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 | lead | FM BRASS | FM | FEEDBACK | VIBRATO | GLIDE |
 | lead | SEGA LEAD | FEEDBACK | FM | VIB WAIT | ECHO |
 | lead | SUPER | DETUNE | WIDTH | GLIDE | ROOM |
+| lead | GOTHAM LEAD | VIB WAIT | VIBRATO | SLIDE | BRIGHT |
+| lead | MOTAVIA HORN | BRIGHT | FEEDBACK | VIBRATO | ECHO |
+| lead | NINJA BRASS | BRIGHT | VIB WAIT | GLIDE | ROOM |
+| lead | VANIA FLUTE | FEEDBACK | VIBRATO | SLIDE | ECHO |
+| lead | RISTAR LEAD | BRIGHT | TREMOLO | SLIDE | ROOM |
+| lead | SONIC LEAD | BRIGHT | LENGTH | VIBRATO | ECHO |
+| lead | STREETS LEAD | VIBRATO | BRIGHT | GLIDE | DRIVE |
+| lead | THUNDER LEAD | BRIGHT | FEEDBACK | VIB WAIT | BITS |
+| lead | GUNSTAR WAH | SLIDE | BRIGHT | VIBRATO | MOTION |
+| lead | SHINOBI LEAD | BRIGHT | CUTOFF | VIBRATO | ECHO |
 
 | Knob | What it does |
 | --- | --- |
@@ -155,6 +212,8 @@ Mega Drive's chip makes them: FEEDBACK turns them from smooth to buzzing and bra
 | TONE | dark to bright |
 | PITCH | the kit tuned down or up |
 | SNAP | the drums' rattle against their tone |
+| SLIDE | how a note slides: off, a scoop up into every note, a slide only when notes overlap, the same in half steps, a fall when let go, or a slide into every note |
+| BRIGHT | the operators that bend the sound: softer to brighter |
 
 **The creatures.** An empty part is an egg. Its first loop hatches it, more layers make it grow, muting puts it to
 sleep, wiping turns it back into an egg. A creature jumps when its part makes a sound, and only then.
@@ -167,6 +226,14 @@ ARP draw speed lines behind it. And they grow up as you play: a creature that ha
 seconds, sooner under an effect; each layer counts too) starts to glitter, and one that keeps going gets its hat (a
 cap for the drummer, a beanie for the bass, a top hat for the chords, a crown for the lead), with a shower of hearts.
 An egg starts again from nothing.
+
+**Every sound is its own creature.** A part's first sound is the creature as drawn; each of the others has its own
+colour, something on its head (an antenna, a crest, a sprout, a unicorn's horn, a bow, a propeller, a halo) and
+something on its face (rosy cheeks, dark glasses, a moustache), so that no two sounds of a part look alike.
+
+**The hat party.** When all four creatures wear their hats, the sky turns disco, a mirror ball comes down, confetti
+falls, the four dance on the beat and a fanfare runs up the chord. It comes again only after one of them has lost
+its hat. HAT PARTY on the setup page switches it off.
 
 **The scenes.** Each section has its own: A is the night sky, B a dusk with the sun going down behind the hills a
 little more each bar, C under the sea, with weed that sways and bubbles that rise on the beat.
@@ -296,6 +363,13 @@ belong to the whole song.
   next bar line with no fill, EDIT plays a fill and the song stays where it is. The screen shows the four while SEQ
   is down. Held and let go with nothing pressed, SEQ does nothing: a look.
 - **Stopped**, a change is made at once, so a section can be set up before it is played.
+- **A chain**, as a Pocket Operator chains its patterns: hold SEQ and tap two or more sections in the order they
+  should play, repeats and all (A A B A, or A B B C): let SEQ go and the song plays them in that order, round and
+  round. Each place plays its section once round (its longest loop or its progression, two bars when there is
+  neither), then the next comes in on the bar line, with a fill when the drums play; the same section twice just
+  plays on. The screen's top line shows where the chain is and the two places after it (`ABA 1/4`). PLAY starts it
+  from its first place; a tap of SEQ lets it go and the song stays where it is; a new chain replaces it. The song
+  keeps its chain.
 
 **A section starts out the same as the one you came to it from.** Go to B for the first time and nothing drops out:
 B plays A's loops, and the screen says `B=A`. The first thing you change in B (a note recorded, a loop wiped, another
@@ -337,6 +411,15 @@ The keys as they come, from the left: REPEAT 4, REPEAT 8, REPEAT 16, BOUNCE, HAL
 LOW PASS, HIGH PASS, CRUSH, GATE, PUMP, ECHO, BUILD, SOLO. The three REPEAT keys are one effect set three ways, and
 two keys may hold the same effect with different settings: the key pressed last gives it its values. DOUBLE, SHUFFLE,
 FREEZE, SWEEP, DRIVE, WASH, ROBOT, WOBBLE, FLANGE and HARMONY wait in the pool.
+
+**Each effect does something of its own to the picture:** REPEAT shows the chosen creature four times, BOUNCE
+bounces them all on the beat, HALF draws a slow tape's lines, DOUBLE sends lines rushing past, REVERSE turns the
+picture round, TAPE STOP lets it sink and go dark, SCRATCH pulls it back and forth, SHUFFLE swaps the four about on
+every beat, FREEZE ices it (icicles, and the creatures stand still), LOW PASS sinks it under water, HIGH PASS washes
+it out, SWEEP runs a light over it, CRUSH makes big pixels, DRIVE heats it red and turns every eye red, GATE opens
+and shuts blinds in sixteenths, PUMP darkens it on the beat, ECHO leaves a copy behind, WASH fogs it, ROBOT goes
+green in lines, WOBBLE waves it, FLANGE turns the colours round, BUILD sends lines up as the light grows, SOLO
+leaves only the parts it keeps in the light, and HARMONY spreads a rainbow and sends notes up from all four.
 
 ### The pool
 
@@ -430,8 +513,8 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SAVE held |  | EDIT | held: the note editor for the chosen part's loop (the next table) |
 | ARP |  | STYLE | the next way the chosen part plays by itself: beats, bass lines, strums and arpeggios |
 | ARP held |  | STYLE OFF | the chosen part stops playing by itself |
-| SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once |
-| SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill (held and let go with nothing pressed: only a look) |
+| SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once. A chain playing: it lets go, and the song stays where it is |
+| SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
 | HOME |  | RESET | everything locked or latched lets go: effects, chord changes; the octaves go home |
 | HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
@@ -440,7 +523,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | OCT+ |  | OCT+ | the chosen part an octave higher |
 | SELECT |  | TEMPO | the tempo, 40 to 240 beats a minute |
 | ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none |
-| PRESETS |  | SOUND | the chosen part's sound |
+| PRESETS |  | SOUND | the chosen part's sound; each sound keeps its knobs as you left them, and the song keeps them too |
 | MASTER |  | VOLUME | the volume |
 | KNOB 1 |  | VALUE 1 | the chosen sound's first value: each sound has four of its own, named on the screen (see The sounds and their knobs) |
 | KNOB 2 |  | VALUE 2 | its second |
@@ -484,9 +567,9 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| SEL |  | A | to section A at the next bar line, with no fill (the section you are in: a change that waits is called off) |
-| ENV |  | B | to section B at the next bar line |
-| LFO |  | C | to section C at the next bar line |
+| SEL |  | A | to section A at the next bar line, with no fill (the section you are in: a change that waits is called off). After another section: the chain's next place |
+| ENV |  | B | to section B at the next bar line; after another section: the chain's next place |
+| LFO |  | C | to section C at the next bar line; after another section: the chain's next place |
 | EDIT |  | FILL | the drums play a fill to the end of the bar; the song stays where it is |
 | HOME held |  | ONLY THIS | held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back |
 | MASTER |  | VOLUME | the volume |
@@ -512,6 +595,21 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | --- | --- | --- | --- |
 | SELECT |  | ROW | which setting |
 | PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves) |
+| KNOB 1 |  | DRUMS | the drums' level (the MIX under the list) |
+| KNOB 2 |  | BASS | the bass level |
+| KNOB 3 |  | CHORDS | the chords' level |
+| KNOB 4 |  | LEAD | the lead's level |
+| GLO |  | BACK | back to the main page |
+| HOME |  | BACK | back to the main page |
+| PLAY |  | PLAY | start from the top, or stop |
+| MASTER |  | VOLUME | the volume |
+
+## The setup page (GLO)
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| SELECT |  | ROW | which setting |
+| PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves) |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -530,8 +628,11 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | CLICK | OFF, AUTO, ON | the metronome while the song plays. AUTO (as it comes): it clicks until drums give the time (a beat, or a drum loop, that is awake) and comes back when they stop. The count before a recording always clicks |
 | CLICK LEVEL | 0 to 10 | how loud the metronome is |
 | LATENCY | 0 to 40 MS | how long the FM-1 takes from a key to its sound. A recorded note is stored that much earlier, so it plays back where you played it. 14 until it has been measured on a real FM-1 |
+| HAT PARTY | ON, OFF | the party when all four creatures wear their hats (see "The creatures") |
 
-The page also shows the processor load and the number of audio blocks that came late.
+**The four knobs on this page are the four parts' levels**, shown as MIX under the list: the easy way to balance
+the band (FX held does the same from the main page). The page also shows the processor load and the number of audio
+blocks that came late.
 
 ## What the lights say
 
@@ -547,12 +648,13 @@ The page also shows the processor load and the number of audio blocks that came 
 
 ## The song is kept
 
-Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, knobs, tempo, key,
-meter, band, the sixteen effect keys) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
+Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
+levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
 switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
 memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
-it is: it is section A. A song of version 1.2 or older is in 4/4.
+it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
+sounds other than those playing are as they were made.
 
 **HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
 
@@ -639,6 +741,37 @@ makes the `.fwsc` package.
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
 no code or samples of either are used, and every sound is made by the firmware.
+
+## Changes in 1.6 (the second playtest)
+
+What Evan asked for after playing 1.5, and what came of it:
+
+- **"The hero lead still sounds off ... the vibrato I think needs to happen later ... the first control ... whatever
+  controls how late the vibrato comes in ... the po-128."** HERO is made again after the PO-128's lead, measured: a
+  plain 25 % pulse, dead straight for half a second, then a wide vibrato (about half a semitone either way, nearly six
+  times a second). KNOB 1 is VIB WAIT, how late the vibrato comes; then VIBRATO, SLIDE and WIDTH.
+- **"Some different ways to do [glide] ... the glide trigger is dependent on something."** SLIDE has six ways: OFF,
+  SCOOP (up into every note), LEGATO (only when notes overlap: the 303's and the NES composers' way), STEPS (the same
+  in half steps), FALL (away when let go) and ALWAYS. See "The lead sings like the PO-128's".
+- **"Link multiple loops together and then play them, kinda like the pocket operators."** A chain of the three
+  sections, in any order, with repeats, up to sixteen places: hold SEQ and tap them in turn (see "Sections"). It is
+  kept with the song.
+- **"Easily control the level of all 4 parts."** On the setup page the four knobs are the four levels, with a MIX
+  under the list (FX held still does it from the main page). The levels are kept with the song.
+- **"The bass needs to be louder."** The bass sits 3 dB higher in the mix, every sound measured again to its part's
+  level.
+- **"Kept the settings in between changing presets."** Each sound keeps its knobs as you left it, and the song keeps
+  them.
+- **"The liven mega genesis ones are right there."** Thirty Mega Drive patches from the Liven Mega Synthesis banks,
+  ten each for the bass, the chords and the lead, played by a new voice built like the Mega Drive's YM2612: four
+  operators, its eight algorithms, its envelope steps and detune, feedback on the first operator. They were chosen
+  from 2,454 by rendering every one (see "Every sound has four knobs of its own").
+- **"Each preset had a different little guy."** Every sound's creature has its own colour, something on its head and
+  something on its face.
+- **"Each punch in effect created a different, relevant, visual effect."** All twenty-four do (see "Effects").
+- **"If all 4 guys get their hats something cool happens and it does a neat audio effect ... turn off in global."**
+  The hat party: disco sky, a mirror ball, confetti, dancing, and a fanfare up the chord. HAT PARTY on the setup page
+  turns it off.
 
 ## Changes in 1.5 (the first playtest)
 

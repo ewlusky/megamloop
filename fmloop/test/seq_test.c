@@ -129,6 +129,18 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length as 1.5 wrote it: without what 1.6 adds at the end (the sounds' own knobs "KN", the chain "CH") */
+static int pre16(const uint8_t *b, int n)
+{
+    int j, c;
+    for (j = n - 7; j >= 0; j--)
+        if (b[j] == 'K' && b[j + 1] == 'N') {
+            c = j + 3 + 6 * b[j + 2];
+            if (c + 4 <= n && b[c] == 'C' && b[c + 1] == 'H' && c + 3 + b[c + 2] + 1 == n)
+                return j;
+        }
+    return -1;
+}
 static const fl_ev *ev(int part, int i)
 {
     const fl_track *T = &FL.tr[part];
@@ -622,6 +634,8 @@ static void t_fx(void)
        "loaded: the key as it was left", FL.fx_slot[3].type, FL_FX_DOUBLE);
     for (k = 0; k < 3; k++)
         ok(FL.fx_slot[k].type == FL_FX_REPEAT && FL.fx_slot[k].v[0] == 1 + 2 * k, "the three REPEATs", FL.fx_slot[k].v[0], 1 + 2 * k);
+    n = pre16(song, n) - 8;              /* the song as 1.1 wrote it: it ends with the keys */
+    ok(n > 0, "the song as 1.1 wrote it", n, 1);
     ok(fl_seq_load(song, n - 3 - 4 * FL_NFXKEY) > 0 && FL.fx_slot[3].type == FL_FX_BOUNCE, "a song of version 1.0: the keys as they come",
        FL.fx_slot[3].type, FL_FX_BOUNCE);
     song[n - 4 * FL_NFXKEY] = 200;       /* an effect this version does not know, a value past its list's end */
@@ -674,6 +688,8 @@ static void t_roll_and_song(void)
     ok(fl_eng_patch_now(FL_DRUMS) == 2, "the same kit", fl_eng_patch_now(FL_DRUMS), 2);
     sorted("in order");
     fresh();                             /* the song as 1.1 wrote it (no sections' block), and as 1.0 did (no effect keys) */
+    n = pre16(song, n);
+    ok(n > 0, "the song as 1.5 wrote it", n, 1);
     ok(fl_seq_load(song, n - 8) == n - 8, "a song of version 1.1 loaded", 0, 0);
     ok(FL.tempo == 140 && fl_seq_notes(FL_DRUMS) == notes && FL.sec_own == 1, "the same song, in section A", FL.sec_own, 1);
     fresh();
@@ -1264,6 +1280,165 @@ static void t_loop_len(void)
     FL.loop_len = 0;
 }
 
+/* SEQ held and A, B, B, C tapped: a chain, as a Pocket Operator chains patterns */
+/* a chain's places last their sections' length to the bar, also when a block of sound ends right on a bar line
+ * (the place's last bar is the one being played, not the one about to begin): seen on the emulator as a place a bar
+ * short every other time round */
+static void t_chain_len(void)
+{
+    int i, n = 0, last;
+    double at[8], bar_s, end;
+    printf("a chain's places, each its full length\n");
+    fresh();
+    tap(FL_B_PLAY);
+    run_ms(300);
+    turn(FL_E_ALGO, 1);                  /* a progression of four bars: each section is four bars round */
+    tap(FL_B_SEL);
+    tap(FL_B_ARP);                       /* drums play (so each change has a fill) */
+    ok(fl_seq_sec_bars() == 4, "a section once round: four bars", fl_seq_sec_bars(), 4);
+    add(world, 1, FL_B_SEQ, 1);          /* the chain A B */
+    add(world + 0.05 * FL_SR, 1, FL_B_SEL, 1);
+    add(world + 0.10 * FL_SR, 1, FL_B_SEL, 0);
+    add(world + 0.15 * FL_SR, 1, FL_B_ENV, 1);
+    add(world + 0.20 * FL_SR, 1, FL_B_ENV, 0);
+    add(world + 0.30 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(400);
+    ok(FL.chain_n == 2, "the chain A B", FL.chain_n, 2);
+    last = FL.sec;
+    end = world + 90.0 * FL_SR;
+    while (n < 8 && world < end) {
+        block();
+        if (FL.sec != last) {
+            at[n++] = world;
+            last = FL.sec;
+        }
+    }
+    bar_s = 4.0 * 60.0 / FL.tempo;
+    ok(n == 8, "eight changes", n, 8);
+    for (i = 1; i < n; i++)
+        near("a place, in milliseconds", (long)((at[i] - at[i - 1]) * 1000.0 / FL_SR), (long)(4.0 * bar_s * 1000.0), 12);
+    tap(FL_B_PLAY);
+    run_ms(40);
+}
+static void t_chain(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    static const uint8_t want[9] = {0, 1, 1, 2, 0, 1, 1, 2, 0};
+    char buf[32];
+    int n, i, b[4] = {FL_B_SEL, FL_B_ENV, FL_B_ENV, FL_B_LFO};
+    printf("a chain of sections, the sounds' own knobs, the levels on the setup page\n");
+    fresh();
+    FL.countin = 0;
+    tap(FL_B_SEL);                       /* drums: a loop of one bar, so each place in the chain is a bar */
+    tap(FL_B_REC);
+    key_at(0, K_F3, 200);
+    key_at(1920, K_A3, 200);
+    tap_at(FL_BAR - 100, FL_B_REC);
+    run_to(FL_BAR + 300);
+    ok(fl_seq_sec_bars() == 1, "a section once round: one bar", fl_seq_sec_bars(), 1);
+    add(world, 1, FL_B_SEQ, 1);
+    for (i = 0; i < 4; i++) {
+        add(world + (0.03 + 0.08 * i) * FL_SR, 1, b[i], 1);
+        add(world + (0.06 + 0.08 * i) * FL_SR, 1, b[i], 0);
+    }
+    run_ms(330);
+    ok(fl_seq_chain_building() == 4, "SEQ held: four places tapped", fl_seq_chain_building(), 4);
+    add(world, 1, FL_B_SEQ, 0);
+    run_ms(30);
+    ok(FL.chain_n == 4 && !memcmp(FL.chain, want, 4), "SEQ let go: the chain A B B C", FL.chain_n, 4);
+    is("the word", fl_seq_msg_text(buf), "CHAIN ABBC");
+    ok(FL.part == FL_DRUMS && !FL.tr[FL_DRUMS].mute, "the part buttons did not choose or mute", FL.part, 0);
+    for (i = 0; i < 9; i++) {            /* (it is in A already: the chain starts from this bar) */
+        to_line(150);
+        ok(FL.sec == want[(i + 1) % 4], "the chain's next place, at the line", FL.sec, want[(i + 1) % 4]);
+        ok(FL.chain_at == (i + 1) % 4, "and its place", FL.chain_at, (i + 1) % 4);
+    }
+    n = fl_seq_save(song, sizeof song);  /* the chain is kept with the song */
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.chain_n == 4 && !memcmp(FL.chain, want, 4), "a song keeps its chain", FL.chain_n, 4);
+    tap(FL_B_PLAY);
+    run_ms(40);
+    ok(FL.sec == 0 && FL.chain_at == 0, "PLAY: from the chain's first place", FL.sec, 0);
+    run_to(150);
+    ok(FL.sec == 0, "A", FL.sec, 0);
+    to_line(150);
+    ok(FL.sec == 1, "then B", FL.sec, 1);
+    tap(FL_B_SEQ);                       /* SEQ tapped: the chain lets go, the song stays */
+    ok(FL.chain_n == 0 && FL.sec_next == 0, "SEQ tapped: no chain", FL.chain_n, 0);
+    is("the word", fl_seq_msg_text(buf), "CHAIN OFF");
+    to_line(150);
+    to_line(150);
+    ok(FL.sec == 1, "and it stays in B", FL.sec, 1);
+    seq_with(FL_B_LFO);                  /* one section tapped: no chain, only that section */
+    ok(FL.chain_n == 0 && FL.sec_next == 3, "SEQ with one: just a change", FL.sec_next, 3);
+    tap(FL_B_PLAY);                      /* (stopped) */
+    run_ms(40);
+
+    /* each sound keeps its knobs: away to another sound and back */
+    tap(FL_B_EDIT);
+    ok(FL.part == FL_LEAD, "the lead", FL.part, FL_LEAD);
+    i = fl_eng_patch_now(FL_LEAD);
+    turn(FL_E_K1, 10);
+    {
+        float v = fl_eng_knob_now(FL_LEAD, 0), w;
+        turn(FL_E_PRESET, 1);
+        w = fl_eng_knob_now(FL_LEAD, 0);
+        turn(FL_E_PRESET, -1);
+        ok(fl_eng_patch_now(FL_LEAD) == i && fabsf(fl_eng_knob_now(FL_LEAD, 0) - v) < 0.005f, "back to the sound: its knob as left",
+           (long)(fl_eng_knob_now(FL_LEAD, 0) * 1000), (long)(v * 1000));
+        turn(FL_E_PRESET, 1);
+        ok(fabsf(fl_eng_knob_now(FL_LEAD, 0) - w) < 0.005f, "the other sound: as it was made", (long)(fl_eng_knob_now(FL_LEAD, 0) * 1000),
+           (long)(w * 1000));
+        turn(FL_E_PRESET, -1);
+        n = fl_seq_save(song, sizeof song);
+        ok(n > 0 && n <= FL_SONG_MAX, "the song fits", n, FL_SONG_MAX);
+        turn(FL_E_PRESET, 1);            /* the song plays the other sound when saved: the first is still remembered */
+        n = fl_seq_save(song, sizeof song);
+        fresh();
+        ok(fl_seq_load(song, n) == n && fl_eng_patch_now(FL_LEAD) == i + 1, "loaded: the sound it was left on", fl_eng_patch_now(FL_LEAD), i + 1);
+        FL.part = FL_LEAD;
+        turn(FL_E_PRESET, -1);
+        ok(fabsf(fl_eng_knob_now(FL_LEAD, 0) - v) < 0.005f, "and the other sound's knob from the song",
+           (long)(fl_eng_knob_now(FL_LEAD, 0) * 1000), (long)(v * 1000));
+        fresh();
+        FL.part = FL_LEAD;
+        fl_eng_patch(FL_LEAD, i);
+        ok(fabsf(fl_eng_knob_now(FL_LEAD, 0) - v) > 0.005f, "a new start: the sound as made", (long)(fl_eng_knob_now(FL_LEAD, 0) * 1000),
+           (long)(v * 1000));
+    }
+
+    /* the setup page: the four knobs are the four levels; HAT PARTY on or off */
+    tap(FL_B_GLO);
+    ok(FL.setup == 1, "GLOBAL: the setup page", FL.setup, 1);
+    n = FL.level[FL_BASS];
+    turn(FL_E_K2, -4);
+    ok(FL.level[FL_BASS] == n - 4, "knob 2: the bass's level", FL.level[FL_BASS], n - 4);
+    turn(FL_E_K4, 40);
+    ok(FL.level[FL_LEAD] == 32, "knob 4: the lead's, to the top", FL.level[FL_LEAD], 32);
+    turn(FL_E_SELECT, FL_NSET);
+    ok(FL.setup_row == FL_SET_PARTY, "the last row", FL.setup_row, FL_SET_PARTY);
+    is("its name", fl_seq_set_name(FL_SET_PARTY), "HAT PARTY");
+    is("on as it comes", fl_seq_set_value(FL_SET_PARTY, buf), "ON");
+    turn(FL_E_PRESET, -1);
+    is("PRESET: off", fl_seq_set_value(FL_SET_PARTY, buf), "OFF");
+    n = fl_seq_save(song, sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.party == 0 && FL.level[FL_LEAD] == 32, "kept with the song", FL.party, 0);
+    tap(FL_B_GLO);
+    FL.chain[0] = 2; FL.chain[1] = 0; FL.chain[2] = 0;  /* saved, loaded, saved again: the same bytes (the song is not */
+    FL.chain_n = 3;                                     /* written again and again for nothing) */
+    fl_eng_knob(FL_BASS, 2, 0.9f);
+    n = fl_seq_save(song, sizeof song);
+    {
+        static uint8_t again[FL_SONG_MAX];
+        int m;
+        fresh();
+        fl_seq_load(song, n);
+        m = fl_seq_save(again, sizeof again);
+        ok(m == n && !memcmp(song, again, (size_t)n), "saved, loaded and saved again: the same bytes", m, n);
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -1279,8 +1454,10 @@ int main(void)
     t_fx();
     t_roll_and_song();
     t_sections();
+    t_chain();
     t_meter();
     t_monkey();
+    t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);
     else

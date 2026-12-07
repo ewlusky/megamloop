@@ -138,6 +138,9 @@ static uint8_t prog_was;
 static uint8_t fill_fig;                /* the fill played last: the next one is another */
 static uint8_t sec_lost;                 /* sections given up by "only this one" whose loops are still in their place */
 static uint32_t sec_press;              /* part buttons that went down as section buttons (SEQ was held) */
+static uint8_t chain_new[FL_CHAIN], chain_new_n;  /* the sections tapped while SEQ is held: a chain being made */
+static int32_t chain_bar0;              /* the bar of the section's clock that the chain's place began at */
+static uint8_t chain_asked, chain_going;  /* its next place asked for at the coming bar line; a change that is the chain's */
 static uint32_t fx_now;                 /* the effects that are on in the engine, a bit each */
 static uint32_t fx_stamp[FL_NFXKEY], fx_clock;   /* when each effect key was last pressed: the newest leads */
 
@@ -843,6 +846,11 @@ static void section_go(int s, int32_t at)
     FL.sec_last = FL.sec;
     FL.sec = (uint8_t)s;
     FL.sec_next = 0;
+    if (FL.chain_n) {                    /* the chain's next place (or, a chain just made, its first) begins */
+        FL.chain_at = chain_going ? (uint8_t)((FL.chain_at + 1) % FL.chain_n) : 0;
+        chain_bar0 = 0;
+        chain_asked = chain_going = 0;
+    }
     for (p = 0; p < FL_NPART; p++) {
         FL.tr[p].done = -1;
         ring_w[p] = 0;
@@ -875,6 +883,62 @@ static int at_line(int32_t at)
     }
     return went;
 }
+/* The chain (SEQ held and sections tapped in order, as a Pocket Operator chains its patterns): each place plays its
+ * section once round (fl_seq_sec_bars), then the next; after the last, the first again. Another section is asked for
+ * in the last bar, with a fill when the drums play; the same one again just plays on. */
+static void fill_ask(void);
+int fl_seq_sec_bars(void)
+{
+    const fl_prog *pr = fl_prog_get(FL.prog);
+    int p, b = 0;
+    for (p = 0; p < FL_NPART; p++)
+        if (FL.tr[p].bars > b)
+            b = FL.tr[p].bars;
+    if (pr->n) {
+        int pb = (int)((fl_prog_ticks(pr, FL.meter) + FL.bar - 1) / FL.bar);
+        if (pb > b)
+            b = pb;
+    }
+    return b ? b : 2;                    /* (nothing but the band's beat: two bars) */
+}
+static void chain_step(int32_t t)
+{
+    int32_t bar = (t - 1) / FL.bar, in = bar - chain_bar0;  /* (the bar of the last tick played: t is the first one
+                                                            *  still to come, and may be a bar line itself) */
+    int len = fl_seq_sec_bars(), next = (FL.chain_at + 1) % FL.chain_n, s = FL.chain[next];
+    if (FL.sec_next)                     /* (a change waits for the line, the chain's or its first section: the count */
+        return;                          /*  begins again there) */
+    if (in < 0) {                        /* (the clock began again) */
+        chain_bar0 = bar;
+        in = 0;
+    }
+    if (in >= len) {                     /* once round, and the same section next: it plays on, the chain moves */
+        FL.chain_at = (uint8_t)next;
+        chain_bar0 += len * (in / len);
+        chain_asked = 0;
+        return;
+    }
+    if (in == len - 1 && !chain_asked) { /* its last bar: another section next is asked for at the line */
+        chain_asked = 1;
+        if (s != FL.sec && !FL.sec_next) {
+            if (drums_play(FL.tr) || ((FL.sec_own >> s & 1u) && drums_play(sec_tr[s])))
+                fill_ask();
+            FL.sec_next = (uint8_t)(s + 1);
+            chain_going = 1;
+        }
+    }
+}
+static void chain_clear(int quiet)
+{
+    if (!FL.chain_n)
+        return;
+    FL.chain_n = 0;
+    chain_going = 0;
+    if (!quiet)
+        say(FL_MSG_UNCHAIN);
+}
+int fl_seq_chain_building(void) { return FL.seq_held ? chain_new_n : 0; }
+const uint8_t *fl_seq_chain_new(void) { return chain_new; }
 static void play(int32_t t0, int32_t dt)
 {
     int p;
@@ -916,6 +980,8 @@ static void step(void)
             span = t1 - s0;
         }
         FL.tick = t1;
+        if (FL.chain_n && t1 > 0)
+            chain_step(t1);
     }
     for (p = 0; p < 3; p++)
         if (cp[p].on)
@@ -1162,6 +1228,11 @@ static void fill_ask(void)               /* the drums play a fill from here to t
 static void section_swap(void)
 {
     int s = FL.sec_last != FL.sec && FL.sec_last < FL_NSEC ? FL.sec_last : (FL.sec + 1) % FL_NSEC;
+    if (FL.chain_n) {                    /* a chain lets go, and the song stays where it is */
+        chain_clear(0);
+        FL.sec_next = 0;
+        return;
+    }
     if (FL.sec_next) {
         FL.sec_next = 0;
         say(FL_MSG_STAY);
@@ -1245,6 +1316,14 @@ static void transport(int32_t heard)
 {
     int p;
     if (!FL.run) {
+        if (FL.chain_n) {                /* a chain plays from its first place */
+            chain_going = 0;
+            if (FL.chain[0] != FL.sec)
+                section_go(FL.chain[0], 0);
+            FL.chain_at = 0;
+            chain_bar0 = 0;
+            chain_asked = 0;
+        }
         start();
         return;
     }
@@ -1437,6 +1516,7 @@ static void reset_latched(void)
         FL.tr[p].oct = HOME_OCT[p];
     roll_period = 0;
     roll_key = -1;
+    chain_clear(1);
     say(FL_MSG_RESET);
 }
 static void new_song(void)
@@ -1460,6 +1540,7 @@ static void new_song(void)
     FL.fill = 0;
     memset(FL.sec_prog, 0, sizeof FL.sec_prog);
     FL.prog = 0;
+    FL.chain_n = 0;
     reset_latched();
     FL.edit = 0;
     say(FL_MSG_NEW);
@@ -1493,8 +1574,16 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
             if (b == FL_B_EDIT) {
                 fill_ask();
                 say(FL_MSG_FILL);
-            } else
-                section_ask(b - FL_B_SEL);
+            } else {                     /* the first: to that section (and an old chain lets go); more: a chain */
+                if (!chain_new_n) {
+                    chain_clear(1);
+                    section_ask(b - FL_B_SEL);
+                }
+                if (chain_new_n < FL_CHAIN)
+                    chain_new[chain_new_n++] = (uint8_t)(b - FL_B_SEL);
+                if (chain_new_n > 1)
+                    say(FL_MSG_CHAIN);
+            }
             break;
         }
         sec_press &= ~(1u << b);
@@ -1543,6 +1632,18 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
         break;
     case FL_B_SEQ:
         FL.seq_held = 0;
+        if (chain_new_n > 1) {           /* sections tapped in order: they play as a chain */
+            memcpy(FL.chain, chain_new, chain_new_n);
+            FL.chain_n = chain_new_n;
+            FL.chain_at = 0;
+            chain_asked = chain_going = 0;
+            if (FL.chain[0] == FL.sec && !FL.sec_next) {     /* in its first section already: from this time round */
+                int len = fl_seq_sec_bars();
+                chain_bar0 = FL.run == 2 && FL.tick > 0 ? FL.tick / FL.bar / len * len : 0;
+            }
+            say(FL_MSG_CHAIN);
+        }
+        chain_new_n = 0;
         if (!fired && ms - b_ms[b] < 500u)       /* a tap (held longer with nothing pressed: only a look) */
             section_swap();
         break;
@@ -1716,6 +1817,7 @@ static void set_change(int row, int d)
         FL.lat_ms = (uint8_t)clampi(FL.lat_ms + d, 0, 40);
         tempo_apply();
         break;
+    case FL_SET_PARTY: FL.party = (uint8_t)(d > 0); break;
     default: break;
     }
 }
@@ -2005,6 +2107,11 @@ static void turn(int e, int d)
             FL.setup_row = (uint8_t)clampi(FL.setup_row + d, 0, FL_NSET - 1);
         else if (e == FL_E_PRESET)
             set_change(FL.setup_row, d);
+        else if (e >= FL_E_K1) {         /* the four knobs: the four parts' levels, the MIX bars under the list */
+            i = e - FL_E_K1;
+            FL.level[i] = (uint8_t)clampi(FL.level[i] + d, 0, 32);
+            fl_eng_level(i, (float)FL.level[i] * (1.0f / 32.0f));
+        }
         return;
     }
     switch (e) {
@@ -2150,11 +2257,27 @@ static void lights(void)
 }
 
 /* ------------------------------------------------------------------ render --- */
+/* all four creatures wear their hats (the picture knows): the fanfare, and the word */
+static volatile uint8_t party_go;
+void fl_seq_party(void) { party_go = 1; }
+static void party(void)
+{
+    fl_chord c;
+    party_go = 0;
+    if (FL.chord_on)
+        c = FL.chord;
+    else
+        fl_chord_build(&c, FL.key, FL.scale, 0, 0);
+    fl_eng_fanfare(72 + c.root, c.iv[1], c.iv[2]);
+    say(FL_MSG_PARTY);
+}
 void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
 {
     uint32_t off;
     int i;
     FL.now_ms = now_ms;
+    if (party_go)
+        party();
     for (i = 0; i < FL_NE; i++) {
         int32_t t = turns[i];
         if (t) {
@@ -2266,7 +2389,7 @@ static char *putn(char *d, int v)
 const char *fl_seq_set_name(int row)
 {
     static const char *const N[FL_NSET] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK",
-                                           "CLICK LEVEL", "LATENCY"};
+                                           "CLICK LEVEL", "LATENCY", "HAT PARTY"};
     return N[row < 0 || row >= FL_NSET ? 0 : row];
 }
 const char *fl_seq_set_value(int row, char *buf)
@@ -2287,7 +2410,8 @@ const char *fl_seq_set_value(int row, char *buf)
     }
     case FL_SET_CLICK: return K[FL.click > FL_CLICK_ON ? FL_CLICK_AUTO : FL.click];
     case FL_SET_CLICKLVL: putn(buf, FL.click_lvl); return buf;
-    default: put(putn(buf, FL.lat_ms), " MS"); return buf;
+    case FL_SET_LAT: put(putn(buf, FL.lat_ms), " MS"); return buf;
+    default: return FL.party ? "ON" : "OFF";
     }
 }
 const char *fl_seq_msg_text(char *buf)
@@ -2350,6 +2474,17 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_NOEDIT: return "NO LOOP TO EDIT";
     case FL_MSG_DELETED: return "NOTE DELETED";
     case FL_MSG_UNDELETED: return "NOTE BACK";
+    case FL_MSG_CHAIN: {                 /* "CHAIN A A B C", the one being made while SEQ is held */
+        const uint8_t *c = FL.seq_held ? chain_new : FL.chain;
+        int i, n = FL.seq_held ? chain_new_n : FL.chain_n;
+        d = put(buf, "CHAIN ");
+        for (i = 0; i < n && i < 16; i++)
+            *d++ = (char)('A' + c[i]);
+        *d = 0;
+        return buf;
+    }
+    case FL_MSG_UNCHAIN: return "CHAIN OFF";
+    case FL_MSG_PARTY: return "HAT PARTY!";
     case FL_MSG_MUTE: return FL.tr[p].mute ? "ASLEEP" : "AWAKE";
     case FL_MSG_LATCH: return "STAYS ON";
     case FL_MSG_NOUNDO: return "NOTHING THERE";
@@ -2465,6 +2600,24 @@ int fl_seq_save(uint8_t *b, int max)
             n += loop_save(&sec_tr[s][p], b + n);
         }
     }
+    {                                    /* each sound's own knobs ("KN", from 1.6): those not as the sound was made */
+        int at = n + 2, cnt = 0, i2;
+        uint8_t k4[FL_NKNOB];
+        b[n++] = 'K'; b[n++] = 'N'; b[n++] = 0;
+        for (p = 0; p < FL_NPART; p++)
+            for (i2 = 0; i2 < fl_eng_npatch(p) && i2 < FL_KMEM; i2++)
+                if (fl_eng_knob_mem(p, i2, k4)) {
+                    b[n++] = (uint8_t)p; b[n++] = (uint8_t)i2;
+                    for (k = 0; k < FL_NKNOB; k++)
+                        b[n++] = k4[k];
+                    cnt++;
+                }
+        b[at] = (uint8_t)cnt;
+    }
+    b[n++] = 'C'; b[n++] = 'H'; b[n++] = FL.chain_n;    /* the chain ("CH", from 1.6), and PARTY */
+    for (i = 0; i < FL.chain_n; i++)
+        b[n++] = FL.chain[i];
+    b[n++] = FL.party;
     return n;
 }
 int fl_seq_load(const uint8_t *b, int len)
@@ -2485,6 +2638,9 @@ int fl_seq_load(const uint8_t *b, int len)
     FL.prog = b[n++]; FL.part = b[n++] & 3;
     if (FL.prog >= fl_nprog())
         FL.prog = 0;
+    fl_eng_knob_forget();                /* (the sounds' own knobs: the song's, or as made) */
+    FL.chain_n = 0;
+    FL.party = 1;
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
     FL.sec = 0;
@@ -2559,6 +2715,23 @@ int fl_seq_load(const uint8_t *b, int len)
         FL.tr = sec_tr[first];
         FL.prog = FL.sec_prog[first];
         FL.sec_last = (uint8_t)((first + 1) % FL_NSEC);
+        if (n + 3 <= len && b[n] == 'K' && b[n + 1] == 'N') {        /* each sound's own knobs */
+            int cnt = b[n + 2];
+            n += 3;
+            for (i = 0; i < cnt && n + 2 + FL_NKNOB <= len; i++, n += 2 + FL_NKNOB)
+                if (b[n] < FL_NPART && b[n + 1] != fl_eng_patch_now(b[n]))   /* (the sound that plays has its knobs) */
+                    fl_eng_knob_mem_set(b[n], b[n + 1], b + n + 2);
+        }
+        if (n + 3 <= len && b[n] == 'C' && b[n + 1] == 'H' && b[n + 2] <= FL_CHAIN && n + 4 + b[n + 2] <= len) {
+            int cnt = b[n + 2];
+            n += 3;
+            for (i = 0; i < cnt; i++)
+                FL.chain[i] = b[n + i] < FL_NSEC ? b[n + i] : 0;
+            FL.chain_n = (uint8_t)cnt;
+            FL.chain_at = 0;
+            n += cnt;
+            FL.party = b[n++] != 0;
+        }
     }
     fx_apply();
     tempo_apply();
@@ -2599,6 +2772,7 @@ void fl_seq_init(void)
     FL.click = FL_CLICK_AUTO;
     FL.click_lvl = 6;
     FL.lat_ms = 12;
+    FL.party = 1;
     FL.part = FL_LEAD;
     FL.prog_step = -1;
     clk_acc = 0;

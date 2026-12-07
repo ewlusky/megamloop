@@ -161,6 +161,8 @@ static const uint8_t FL_FONT[127][7] = {
 #define FL_PX_GOLD 14
 #define FL_PX_RED 15
 #define FL_PX_FELT 16
+#define FL_PX_LEAF 17
+#define FL_PX_PINK 18
 static const uint8_t FL_SPR_EGG[] = {12, 14,
     0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0,
     0, 0, 0, 1, 4, 4, 4, 4, 1, 0, 0, 0,
@@ -223,6 +225,52 @@ static const uint8_t FL_SPR_HAT4[] = {12, 6,
     1, 14, 14, 14, 15, 14, 14, 15, 14, 14, 14, 1,
     1, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 1,
     0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
+};
+static const uint8_t FL_SPR_ORN1[] = {5, 6,
+    0, 1, 1, 1, 0,
+    1, 10, 10, 10, 1,
+    1, 10, 9, 10, 1,
+    0, 1, 1, 1, 0,
+    0, 0, 1, 0, 0,
+    0, 0, 1, 0, 0,
+};
+static const uint8_t FL_SPR_ORN2[] = {7, 3,
+    0, 1, 0, 1, 0, 1, 0,
+    1, 11, 1, 11, 1, 11, 1,
+    1, 11, 11, 11, 11, 11, 1,
+};
+static const uint8_t FL_SPR_ORN3[] = {8, 5,
+    0, 1, 1, 0, 0, 1, 1, 0,
+    1, 17, 17, 1, 1, 17, 17, 1,
+    0, 1, 17, 17, 17, 17, 1, 0,
+    0, 0, 0, 1, 1, 0, 0, 0,
+    0, 0, 0, 1, 1, 0, 0, 0,
+};
+static const uint8_t FL_SPR_ORN4[] = {5, 5,
+    0, 0, 1, 0, 0,
+    0, 1, 9, 1, 0,
+    0, 1, 14, 1, 0,
+    1, 9, 9, 9, 1,
+    1, 14, 14, 14, 1,
+};
+static const uint8_t FL_SPR_ORN5[] = {9, 5,
+    1, 1, 0, 0, 0, 0, 0, 1, 1,
+    1, 18, 18, 1, 0, 1, 18, 18, 1,
+    1, 18, 18, 18, 1, 18, 18, 18, 1,
+    1, 18, 18, 1, 0, 1, 18, 18, 1,
+    1, 1, 0, 0, 0, 0, 0, 1, 1,
+};
+static const uint8_t FL_SPR_ORN6[] = {9, 5,
+    1, 1, 1, 1, 0, 1, 1, 1, 1,
+    1, 11, 11, 11, 1, 10, 10, 10, 1,
+    1, 1, 1, 1, 1, 1, 1, 1, 1,
+    0, 0, 0, 1, 10, 1, 0, 0, 0,
+    0, 0, 1, 10, 10, 10, 1, 0, 0,
+};
+static const uint8_t FL_SPR_ORN7[] = {9, 3,
+    0, 1, 1, 1, 1, 1, 1, 1, 0,
+    1, 14, 14, 0, 0, 0, 14, 14, 1,
+    0, 1, 1, 1, 1, 1, 1, 1, 0,
 };
 static const uint8_t FL_SPR_DRUMS1[] = {12, 12,
     0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0,
@@ -435,6 +483,8 @@ static const uint8_t *const FL_CREATURE[4][3] = {
     {FL_SPR_LEAD1, FL_SPR_LEAD2, FL_SPR_LEAD3},
 };
 static const uint8_t *const FL_HAT[4] = {FL_SPR_HAT1, FL_SPR_HAT2, FL_SPR_HAT3, FL_SPR_HAT4};
+#define FL_NORN 8
+static const uint8_t *const FL_ORN[FL_NORN] = {0, FL_SPR_ORN1, FL_SPR_ORN2, FL_SPR_ORN3, FL_SPR_ORN4, FL_SPR_ORN5, FL_SPR_ORN6, FL_SPR_ORN7};
 static const uint8_t FL_HAT_Y[4][3] = {     /* the row of each creature a hat sits on */
     {3, 4, 5},
     {3, 3, 4},
@@ -474,6 +524,8 @@ static const uint16_t FL_SCENE[FL_NSCENE][10] = {     /* six bands of sky, the g
 #define FL_COL_HATGOLD FL_C(0xFE47u)
 #define FL_COL_HATRED FL_C(0xE1C9u)
 #define FL_COL_FELT FL_C(0x39EBu)
+#define FL_COL_LEAF FL_C(0x6EADu)
+#define FL_COL_PINK FL_C(0xFC77u)
 static const uint16_t FL_PARTCOL[4][5] = {     /* body, shade, light, accent 1, accent 2 */
     {FL_C(0xFC68u), FL_C(0xC2C3u), FL_C(0xFED5u), FL_C(0xFF0Cu), FL_C(0xFA6Du)},
     {FL_C(0x9B5Fu), FL_C(0x69FAu), FL_C(0xDE5Fu), FL_C(0xFBDAu), FL_C(0x5F1Cu)},

@@ -21,6 +21,7 @@
 #define FL_KEY0 53
 #define FL_NFXKEY 16                    /* the white keys: while FX is held each holds an effect */
 #define FL_NSEC 3                       /* the song's sections: A, B, C */
+#define FL_CHAIN 16                     /* a chain of sections (SEQ held, several tapped): its places */
 
 enum { FL_B_FX, FL_B_SEL, FL_B_ENV, FL_B_LFO, FL_B_EDIT, FL_B_GLO, FL_B_HOME, FL_B_SAVE, FL_B_ARP, FL_B_SEQ,
        FL_B_PLAY, FL_B_REC, FL_B_OCTDN, FL_B_OCTUP, FL_NB };
@@ -61,14 +62,14 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_MUTE, FL_MSG_LATCH, FL_MSG_NOUNDO, FL_MSG_LOOP, FL_MSG_SAVED,
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
-       FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED };
+       FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
 } fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
 enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_LOOP, FL_SET_CLICK,
-       FL_SET_CLICKLVL, FL_SET_LAT, FL_NSET };
+       FL_SET_CLICKLVL, FL_SET_LAT, FL_SET_PARTY, FL_NSET };
 enum { FL_LOOP_AUTO, FL_LOOP_1, FL_LOOP_2, FL_LOOP_4, FL_LOOP_8, FL_LOOP_16, FL_LOOP_PROG, FL_NLOOP };
 enum { FL_CLICK_OFF, FL_CLICK_AUTO, FL_CLICK_ON };
 
@@ -92,6 +93,10 @@ typedef struct {
     uint8_t sec_own;                    /* the sections that have loops of their own, a bit each; the others are the
                                            same as the one they were come to from, until something is changed in them */
     uint8_t sec_prog[FL_NSEC];          /* the progressions of the sections that do not play */
+    uint8_t chain[FL_CHAIN];            /* a chain: the sections in the order they play, each once round (0..2) */
+    uint8_t chain_n;                    /* its length; 0: no chain, the section plays on */
+    uint8_t chain_at;                   /* the place in it that plays */
+    uint8_t party;                      /* PARTY on the setup page: all four creatures in hats throw one */
     /* ---- now ---- */
     uint8_t part;                       /* the chosen part */
     uint8_t run;                        /* 0 stopped, 1 counting in, 2 playing */
@@ -149,12 +154,16 @@ int fl_seq_countin(void);               /* beats left of the count-in, 0 when no
 int fl_seq_pulse(void);                 /* the counted beat of the bar the song is in, 0 the first; -1 when stopped */
 int32_t fl_seq_heard(void);             /* the song's place that is in the air now, ticks: where a playhead belongs */
 const char *fl_seq_style_name(int part);
+void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
 const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);
 const char *fl_seq_msg_text(char *buf);
 int fl_seq_white(int key);              /* a key's place among the white keys 0..15, or -1 */
 int fl_seq_sec_src(void);               /* the section whose loops play: FL.sec itself, or the one it is the same as */
 int fl_seq_sec_back(void);              /* SEQ and HOME held would now give the other sections their loops back */
+int fl_seq_chain_building(void);        /* SEQ is held and sections tapped in it: how many (the chain being made) */
+const uint8_t *fl_seq_chain_new(void);  /* and which */
+int fl_seq_sec_bars(void);              /* once round the section that plays, in bars (a chain moves on after it) */
 int fl_seq_click_on(void);              /* the metronome sounds now */
 /* the note editor's four values as the screen names them (k 0..3: NOTE, START, LENGTH or LEVEL, PITCH or DRUM or
  * CHORD); buf: 16 bytes */
@@ -164,4 +173,5 @@ const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15
 /* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
 int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
-#define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8))
+#define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
+                     4 + FL_CHAIN)

@@ -284,14 +284,40 @@ int main(int argc, char **argv)
         shot("sections-held");
         add(world, 1, FL_B_SEQ, 0);
         run_ms(100);
+        add(world, 1, FL_B_SEQ, 1);      /* SEQ held, A B A C tapped: a chain */
+        for (i = 0; i < 4; i++) {
+            static const int CB[4] = {FL_B_SEL, FL_B_ENV, FL_B_SEL, FL_B_LFO};
+            add(world + (0.1 + 0.15 * i) * FL_SR, 1, CB[i], 1);
+            add(world + (0.15 + 0.15 * i) * FL_SR, 1, CB[i], 0);
+        }
+        run_ms(800);
+        shot("chain-held");
+        add(world, 1, FL_B_SEQ, 0);
+        run_ms(100);
+        run_to((FL.tick / FL_BAR + 1) * FL_BAR + 600);
+        shot("chain");
+        tap(FL_B_SEQ);                   /* SEQ tapped: the chain lets go */
     }
+
+    /* each sound its own creature: other sounds for the bass and the chords */
+    tap(FL_B_ENV);
+    turn(FL_E_PRESET, 5);
+    tap(FL_B_LFO);
+    turn(FL_E_PRESET, 9);
+    run_ms(600);
+    shot("other-sounds");
+    turn(FL_E_PRESET, -9);
+    tap(FL_B_ENV);
+    turn(FL_E_PRESET, -5);
 
     /* the setup page */
     tap(FL_B_GLO);
     turn(FL_E_SELECT, 2);
+    turn(FL_E_K2, -3);                   /* the setup page's knobs: the levels */
     fl_view_stats(31, 0);
     run_ms(200);
     shot("setup");
+    turn(FL_E_K2, 3);
     tap(FL_B_GLO);
 
     /* stopped, then a new song */

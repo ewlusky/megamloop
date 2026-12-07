@@ -11,12 +11,13 @@ A creature is drawn once; the code turns the same drawing into its moods:
   m  the open mouth   (quiet: body)       n  the closed mouth's line (singing: open mouth)
   t  teeth, o the lower beak              (only while singing; quiet: body)
   x y  the creature's two accent colours  w  white
+  g r h  a hat's gold, red and felt         l q  a leaf's green, a pink
 """
 import sys, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE.parent / "app" / "fl_art.h"
-LETTERS = ".kabcepmnwxytogrh"
+LETTERS = ".kabcepmnwxytogrhlq"
 
 FONT = {
     ' ': "...../...../...../...../...../...../.....",
@@ -389,6 +390,49 @@ kggggggggggk
 """]
 
 
+# what each sound's creature wears on its head (sound 1 of a part: nothing; see fl_view.c): drawn on its head's middle
+ORNAMENTS = ["""
+.kkk.
+kxxxk
+kxwxk
+.kkk.
+..k..
+..k..
+""", """
+.k.k.k.
+kykykyk
+kyyyyyk
+""", """
+.kk..kk.
+kllkkllk
+.kllllk.
+...kk...
+...kk...
+""", """
+..k..
+.kwk.
+.kgk.
+kwwwk
+kgggk
+""", """
+kk.....kk
+kqqk.kqqk
+kqqqkqqqk
+kqqk.kqqk
+kk.....kk
+""", """
+kkkk.kkkk
+kyyykxxxk
+kkkkkkkkk
+...kxk...
+..kxxxk..
+""", """
+.kkkkkkk.
+kgg...ggk
+.kkkkkkk.
+"""]
+
+
 def body_top(text):
     """the first row of a creature that is mostly body: where a hat sits"""
     r = rows(text)
@@ -448,6 +492,8 @@ def main():
     sprites = [("EGG", EGG), ("EGG_CRACK", EGG_CRACK)]
     for i, t in enumerate(HATS):
         sprites.append((f"HAT{i + 1}", t))
+    for i, t in enumerate(ORNAMENTS):
+        sprites.append((f"ORN{i + 1}", t))
     for name, set_ in (("DRUMS", DRUMS), ("BASS", BASS), ("CHORDS", CHORDS), ("LEAD", LEAD)):
         for i, t in enumerate(set_):
             sprites.append((f"{name}{i + 1}", t))
@@ -471,7 +517,7 @@ def main():
     for i, ch in enumerate(LETTERS):
         nm = {".": "NONE", "k": "INK", "a": "BODY", "b": "SHADE", "c": "LIGHT", "e": "EYE", "p": "PUPIL", "m": "MOUTH",
               "n": "LIP", "w": "WHITE", "x": "ACC1", "y": "ACC2", "t": "TEETH", "o": "BEAK", "g": "GOLD", "r": "RED",
-              "h": "FELT"}[ch]
+              "h": "FELT", "l": "LEAF", "q": "PINK"}[ch]
         o.append(f"#define FL_PX_{nm} {i}")
     for name, text in sprites:
         r = rows(text)
@@ -484,6 +530,8 @@ def main():
         o.append(f"    {{FL_SPR_{name}1, FL_SPR_{name}2, FL_SPR_{name}3}},")
     o.append("};")
     o.append("static const uint8_t *const FL_HAT[4] = {FL_SPR_HAT1, FL_SPR_HAT2, FL_SPR_HAT3, FL_SPR_HAT4};")
+    o.append(f"#define FL_NORN {len(ORNAMENTS) + 1}")
+    o.append("static const uint8_t *const FL_ORN[FL_NORN] = {0, " + ", ".join(f"FL_SPR_ORN{i + 1}" for i in range(len(ORNAMENTS))) + "};")
     o.append("static const uint8_t FL_HAT_Y[4][3] = {     /* the row of each creature a hat sits on */")
     for set_ in (DRUMS, BASS, CHORDS, LEAD):
         o.append("    {" + ", ".join(str(body_top(t)) for t in set_) + "},")
@@ -506,6 +554,8 @@ def main():
     o.append("#define FL_COL_HATGOLD FL_C(0x%04Xu)" % c565(0xFFC93C))
     o.append("#define FL_COL_HATRED FL_C(0x%04Xu)" % c565(0xE23A4F))
     o.append("#define FL_COL_FELT FL_C(0x%04Xu)" % c565(0x3C3F5C))
+    o.append("#define FL_COL_LEAF FL_C(0x%04Xu)" % c565(0x6BD66B))
+    o.append("#define FL_COL_PINK FL_C(0x%04Xu)" % c565(0xFF8FB8))
     o.append("static const uint16_t FL_PARTCOL[4][5] = {     /* body, shade, light, accent 1, accent 2 */")
     for p in PARTS:
         o.append("    {" + ", ".join(f"FL_C(0x{c565(v):04X}u)" for v in p) + "},")

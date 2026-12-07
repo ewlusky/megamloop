@@ -238,7 +238,7 @@ static void song_store(int now)          /* now: the host asks (VIBE_EV_SAVE); e
 }
 
 /* =============================================================== the controls (control flow) === */
-static int shift, help, ui_part;
+static int shift, help, ui_part, k6_down;
 static int WK[FL_NFXKEY];                /* effect key 0..15: the FM-1 key it is */
 static float acc[VE_COUNT];
 static uint8_t pad_on[16], fkind[6], key_on[VIBE_KEYS];
@@ -318,6 +318,10 @@ static void fkey(int k, int d)           /* F1-F3 the sections A-C, F4 the fill;
         return;
     }
     if (k < 4) {
+        if (k6_down) {                   /* K6 held: F1-F3 in turn are a chain (SEQ is already down) */
+            btn(FL_B_SEL + k, d);
+            return;
+        }
         if (d) {
             btn(FL_B_SEQ, 1);
             btn(FL_B_SEL + k, 1);
@@ -433,7 +437,10 @@ void vibe_on_event(const vibe_event *e)
         case VB_K3: k3(e->down); break;
         case VB_K4: btn(FL_B_ARP, e->down); break;
         case VB_K5: btn(FL_B_FX, e->down); break;
-        case VB_K6: btn(FL_B_SEQ, e->down); break;
+        case VB_K6:
+            k6_down = e->down != 0;
+            btn(FL_B_SEQ, e->down);
+            break;
         default:
             if (e->id >= VB_F1 && e->id <= VB_F6)
                 fkey(e->id - VB_F1, e->down);
@@ -546,11 +553,13 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "K1 KEEP", "last pass: a loop",
     "K1 HELD", "edit the notes",
     "K2 SETUP", "key, scale, meter",
+    "SETUP + ENC 1-4", "the four levels",
     "K3 TAPE", "loop IN 1; held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "band; held: off",
     "K5 FX HELD", "16 effects on keys",
     "K6 SEQ", "tap: other section",
+    "K6 HELD + F1-F3", "a chain, in turn",
     "RETURN", "free; 2 s: new song",
 };
 static void lights(void)
@@ -715,10 +724,8 @@ static void draw_values(void)
                 nm = "LOCK";
                 val = FL.fx_latch >> key & 1u ? "LOCKED" : "FREE";
             }
-        } else if (FL.setup) {
-            nm = c == 0 ? "A: ROW" : c == 1 ? "B: VALUE" : "";
-            val = c == 0 ? fl_seq_set_name(FL.setup_row) : c == 1 ? fl_seq_set_value(FL.setup_row, b) : "";
-        } else if (FL.fx_layer) {        /* FX held: the four parts' levels */
+        } else if (FL.setup || FL.fx_layer) {    /* the setup page, or FX held: the four parts' levels (A and B
+                                                    are the setup's row and value, shown in the picture) */
             nm = PART[c];
             v = (float)FL.level[c] / 32.0f;
         } else {

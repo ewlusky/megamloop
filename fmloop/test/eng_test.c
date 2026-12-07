@@ -308,7 +308,7 @@ int main(int argc, char **argv)
     static const char *PN[4] = {"drums", "bass", "chords", "lead"};
     static const int NOTE[4] = {0, 45, 57, 69};
     /* how loud each part's sounds are meant to be alone, dB (one bass or lead note, a chord of four), and each drum's peak */
-    static const double TARGET[4] = {0, -15.0, -17.0, -16.0};
+    static const double TARGET[4] = {0, -12.0, -17.0, -16.0};   /* (the bass 3 dB up in 1.6: Evan found it too quiet) */
     static const double DTARGET[FL_NDRUM] = {-8, -8, -8, -9, -12, -17, -17, -18, -10, -10, -10, -14, -13, -12, -13, -10};
     FILE *cal = getenv("FL_CAL") ? fopen(getenv("FL_CAL"), "w") : 0;
     int part, i, k;
@@ -642,48 +642,79 @@ int main(int argc, char **argv)
         }
     }
 
-    /* ---- the lead as a Mega Man lead: a late vibrato, a slide into each note, a tremolo past halfway ---- */
+    /* ---- the lead as the PO-128's: KNOB 1 how late the vibrato comes, KNOB 2 how deep, KNOB 3 how notes slide ---- */
     {
         const int S = FL_SR;
         double c;
+#define SLIDE_AT(x) (((x) + 0.5f) / 6.0f)                           /* SLIDE's knob: OFF SCOOP LEGATO STEPS FALL ALWAYS */
         fl_eng_init();
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
-        fl_eng_knob(FL_LEAD, 3, 0.0f);                              /* but no echo: its copies would cross the line too */
+        check(!strcmp(fl_eng_knob_name(FL_LEAD, 0), "VIB WAIT"), "KNOB 1 is VIB WAIT", "HERO knobs", 0, 0);
         fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
-        render(buf, S * 2);                                          /* held two seconds: the slide counts from its end */
-        c = stray(buf, 0.03, 0.14, 72);
+        render(buf, S * 2);
+        c = stray(buf, 0.03, 0.45, 72);
         check(fabs(c) < 6, "cents astray before the vibrato arrives", "HERO late vibrato", c, 6);
-        c = stray(buf, 0.40, 1.10, 72);
+        c = stray(buf, 0.75, 1.40, 72);
         check(fabs(c) > 30 && fabs(c) < 60, "the vibrato's widest swing in cents", "HERO late vibrato", c, 45);
-        printf("lead: HERO's vibrato swings %.0f cents once it arrives\n", fabs(c));
-        c = swing(buf, 0.60, 1.15);
-        check(c < 1.5, "the level's swing in dB with the vibrato halfway", "HERO no tremolo", c, 1.5);
-        fl_eng_note_off(FL_LEAD, 72, 0);
-        render(buf, S / 10);
-        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);                    /* a fifth up, a tenth of a second later */
+        printf("lead: HERO's vibrato waits half a second, then swings %.0f cents\n", fabs(c));
+        c = swing(buf, 0.75, 1.40);
+        check(c < 1.5, "the level's swing in dB with the vibrato as made", "HERO no tremolo", c, 1.5);
+        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);                    /* a fifth up, the first still held: LEGATO slides */
         render(buf, S / 5);
         c = stray(buf, 0.0, 0.012, 79);
-        check(c < -150, "cents below the new note at its start", "HERO slide", c, -150);
+        check(c < -150, "cents below the new note at its start", "HERO legato slide", c, -150);
         c = stray(buf, 0.10, 0.15, 79);
-        check(fabs(c) < 10, "cents astray once the slide is done", "HERO slide", c, 10);
-        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);                    /* legato: the same voice slides back down */
-        render(buf, S);
-        c = stray(buf, 0.08, 0.15, 72);
-        check(fabs(c) < 10, "cents astray after a legato slide, before the vibrato comes back", "HERO legato", c, 10);
-        c = stray(buf, 0.40, 0.95, 72);
-        check(fabs(c) > 30, "the vibrato's swing after a legato slide", "HERO legato", c, 30);
+        check(fabs(c) < 10, "cents astray once the slide is done", "HERO legato slide", c, 10);
+        fl_eng_note_off(FL_LEAD, 79, 0);
+        render(buf, S / 4);                                          /* (the last note's tail gone, or it crosses the line) */
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);                    /* after a gap: LEGATO starts clean */
+        render(buf, S / 5);
+        c = stray(buf, 0.0, 0.03, 72);
+        check(fabs(c) < 10, "cents astray at the start of a note after a gap", "HERO no slide when detached", c, 10);
         fl_eng_note_off(FL_LEAD, 72, 0);
-        render(buf, S * 2);                                          /* a rest of two seconds */
-        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);
+        fl_eng_knob(FL_LEAD, 2, SLIDE_AT(1));                       /* SCOOP: up into every note */
+        check(!strcmp(fl_eng_knob_word(FL_LEAD, 2), "SCOOP"), "KNOB 3 says SCOOP", "HERO scoop", 0, 0);
         render(buf, S / 10);
-        c = stray(buf, 0.0, 0.03, 79);
-        check(fabs(c) < 10, "cents astray at the start of a note after a long rest", "HERO no slide after a rest", c, 10);
+        fl_eng_note_on(FL_LEAD, 76, 0.9f, 0, 0);
+        render(buf, S / 5);
+        c = stray(buf, 0.0, 0.012, 76);
+        check(c < -100 && c > -260, "cents below the note at its start", "HERO scoop", c, -100);
+        c = stray(buf, 0.10, 0.15, 76);
+        check(fabs(c) < 10, "cents astray once the scoop is done", "HERO scoop", c, 10);
+        fl_eng_knob(FL_LEAD, 2, SLIDE_AT(3));                       /* STEPS: a held note to the next in half steps */
+        fl_eng_note_on(FL_LEAD, 84, 0.9f, 0, 0);
+        render(buf, S / 4);
+        c = stray(buf, 0.0, 0.012, 84);
+        check(c < -300, "cents below the new note at its start", "HERO steps", c, -300);
+        c = stray(buf, 0.16, 0.22, 84);
+        check(fabs(c) < 10, "cents astray once the steps are done", "HERO steps", c, 10);
+        fl_eng_all_off(FL_LEAD);
+        fl_eng_knob(FL_LEAD, 2, SLIDE_AT(4));                       /* FALL: let go, the note falls away */
+        render(buf, S / 5);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S / 2);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        render(buf, S / 4);
+        c = stray(buf, 0.05, 0.09, 72);
+        check(c < -150, "cents below the note soon after it is let go", "HERO fall", c, -150);
+        fl_eng_knob(FL_LEAD, 2, SLIDE_AT(5));                       /* ALWAYS: from the last note, even after a gap */
+        render(buf, S);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S / 5);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        render(buf, S / 4);
+        fl_eng_note_on(FL_LEAD, 79, 0.9f, 0, 0);
+        render(buf, S * 3 / 10);
+        c = stray(buf, 0.0, 0.012, 79);
+        check(c < -500, "cents below the new note at its start", "HERO always", c, -500);
+        c = stray(buf, 0.22, 0.28, 79);
+        check(fabs(c) < 10, "cents astray once the slide is done", "HERO always", c, 10);
         fl_eng_note_off(FL_LEAD, 79, 0);
         fl_eng_knob(FL_LEAD, 1, 1.0f);                               /* the vibrato knob all the way: a tremolo too */
         render(buf, S * 2);
         fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
-        render(buf, S * 6 / 5);
-        c = swing(buf, 0.60, 1.15);
+        render(buf, S * 13 / 10);
+        c = swing(buf, 0.75, 1.25);
         check(c > 4, "the level's swing in dB with the vibrato knob all the way", "HERO tremolo", c, 4);
         printf("lead: with KNOB 2 all the way the level swings %.1f dB\n", c);
         fl_eng_knob(FL_LEAD, 1, 0.0f);
@@ -696,8 +727,17 @@ int main(int argc, char **argv)
         check(fabs(c) < 6, "cents astray with KNOB 2 and KNOB 3 to the left", "HERO plain", c, 6);
         c = swing(buf, 0.60, 0.95);
         check(c < 1.0, "the level's swing in dB with KNOB 2 to the left", "HERO plain", c, 1.0);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        fl_eng_knob(FL_LEAD, 1, 0.5f);
+        fl_eng_knob(FL_LEAD, 0, 0.0f);                               /* VIB WAIT to the left: the vibrato at once */
+        render(buf, S);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S / 2);
+        c = stray(buf, 0.10, 0.40, 72);
+        check(fabs(c) > 30, "the vibrato's swing in cents soon after the note starts", "HERO no wait", c, 30);
         fl_eng_all_off(FL_LEAD);
         render(buf, S);
+#undef SLIDE_AT
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
