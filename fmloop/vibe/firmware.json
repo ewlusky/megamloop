@@ -2,7 +2,7 @@
   "name": "FMLOOP",
   "version": "2.2.0",
   "author": "Evan",
-  "description": "A chiptune loop station with a band that plays along: four parts as pixel creatures that grow and earn hats, every sound with four knobs of its own (chip and Mega Drive FM), a chord synth whose keys light up what fits, thirty-six chord progressions, sections A B C with fills, odd meters, a Mega Man lead, a note editor, sixteen punch-in effects you can lock, and a TAPE that loops your guitar or voice from IN 1 in time with the band.",
+  "description": "A chiptune loop station with a band that plays along: four parts as pixel creatures, a creature for every sound, that grow and earn hats; every sound with four knobs of its own that it keeps, from chip voices to thirty four-operator Mega Drive FM sounds; a PO-128 style lead with six ways to slide; a chord synth whose keys light up what fits; thirty-six chord progressions; sections A B C with fills, chained like a Pocket Operator; odd meters; a note editor; sixteen punch-in effects, each with its own picture; and a TAPE that loops your guitar or voice from IN 1 in time with the band.",
   "license": "MIT",
   "touch": "drag",
   "stage": {
