@@ -532,7 +532,8 @@ static float beat_pos, beat_inc;         /* the clock, in beats, and its step a 
 static float bus[FL_NPART][CH];
 /* W_OPN: how far each of the chip's 64 envelope rates moves in a chunk. The chip steps its envelopes 17,756 times a
  * second (its 53,267 Hz rate over three), in 1024 steps of 3/32 dB down to 96 dB; rate r = 4q + s moves (4 + s) x 2^(q-14)
- * steps a tick. A decay adds that; an attack takes away a sixteenth of what is left each step, so it falls as a curve. */
+ * steps a tick. A decay adds that; an attack takes away a sixteenth of what is left each step, so it falls as a curve.
+ * (Measured against Nuked-OPN2, a model of the chip gate by gate: tools/opn_check.) */
 #define OPN_TPC (17755.6f / CTL_RATE)    /* the chip's envelope ticks a chunk: 12.9 */
 static float opn_dec[64], opn_att[64];
 static float opn_exp[65];                /* 2^(-i/64): an attenuation's level, a sixty-fourth of 6 dB at a time */
@@ -964,7 +965,7 @@ void fl_eng_init(void)
         for (; q > 14; q--)
             inc *= 2.0f;
         opn_dec[i] = i < 2 ? 0.0f : inc * OPN_TPC;
-        opn_att[i] = i < 2 ? 1.0f : i >= 62 ? 0.0f : exp_neg(inc * (1.0f / 16.0f) * OPN_TPC);
+        opn_att[i] = i < 2 ? 1.0f : i >= 62 ? 0.0f : exp_neg(inc * 0.064539f * OPN_TPC);   /* (15/16 a step) */
     }
     opn_exp[0] = 1.0f;
     for (i = 1; i <= 64; i++)
@@ -1529,9 +1530,11 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
         if (v->stage == 2 && v->ost[k] != 3)
             v->ost[k] = 3;
         switch (v->ost[k]) {
-        case 0: {
+        case 0: {                        /* (the chip rounds each step of an attack up, a whole step at the least:
+                                            on average half a step more than a sixteenth, so what falls as a curve
+                                            is u + 9, and an attack ends as the chip's does, not crawling at the top) */
             int r = opn_rate(o[O_AR], ks);
-            u *= opn_att[r];
+            u = (u + 9.0f) * opn_att[r] - 9.0f;
             if (u < 0.5f) {
                 u = 0.0f;
                 v->ost[k] = 1;
