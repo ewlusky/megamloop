@@ -8,6 +8,9 @@
  * block), so the time from finger to sound is the same for every press instead of depending on where in the block it
  * fell. A recorded note is then stored where the player heard it: the clock's place minus lat_ms. */
 #include "fl_seq.h"
+#include "db_dice.h"                    /* dicebox (ewlusky/fingerpaint dicebox/, copies checked by dicebox-check.sh): */
+#include "db_ear.h"                     /* the dice, the ear that learns a loop, the form that holds and returns */
+#include "db_form.h"
 
 void *memset(void *, int, size_t);    /* (the FM-1's firmware has memset and memcpy, and no memmove) */
 void *memcpy(void *, const void *, size_t);
@@ -623,10 +626,149 @@ static void fire(int part, fl_ev *e)
         break;
     }
 }
+/* ------------------------------------------------------------- IMPROVISE --- */
+/* A part improvises on its own loop (the DICE page: KNOB 1..4, 0..FL_IMP_MAX). Each time round the loop is a block of
+ * HOLD passes with a variation number (dicebox FORM): 0, the loop as it was played, on the first block and on every
+ * RETURN-th, and now and then one heard a little before (deja vu); otherwise a new one. In a variation each note of
+ * the loop, at its place and with its length, may become another note of the same loop: the one the player put after
+ * the notes that have just sounded (dicebox EAR, a variable-order Markov model read straight from the loop: no table,
+ * nothing to keep), and of those, one that was played at that place in the beat, and over BASS and LEAD, one that
+ * belongs to the chord that sounds. The bass, the chords and the lead then go on from there, the player's notes in
+ * the player's order, until the ear is asked again (as Pachet's Continuator does): so every two notes in a row are
+ * two the player played in a row, and the rhythm is the loop's own. The drums ask for each hit on its own, a drum the
+ * player put on that sixteenth. IMPROVISE sets how often the ear is asked (1 a note in a hundred, 5 a quarter of
+ * them, 10 every one) and how freely it joins the player's phrases; at 0 it never is: the loop, note for note. Every choice is a roll of (ROLL, part, variation, note): the
+ * same song and dice play the same, every time. */
+static const uint8_t IMP_HOLD[3] = {1, 2, 4};
+static const uint8_t IMP_RET[4] = {2, 4, 8, 0};         /* (0: the loop as played never comes back by itself) */
+static ear_hist imp_h[FL_NPART];        /* what each part has just sounded */
+static int32_t imp_pass[FL_NPART];      /* the time round that imp_v is for; -1: none yet */
+static uint8_t imp_v[FL_NPART];         /* its variation (folded into eight bits for the picture), 0 as played */
+static uint32_t imp_var_n[FL_NPART];
+static uint16_t imp_cur[FL_NPART];      /* the loop's note the part goes on from (not the drums) */
+
+static void dice_home(void)             /* the DICE page as a new song has it: nobody improvises */
+{
+    memset(FL.imp, 0, sizeof FL.imp);
+    FL.dice = 1;
+    FL.hold = 0;
+    FL.ret = 1;
+}
+static uint32_t imp_lane(int part) { return dice_lane(FL.dice, 0x494D5052u + (uint32_t)part); }
+static uint32_t imp_var(int part, int32_t pass)
+{
+    return form_var(imp_lane(part), form_block((uint32_t)pass, IMP_HOLD[FL.hold % 3]), IMP_RET[FL.ret & 3], 16384u, 4u);
+}
+static int imp_on(int part)             /* it may improvise now: an amount, a loop, and nobody working on it */
+{
+    const fl_track *T = &FL.tr[part];
+    return FL.imp[part] && T->bars && !T->rec && !(FL.edit && FL.part == part);
+}
+int fl_seq_imp_now(int part)
+{
+    return part >= 0 && part < FL_NPART && FL.run == 2 && imp_on(part) && imp_pass[part] >= 0 ? imp_v[part] : 0;
+}
+
+typedef struct {
+    const fl_track *T;
+    int part, step;                     /* the sixteenth of the bar the note to be changed falls on */
+} imp_ctx;
+static int imp_step(int32_t at) { return (int)(((at + FL_STEP / 2) % FL.bar) / FL_STEP); }
+static uint32_t imp_weigh(void *ctx, int place)
+{
+    const imp_ctx *q = (const imp_ctx *)ctx;
+    const fl_ev *e = &q->T->ev[place];
+    int st = imp_step(e->at);
+    uint32_t w;
+    if (e->flags & FL_EV_HIDE)          /* (taken back: not the player's any more) */
+        return 0;
+    if (q->part == FL_DRUMS)            /* a drum keeps to where the player put drums: the same sixteenth of the bar */
+        return st == q->step ? 256u : 8u;
+    w = st % 4 == q->step % 4 ? 160u : 40u;          /* the same place in the beat */
+    if ((q->part == FL_BASS || q->part == FL_LEAD) && FL.chord_on &&
+        (FL.chord.pcs >> (fl_map_note(e->note, FL.key, FL.scale, FL.in_key) % 12) & 1u))
+        w += 96u;                       /* in the chord that sounds */
+    return w;
+}
+/* the note x (at its own place, its own length) becomes the loop's note y */
+static void imp_take(int part, fl_ev *x, const fl_ev *y)
+{
+    x->note = y->note;
+    if (part == FL_DRUMS)                /* a drum comes with how hard it was played */
+        x->vel = y->vel;
+    else if (part == FL_CHORDS) {        /* a chord with its changes (some ride in vel's top bit) */
+        x->vel = (uint8_t)((x->vel & 127u) | (y->vel & 128u));
+        x->flags = (uint8_t)((x->flags & ~FL_EV_MODS) | (y->flags & FL_EV_MODS));
+    }
+}
+/* note i of the part's loop, this time round: as played, or the ear's */
+static void fire_imp(int part, int i, int32_t pass)
+{
+    fl_track *T = &FL.tr[part];
+    fl_ev *e = &T->ev[i], x;
+    ear_corpus c;
+    uint32_t v, amt;
+    if (e->flags & (FL_EV_HIDE | FL_EV_SKIP)) {
+        fire(part, e);
+        return;
+    }
+    if (!imp_on(part)) {
+        imp_pass[part] = -1;
+        fire(part, e);
+        return;
+    }
+    c.sym = &T->ev[0].note;
+    c.stride = (uint16_t)sizeof(fl_ev);
+    c.n = T->n;
+    c.loop = 1;
+    if (imp_pass[part] != pass) {        /* a new time round: its variation, and the ear hears the loop's end before */
+        v = imp_var(part, pass);
+        imp_pass[part] = pass;
+        imp_var_n[part] = v;
+        imp_v[part] = (uint8_t)(v ? 1u + (v - 1u) % 255u : 0u);
+        ear_prime(&imp_h[part], &c, i);
+        imp_cur[part] = (uint16_t)i;
+    }
+    v = imp_var_n[part];
+    amt = FL.imp[part] > FL_IMP_MAX ? FL_IMP_MAX : FL.imp[part];
+    x = *e;
+    if (v && part != FL_DRUMS) {         /* the note the part goes on to: the one after the last it took */
+        int j = imp_cur[part] % T->n, k;
+        for (k = 0; k < T->n && (T->ev[j].flags & FL_EV_HIDE); k++)
+            j = (j + 1) % T->n;
+        imp_take(part, &x, &T->ev[j]);
+        imp_cur[part] = (uint16_t)(j + 1);
+    } else
+        imp_cur[part] = (uint16_t)(i + 1);
+    if (v && dice_hit(imp_lane(part) ^ 0x41534Bu, v, (uint32_t)i, amt * amt * 65536u / (FL_IMP_MAX * FL_IMP_MAX))) {
+        imp_ctx q;
+        ear_ask a;
+        int j;
+        q.T = T;
+        q.part = part;
+        q.step = imp_step(e->at);
+        a.lane = imp_lane(part) ^ 0x454152u;
+        a.a = v;
+        a.b = (uint32_t)i;
+        a.freedom = amt * 32768u / FL_IMP_MAX;       /* (at most a half: two notes in a row are always the player's) */
+        a.avoid = part == FL_DRUMS ? -1 : x.note;    /* a melody's change is a change; a drum may stay what it was */
+        a.weigh = imp_weigh;
+        a.ctx = &q;
+        j = ear_pick(&c, &imp_h[part], &a);
+        if (j >= 0) {
+            imp_take(part, &x, &T->ev[j]);
+            if (part != FL_DRUMS)
+                imp_cur[part] = (uint16_t)(j + 1);
+        }
+    }
+    fire(part, &x);
+    ear_hear(&imp_h[part], x.note);
+}
+
 static void track_run(int part, int32_t t0, int32_t dt)
 {
     fl_track *T = &FL.tr[part];
-    int32_t len, p0, p1;
+    int32_t len, p0, p1, pass;
     if (!T->bars) {
         int want = loop_want();
         if (T->rec == 2 && (t0 + dt - T->origin >= maxbars() * FL.bar ||     /* as long as a loop can be */
@@ -644,17 +786,19 @@ static void track_run(int part, int32_t t0, int32_t dt)
     len = (int32_t)T->bars * FL.bar;
     p0 = t0 % len;
     p1 = p0 + dt;
+    pass = t0 / len;
     if (T->done != p0)
         seek(T, p0);
     for (;;) {
         int32_t end = p1 < len ? p1 : len;
         while (T->next < T->n && (int32_t)T->ev[T->next].at < end) {
-            fire(part, &T->ev[T->next]);
+            fire_imp(part, T->next, pass);
             T->next++;
         }
         if (p1 < len)
             break;
         p1 -= len;
+        pass++;
         T->next = 0;
         if (T->rec == 3) {               /* round again: what is played now is a new layer */
             T->fresh = 1;
@@ -692,6 +836,19 @@ static int band_note(char what, int lo)
     default: return n;
     }
 }
+/* WANDER and WANDER FAR (the last two progressions) walk a new way each time round, as the DICE page's ROLL, HOLD and
+ * RETURN say: the walk of variation 0 first and on every RETURN-th time, now and then one heard a little before */
+static uint32_t wander_sig = 0xFFFFFFFFu;
+static void wander(int32_t pass)
+{
+    uint32_t lane = dice_lane(FL.dice, 0x57414E44u), v, sig;
+    v = pass < 0 ? 0u : form_var(lane, form_block((uint32_t)pass, IMP_HOLD[FL.hold % 3]), IMP_RET[FL.ret & 3], 16384u, 4u);
+    sig = v * 0x9E3779B1u ^ (uint32_t)FL.dice << 16 ^ (uint32_t)FL.key << 8 ^ FL.scale;
+    if (sig != wander_sig) {
+        wander_sig = sig;
+        fl_prog_walk(FL.key, FL.scale, lane, v);
+    }
+}
 static void band(int32_t t0, int32_t dt)
 {
     const fl_prog *pr = fl_prog_get(FL.prog);
@@ -699,6 +856,8 @@ static void band(int32_t t0, int32_t dt)
     int32_t t1 = t0 + dt, k;
     if (dt <= 0)
         return;
+    if (fl_prog_wander(FL.prog))         /* (before its chord is read: the walk of the time round that this step ends in) */
+        wander((t1 - 1) / fl_prog_ticks(pr, FL.meter));
     if (pr->n) {                         /* the chord of the last tick of this step: when a chord's first tick lies inside
                                             the step, the chord is there before the bass and the lead play on it */
         int32_t c = (t1 - 1) % fl_prog_ticks(pr, FL.meter), end;
@@ -803,6 +962,7 @@ static void start_reset(void)
         FL.tr[p].done = -1;
         ring_w[p] = 0;
         memset(ring[p], 0, sizeof ring[p]);
+        imp_pass[p] = -1;
     }
     chord_end(1);
     chord_end(2);
@@ -855,6 +1015,7 @@ static void section_go(int s, int32_t at)
     for (p = 0; p < FL_NPART; p++) {
         FL.tr[p].done = -1;
         ring_w[p] = 0;
+        imp_pass[p] = -1;
     }
     if (FL.rec) {
         arm(&FL.tr[FL.part]);
@@ -1673,8 +1834,8 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
         if (FL.seq_held)
             bfired |= 1u << FL_B_SEQ;
         break;
-    case FL_B_GLO:
-        FL.setup ^= 1;
+    case FL_B_GLO:                       /* the main page, SETUP, DICE, and round again */
+        FL.setup = (uint8_t)((FL.setup + 1) % 3);
         break;
     case FL_B_OCTDN:
     case FL_B_OCTUP:
@@ -1808,6 +1969,10 @@ static void holds(uint32_t now, int32_t heard)
                 FL.tr[FL.part].style = 0;
             }
             say(FL_MSG_STYLE);
+        } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 2) {  /* DICE: every part plays its loop as played */
+            bfired |= 1u << b;
+            memset(FL.imp, 0, sizeof FL.imp);
+            say(FL_MSG_ASPLAYED);
         } else if (b == FL_B_HOME && t >= 2000u && !FL.setup) {   /* (on SETUP, HOME is BACK only: a long press
                                                              * there must not wipe the song) */
             bfired |= 1u << b;
@@ -1884,6 +2049,14 @@ static void set_change(int row, int d)
         break;
     case FL_SET_PARTY: FL.party = (uint8_t)(d > 0); break;
     default: break;
+    }
+}
+static void dice_change(int row, int d)
+{
+    switch (row) {
+    case FL_DICE_ROLL: FL.dice = (uint8_t)((FL.dice - 1 + d % 99 + 99) % 99 + 1); break;     /* 1..99, round */
+    case FL_DICE_HOLD: FL.hold = (uint8_t)clampi(FL.hold + d, 0, 2); break;
+    default: FL.ret = (uint8_t)clampi(FL.ret + d, 0, 3); break;
     }
 }
 /* ------------------------------------------------------------ the note editor --- */
@@ -2167,6 +2340,17 @@ static void turn(int e, int d)
         edit_turn(e, d);
         return;
     }
+    if (FL.setup == 2) {                 /* DICE: the rows, and the four knobs the four parts' IMPROVISE */
+        if (e == FL_E_SELECT)
+            FL.dice_row = (uint8_t)clampi(FL.dice_row + d, 0, FL_NDICE - 1);
+        else if (e == FL_E_PRESET)
+            dice_change(FL.dice_row, d);
+        else if (e >= FL_E_K1) {
+            i = e - FL_E_K1;
+            FL.imp[i] = (uint8_t)clampi(FL.imp[i] + d, 0, FL_IMP_MAX);
+        }
+        return;
+    }
     if (FL.setup) {
         if (e == FL_E_SELECT)
             FL.setup_row = (uint8_t)clampi(FL.setup_row + d, 0, FL_NSET - 1);
@@ -2351,6 +2535,8 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
         }
     }
     holds(now_ms, FL.tick - lat_ticks);
+    if (fl_prog_wander(FL.prog) && FL.run != 2)     /* (stopped or counting in: the first walk, ready and on the screen) */
+        wander(0);
     for (i = 0; i < FL_NDRUM; i++)
         if (drum_t[i] && !--drum_t[i])
             FL.drum_lit &= (uint16_t)~(1u << i);
@@ -2453,16 +2639,23 @@ static char *putn(char *d, int v)
 }
 const char *fl_seq_set_name(int row)
 {
-    static const char *const N[FL_NSET] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK",
-                                           "CLICK LEVEL", "LATENCY", "HAT PARTY"};
-    return N[row < 0 || row >= FL_NSET ? 0 : row];
+    static const char *const N[FL_NSET + FL_NDICE] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP",
+                                                      "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
+                                                      "ROLL", "HOLD", "RETURN"};
+    return N[row < 0 || row >= FL_NSET + FL_NDICE ? 0 : row];
 }
+int fl_seq_row(void) { return FL.setup == 2 ? FL_NSET + FL.dice_row : FL.setup_row; }
 const char *fl_seq_set_value(int row, char *buf)
 {
     static const char *const Q[4] = {"OFF", "1/32", "1/16", "1/8"};
     static const char *const C[3] = {"OFF", "1 BAR", "2 BARS"};
     static const char *const K[3] = {"OFF", "AUTO", "ON"};
+    static const char *const H[3] = {"1 TIME ROUND", "2 TIMES ROUND", "4 TIMES ROUND"};
+    static const char *const R[4] = {"EVERY 2ND", "EVERY 4TH", "EVERY 8TH", "NEVER"};
     switch (row) {
+    case FL_NSET + FL_DICE_ROLL: putn(buf, FL.dice); return buf;
+    case FL_NSET + FL_DICE_HOLD: return H[FL.hold % 3];
+    case FL_NSET + FL_DICE_RETURN: return R[FL.ret & 3];
     case FL_SET_KEY: return fl_key_name(FL.key);
     case FL_SET_SCALE: return fl_scale_name(FL.scale);
     case FL_SET_METER: return fl_meter_get(FL.meter)->name;
@@ -2485,6 +2678,7 @@ const char *fl_seq_msg_text(char *buf)
     char *d;
     switch (FL.msg) {
     case FL_MSG_KEPT: return "KEPT!";
+    case FL_MSG_ASPLAYED: return "AS PLAYED";
     case FL_MSG_NOKEEP: return FL.run == 2 ? "NOTHING TO KEEP" : "PRESS PLAY FIRST";
     case FL_MSG_UNDO: return "TAKEN BACK";
     case FL_MSG_REDO: return "BACK AGAIN";
@@ -2683,6 +2877,10 @@ int fl_seq_save(uint8_t *b, int max)
     for (i = 0; i < FL.chain_n; i++)
         b[n++] = FL.chain[i];
     b[n++] = FL.party;
+    b[n++] = 'D'; b[n++] = 'I';                         /* the DICE page ("DI", from 1.7) */
+    for (p = 0; p < FL_NPART; p++)
+        b[n++] = FL.imp[p];
+    b[n++] = FL.dice; b[n++] = FL.hold; b[n++] = FL.ret;
     return n;
 }
 int fl_seq_load(const uint8_t *b, int len)
@@ -2706,6 +2904,7 @@ int fl_seq_load(const uint8_t *b, int len)
     fl_eng_knob_forget();                /* (the sounds' own knobs: the song's, or as made) */
     FL.chain_n = 0;
     FL.party = 1;
+    dice_home();                         /* (a song from before 1.7: its loops as played) */
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
     FL.sec = 0;
@@ -2796,6 +2995,15 @@ int fl_seq_load(const uint8_t *b, int len)
             FL.chain_at = 0;
             n += cnt;
             FL.party = b[n++] != 0;
+            if (n + 2 + FL_NPART + 3 <= len && b[n] == 'D' && b[n + 1] == 'I') {
+                n += 2;
+                for (p = 0; p < FL_NPART; p++)
+                    FL.imp[p] = b[n++] > FL_IMP_MAX ? 0 : b[n - 1];
+                FL.dice = b[n] >= 1 && b[n] <= 99 ? b[n] : 1;
+                FL.hold = b[n + 1] <= 2 ? b[n + 1] : 0;
+                FL.ret = b[n + 2] <= 3 ? b[n + 2] : 1;
+                n += 3;
+            }
         }
     }
     fx_apply();
@@ -2808,6 +3016,8 @@ void fl_seq_init(void)
 {
     int p, k;
     memset(&FL, 0, sizeof FL);
+    dice_home();
+    wander_sig = 0xFFFFFFFFu;
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
     FL.sec_own = 1;                      /* A; B and C are the same as it until something is changed in them */
@@ -2828,6 +3038,7 @@ void fl_seq_init(void)
         FL.level[p] = 22;
         FL.tr[p].oct = HOME_OCT[p];
         FL.tr[p].done = -1;
+        imp_pass[p] = -1;
         fl_eng_level(p, 22.0f / 32.0f);
     }
     FL.tempo = 120;

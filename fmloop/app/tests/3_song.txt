@@ -90,6 +90,21 @@ expect scale 1
 expect tempo 130
 wait 100
 shot 03-setup.png
+# GLO again: the DICE page. The four knobs are how far each part improvises on its loop; HOME held two seconds puts
+# all four back to 0, the loops as played
+tap GLO
+expect setup 2
+turn K4 3
+expect imp3 3
+turn PRESET 4
+expect dice 5
+wait 100
+shot 03-dice.png
+press HOME
+wait 2100
+release HOME
+expect imp3 0
+expect setup 2
 tap GLO
 expect setup 0
 # stop; a few seconds of quiet later the song is in the flash

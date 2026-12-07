@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../app/fl_seq.h"
+#include "../app/db_harm.h"
 
 #define BLOCK 256
 void fl_eng_dump(void);
@@ -129,10 +130,17 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length as 1.6 wrote it: without the DICE page ("DI") that 1.7 adds at the end */
+static int pre17(const uint8_t *b, int n)
+{
+    int j = n - (2 + FL_NPART + 3);
+    return j >= 0 && b[j] == 'D' && b[j + 1] == 'I' ? j : -1;
+}
 /* the song's length as 1.5 wrote it: without what 1.6 adds at the end (the sounds' own knobs "KN", the chain "CH") */
 static int pre16(const uint8_t *b, int n)
 {
     int j, c;
+    n = pre17(b, n);
     for (j = n - 7; j >= 0; j--)
         if (b[j] == 'K' && b[j + 1] == 'N') {
             c = j + 3 + 6 * b[j + 2];
@@ -917,7 +925,7 @@ static void setup_row(int row, int d)    /* the setup page: that row changed by 
     turn(FL_E_SELECT, -20);
     turn(FL_E_SELECT, row);
     turn(FL_E_PRESET, d);
-    tap(FL_B_GLO);
+    tap(FL_B_HOME);                      /* (GLO again would open the DICE page: HOME is back) */
 }
 static void style_to(int part, const char *name)
 {
@@ -1501,6 +1509,260 @@ static void t_chain(void)
     }
 }
 
+/* ------------------------------------------------------------------ the DICE page: IMPROVISE and WANDER --- */
+/* a loop written straight into a part: n notes, one every `every` ticks, a take of its own */
+static void put_loop(int part, const uint8_t *notes, int n, int every, int bars)
+{
+    fl_track *T = &FL.tr[part];
+    int i;
+    memset(T->ev, 0, sizeof T->ev);
+    for (i = 0; i < n; i++) {
+        T->ev[i].at = (uint16_t)(i * every);
+        T->ev[i].len = (uint16_t)(every * 3 / 4);
+        T->ev[i].note = notes[i];
+        T->ev[i].vel = 100;
+        T->ev[i].take = 1;
+    }
+    T->n = (uint16_t)n;
+    T->bars = (uint8_t)bars;
+    T->takes = T->take = 1;
+    T->next = 0;
+    T->done = -1;
+}
+#define NPASS 16
+static uint8_t got_note[NPASS][64];     /* what the lead played, each time round */
+static int got_n[NPASS];
+static void collect(int part, int32_t len)
+{
+    int i;
+    memset(got_n, 0, sizeof got_n);
+    for (i = 0; i < nhd; i++) {
+        int pass = (int)((hd[i].tick + 120) / len);
+        if (hd[i].what != 0 || (hd[i].a >> 8) != part || pass < 0 || pass >= NPASS || got_n[pass] >= 64)
+            continue;
+        got_note[pass][got_n[pass]++] = (uint8_t)(hd[i].a & 255);
+    }
+}
+static int same_pass(int a, int b)
+{
+    return got_n[a] == got_n[b] && !memcmp(got_note[a], got_note[b], (size_t)got_n[a]);
+}
+static void play_passes(int32_t len)
+{
+    fl_eng_heard = hear_note;
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(NPASS * len + 100);
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+}
+static void t_dice(void)
+{
+    /* Ode to Joy's first two bars and a half on the lead, an eighth each (the white keys: in key, C major) */
+    static const uint8_t ODE[16] = {64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62, 60};
+    static uint8_t take[16], song[FL_SONG_MAX], was[NPASS][64];
+    int i, k, n, changed = 0, notes = 0, foreign = 0, steps = 0, theirs = 0, back = 1;
+    int32_t len = 2 * FL_BAR;
+    char buf[24];
+    printf("IMPROVISE: each part on its own loop, from the DICE page; 0 is the loop as played\n");
+    fresh();
+    for (i = 0; i < 16; i++)
+        take[i] = (uint8_t)fl_map_note(ODE[i], FL.key, FL.scale, FL.in_key);
+    put_loop(FL_LEAD, ODE, 16, 480, 2);
+    play_passes(len);
+    collect(FL_LEAD, len);
+    for (k = 0; k < NPASS; k++)
+        if (got_n[k] != 16 || memcmp(got_note[k], take, 16))
+            back = 0;
+    ok(back, "IMPROVISE 0: the loop as played, note for note, sixteen times round", back, 1);
+
+    /* GLO: SETUP, GLO again: DICE; KNOB 4 the lead's IMPROVISE */
+    tap(FL_B_GLO);
+    ok(FL.setup == 1, "GLO: the setup page", FL.setup, 1);
+    tap(FL_B_GLO);
+    ok(FL.setup == 2, "GLO again: the DICE page", FL.setup, 2);
+    is("its first row", fl_seq_set_name(fl_seq_row()), "ROLL");
+    turn(FL_E_K4, 6);
+    ok(FL.imp[FL_LEAD] == 6 && !FL.imp[FL_DRUMS], "KNOB 4: the lead improvises, 6", FL.imp[FL_LEAD], 6);
+    turn(FL_E_K1, -3);
+    ok(FL.imp[FL_DRUMS] == 0, "not below 0", FL.imp[FL_DRUMS], 0);
+    turn(FL_E_SELECT, 2);
+    is("the third row", fl_seq_set_value(fl_seq_row(), buf), "EVERY 4TH");
+    play_passes(len);
+    collect(FL_LEAD, len);
+    for (k = 0; k < NPASS; k++)
+        memcpy(was[k], got_note[k], 64);
+    ok(same_pass(0, 0) && got_n[0] == 16 && !memcmp(got_note[0], take, 16), "the first time round: the loop as played", got_n[0], 16);
+    for (k = 4; k < NPASS; k += 4)
+        ok(got_n[k] == 16 && !memcmp(got_note[k], take, 16), "RETURN EVERY 4TH: the loop as played comes back", k, 0);
+    for (k = 1; k < NPASS; k++) {
+        int prev = got_n[k - 1] ? got_note[k - 1][got_n[k - 1] - 1] : 0;
+        ok(got_n[k] == 16, "every note at its place: sixteen a time round", got_n[k], 16);
+        for (i = 0; i < got_n[k]; i++) {
+            int j, a = i ? got_note[k][i - 1] : prev, b = got_note[k][i], found = 0;
+            notes++;
+            changed += b != take[i];
+            for (j = 0; j < 16; j++)
+                found |= take[j] == b;
+            foreign += !found;
+            for (j = 0; j < 16 && k % 4; j++)         /* (in a variation: is the step from the note before one of the loop's?) */
+                if (take[j] == a && take[(j + 1) % 16] == b) {
+                    theirs++;
+                    break;
+                }
+            steps += k % 4 != 0;
+        }
+    }
+    printf("  IMPROVISE 6: %d of %d notes changed; every one of the loop; %d of %d two-note steps the player's\n", changed,
+           notes, theirs, steps);
+    ok(foreign == 0, "no note that is not in the loop", foreign, 0);
+    ok(changed * 100 >= notes * 15 && changed * 100 <= notes * 75, "some notes change, not all", changed * 100 / notes, 40);
+    ok(theirs * 100 >= steps * 95, "two notes in a row: the player's (95 % or more)", theirs * 100 / (steps ? steps : 1), 100);
+    play_passes(len);                    /* the same dice again: the same music */
+    collect(FL_LEAD, len);
+    for (k = 0, n = 1; k < NPASS; k++)
+        n &= got_n[k] == 16 && !memcmp(got_note[k], was[k], 16);
+    ok(n, "the same song and dice: the same improvising", n, 1);
+    turn(FL_E_SELECT, -5);
+    turn(FL_E_PRESET, 1);
+    ok(FL.dice == 2, "ROLL 2", FL.dice, 2);
+    play_passes(len);
+    collect(FL_LEAD, len);
+    for (k = 0, n = 0; k < NPASS; k++)
+        n += got_n[k] != 16 || memcmp(got_note[k], was[k], 16);
+    ok(n >= 6, "another ROLL: other variations", n, 9);
+
+    /* kept with the song, and a song of 1.6 opens with nobody improvising */
+    turn(FL_E_SELECT, 1);
+    turn(FL_E_PRESET, 1);                /* HOLD 2 TIMES ROUND */
+    ok(FL.hold == 1, "HOLD: 2 times round", FL.hold, 1);
+    n = fl_seq_save(song, sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.imp[FL_LEAD] == 6 && FL.dice == 2 && FL.hold == 1 && FL.ret == 1,
+       "the DICE page kept with the song", FL.imp[FL_LEAD], 6);
+    k = pre17(song, n);
+    ok(k > 0, "the song as 1.6 wrote it", k, n - 9);
+    fresh();
+    FL.imp[FL_BASS] = 4;
+    ok(fl_seq_load(song, k) == k && !FL.imp[FL_LEAD] && !FL.imp[FL_BASS] && FL.dice == 1 && FL.hold == 0 && FL.ret == 1,
+       "a song of 1.6: every part as played", FL.imp[FL_LEAD], 0);
+    ok(fl_seq_load(song, n) == n, "and 1.7's again", 0, 0);
+
+    /* HOME held two seconds on the DICE page: all four back to 0; HOME: back to the main page */
+    FL.imp[FL_DRUMS] = 3;
+    tap(FL_B_GLO);
+    tap(FL_B_GLO);
+    ok(FL.setup == 2, "the DICE page", FL.setup, 2);
+    hold(FL_B_HOME, 2100);
+    ok(!FL.imp[0] && !FL.imp[1] && !FL.imp[2] && !FL.imp[3], "HOME held: everything as played", FL.imp[FL_LEAD], 0);
+    is("and the screen says so", fl_seq_msg_text(buf), "AS PLAYED");
+    ok(FL.setup == 2 && FL.tr[FL_LEAD].bars == 2, "the page stays, and the song", FL.setup, 2);
+    tap(FL_B_GLO);
+    ok(FL.setup == 0, "GLO a third time: the main page", FL.setup, 0);
+    play_passes(len);
+    collect(FL_LEAD, len);
+    for (k = 0, back = 1; k < NPASS; k++)
+        back &= got_n[k] == 16 && !memcmp(got_note[k], take, 16);
+    ok(back, "after HOME held: the loop as played again", back, 1);
+
+    /* the drums: a groove of a bar, at full IMPROVISE. The kick keeps the one, the snare two and four */
+    {
+        static const uint8_t KIT[16] = {0, 5, 5, 2, 5, 0, 2, 5, 0, 5, 0, 2, 5, 2, 5, 5};   /* kick, hat, snare by sixteenth */
+        int one = 0, back4 = 0, bars = 0, hits = 0, moved = 0;
+        fresh();
+        put_loop(FL_DRUMS, KIT, 16, 240, 1);
+        FL.tr[FL_DRUMS].ev[3].note = 5; FL.tr[FL_DRUMS].ev[4].note = 2; FL.tr[FL_DRUMS].ev[6].note = 5;
+        FL.tr[FL_DRUMS].ev[11].note = 5; FL.tr[FL_DRUMS].ev[12].note = 2; FL.tr[FL_DRUMS].ev[13].note = 5;
+        FL.tr[FL_DRUMS].ev[7].note = 2;  /* (a ghost snare on the eighth sixteenth) */
+        FL.imp[FL_DRUMS] = FL_IMP_MAX;
+        fl_eng_heard = hear_note;
+        nhd = 0;
+        tap(FL_B_PLAY);
+        run_to(32 * FL_BAR + 100);
+        tap(FL_B_PLAY);
+        fl_eng_heard = 0;
+        for (k = 1; k < 32; k++) {
+            if (k % 4 == 0)
+                continue;
+            bars++;
+            for (i = 0; i < nhd; i++) {
+                int32_t at = hd[i].tick + 4 - k * FL_BAR;
+                if (hd[i].what != 1 || at < 0 || at >= FL_BAR)
+                    continue;
+                hits++;
+                if (at < 240 && hd[i].a == 0)
+                    one++;
+                if (((at >= 960 && at < 1200) || (at >= 2880 && at < 3120)) && hd[i].a == 2)
+                    back4++;
+                if (hd[i].a != FL.tr[FL_DRUMS].ev[at / 240].note)
+                    moved++;
+            }
+        }
+        printf("  drums at IMPROVISE 10: the kick on the one in %d of %d bars, the snare on two and four %d of %d; %d of %d hits moved\n",
+               one, bars, back4, 2 * bars, moved, hits);
+        ok(one * 100 >= bars * 80, "the kick keeps the one (80 % of bars or more)", one, bars);
+        ok(back4 * 100 >= 2 * bars * 70, "the snare keeps two and four (70 % or more)", back4, 2 * bars);
+        ok(moved > 0 && moved * 100 <= hits * 50, "some hits move, not most", moved, hits / 4);
+    }
+}
+
+static void t_wander(void)
+{
+    const harm_style ST[2] = {HARM_GENTLE, HARM_STRANGE};
+    int w, nw = fl_nprog();
+    printf("WANDER: progressions that walk from home and back, a new way each time round\n");
+    is("the last but one progression", fl_prog_get(nw - 2)->name, "WANDER");
+    is("the last", fl_prog_get(nw - 1)->name, "WANDER FAR");
+    ok(fl_prog_wander(nw - 2) == 1 && fl_prog_wander(nw - 1) == 2 && !fl_prog_wander(nw - 3), "which they are", fl_prog_wander(nw - 1), 2);
+    for (w = 0; w < 2; w++) {
+        static int ids[NPASS][8];
+        int k, b, moves = 0, bad = 0, inkey = 0, all = 0, differ = 0;
+        fresh();
+        FL.tempo = 240;
+        turn(FL_E_ALGO, nw);
+        if (!w)
+            turn(FL_E_ALGO, -1);
+        ok(FL.prog == nw - 2 + w, "ALGORITHM to the end", FL.prog, nw - 2 + w);
+        tap(FL_B_PLAY);
+        for (k = 0; k < 12; k++)
+            for (b = 0; b < 8; b++) {
+                run_to((k * 8 + b) * FL_BAR + FL_BAR / 2);
+                ids[k][b] = harm_triad(FL.chord.root, FL.chord.iv[1] == 3);
+                ok(FL.chord.n == 3 && FL.chord.iv[2] == 7, "a plain triad", FL.chord.iv[2], 7);
+                all++;
+                inkey += (FL.chord.pcs & ~fl_scale_pcs(FL.key, FL.scale)) == 0;
+            }
+        tap(FL_B_PLAY);
+        for (k = 0; k < 12; k++) {
+            ok(ids[k][0] == harm_triad(0, 0), "each time round from home, C", ids[k][0], 0);
+            for (b = 0; b < 8; b++) {
+                int a = ids[k][b], z = b < 7 ? ids[k][b + 1] : ids[(k + 1) % 12][0], m, one = a == z;
+                for (m = 0; m < HARM_NMOVE; m++)
+                    one |= ST[w].w[m] && harm_move(a, m) == z;
+                moves++;
+                bad += !one;
+            }
+            if (k % 4 && memcmp(ids[k], ids[0], sizeof ids[0]))
+                differ++;
+        }
+        ok(bad == 0, "every change one move of its style (no voice jumps), and the last back home", bad, 0);
+        ok(!memcmp(ids[4], ids[0], sizeof ids[0]) && !memcmp(ids[8], ids[0], sizeof ids[0]), "RETURN: the first walk every 4th time", 0, 0);
+        ok(differ >= 7, "the others walk other ways", differ, 9);
+        printf("  %s: %d of %d chords in C major; ", fl_prog_get(nw - 2 + w)->name, inkey, all);
+        for (b = 0; b < 8; b++) {
+            fl_chord c;
+            fl_chord_build(&c, 0, 0, 0, 0);
+            printf("%s%c%s", b ? " " : "", "CCDDEFFGGAAB"[harm_root(ids[1][b])], harm_minor(ids[1][b]) ? "m" : "");
+            (void)c;
+        }
+        printf(" (time round 2)\n");
+        if (!w)
+            ok(inkey * 100 >= all * 70, "WANDER keeps mostly to the key (70 % or more)", inkey, all);
+        else
+            ok(inkey * 100 <= all * 70, "WANDER FAR leaves it more", inkey, all);
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -1519,6 +1781,8 @@ int main(void)
     t_chain();
     t_meter();
     t_monkey();
+    t_dice();
+    t_wander();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
     if (fails)

@@ -15,7 +15,7 @@ shot 01-meter.png
 turn SELECT -2
 turn PRESET 3
 expect key 3
-tap GLO
+tap HOME
 expect setup 0
 # the progression and the bass line made for it (HIDEOUT is the thirtieth progression; CLIMB the last bass line)
 turn ALGO 30 20
@@ -96,7 +96,7 @@ wait 300
 said WIPE THE LOOPS FIRST
 expect meter 3
 shot 03-meter-stays.png
-tap GLO
+tap HOME
 said MAIN PAGE
 # stopped; a few seconds of quiet later the song is in the flash, with its meter
 tap PLAY
@@ -126,5 +126,5 @@ tap GLO
 turn SELECT 2
 turn PRESET -3
 expect meter 0
-tap GLO
+tap HOME
 expect setup 0

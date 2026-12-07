@@ -13,7 +13,7 @@ expect oct3 3
 tap GLO
 turn PRESET 6 20
 expect key 6
-tap GLO
+tap HOME
 key w15 down
 wait 300
 expect voices 1
@@ -24,7 +24,7 @@ expect voices 0
 tap GLO
 turn PRESET -6 20
 expect key 0
-tap GLO
+tap HOME
 tap LFO
 expect part 2
 tap OCT+

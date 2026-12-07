@@ -1,5 +1,6 @@
 /* FMLOOP's harmony and the band's lists. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky). */
 #include "fl_music.h"
+#include "db_harm.h"
 
 static const uint8_t SCALES[FL_NSCALE][7] = {
     {0, 2, 4, 5, 7, 9, 11},             /* MAJOR */
@@ -267,8 +268,63 @@ static const fl_prog PROGS[] = {
     {"ALL FIFTHS", 7, {{I_, S7, 4}, {IV, S7, 4}, {VII, S7, 4}, {III, S7, 4}, {VI, S7, 4}, {II, S7, 4}, {V_, S7, 4}}},
     {"DESCENT", 8, {{I_, 0, 4}, {V_, N1, 4}, {VI, 0, 4}, {III, N1, 4}, {IV, 0, 4}, {I_, N1, 4}, {II, S7, 4}, {V_, SU, 4}}},
 };
-int fl_nprog(void) { return (int)(sizeof PROGS / sizeof PROGS[0]); }
-const fl_prog *fl_prog_get(int i) { return &PROGS[i < 0 || i >= fl_nprog() ? 0 : i]; }
+#define NFIXED ((int)(sizeof PROGS / sizeof PROGS[0]))
+
+/* The last two are not written down: each is a walk of eight chords, a bar each, that leaves the key's own chord by
+ * neighbours sharing two of its three notes (Riemann's P, L and R, and two of them at once: dicebox db_harm.h) and
+ * always ends one step from home, so that the loop closes. WANDER keeps mostly to the key; WANDER FAR takes the
+ * film-score turns (C to Ab, C to E, C to Eb). fl_seq lays them out with fl_prog_walk, a new walk as its dice say. */
+#define W8 {{I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}}
+static fl_prog WANDER[2] = {{"WANDER", 8, W8}, {"WANDER FAR", 8, W8}};
+
+int fl_nprog(void) { return NFIXED + 2; }
+const fl_prog *fl_prog_get(int i)
+{
+    if (i >= NFIXED && i < NFIXED + 2)
+        return &WANDER[i - NFIXED];
+    return &PROGS[i < 0 || i >= NFIXED ? 0 : i];
+}
+int fl_prog_wander(int i) { return i >= NFIXED && i < NFIXED + 2 ? i - NFIXED + 1 : 0; }
+
+/* a triad (db_harm.h's number) as a step of the scale and the black keys' changes: the scale's own chord on its
+ * root, FLIP, or FLAT on the step above (the borrowed major chord a half step lower; FLIP with it for its minor).
+ * In every scale but HARMONIC that reaches all 24; 0 when it does not */
+static int triad_step(int key, int scale, int t, fl_pstep *st)
+{
+    static const uint16_t TRY[4] = {0, FL_M_FLIP, FL_M_FLAT, FL_M_FLAT | FL_M_FLIP};
+    fl_chord c;
+    int m, d;
+    for (m = 0; m < 4; m++)
+        for (d = 0; d < 7; d++) {
+            fl_chord_build(&c, key, scale, d, TRY[m]);
+            if (c.root == harm_root(t) && c.pcs == harm_triad_pcs(t)) {
+                st->deg = (uint8_t)d;
+                st->mods = TRY[m];
+                return 1;
+            }
+        }
+    return 0;
+}
+void fl_prog_walk(int key, int scale, uint32_t lane, uint32_t var)
+{
+    static const uint8_t MINOR[FL_NSCALE] = {0, 1, 1, 1, 0, 0, 1};      /* the key's own chord: minor or major */
+    const harm_style st[2] = {HARM_GENTLE, HARM_STRANGE};
+    uint8_t w[8];
+    int i, j, home;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    home = harm_triad(key, MINOR[scale]);
+    for (i = 0; i < 2; i++) {
+        harm_walk(lane ^ (uint32_t)i * 0x9E3779B9u, var, home, 8, &st[i], w);
+        for (j = 0; j < 8; j++) {
+            fl_pstep *s = &WANDER[i].s[j];
+            if (!triad_step(key, scale, w[j], s) && !triad_step(key, scale, harm_P(w[j]), s)) {
+                s->deg = 0;              /* (HARMONIC has no chord on its sixth's flat: the parallel, or home) */
+                s->mods = 0;
+            }
+            s->beats = 4;
+        }
+    }
+}
 
 /* ------------------------------------------------------------------ meters --- */
 static const fl_meter METERS[FL_NMETER] = {

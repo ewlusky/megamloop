@@ -578,6 +578,8 @@ static const char *const HELP[] = {      /* (the second column holds about seven
     "K1 HELD", "edit the notes",
     "K2 SETUP", "key, scale, meter",
     "SETUP + ENC 1-4", "the four levels",
+    "K2 AGAIN: DICE", "parts improvise",
+    "DICE + ENC 1-4", "how far; 0 off",
     "K3 TAPE", "loop IN 1; held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "band; held: off",
@@ -606,7 +608,7 @@ static void lights(void)
     vibe_led_button(VB_PLAY, FL.led_play & FL_LED_RED ? 0xFF3040u : 0x40FF70u, FL.run ? 1.0f : 0.1f);
     vibe_led_button(VB_K5, 0xFFD166u, FL.fx_layer ? 1.0f : 0.15f);
     vibe_led_button(VB_K6, 0xFFD166u, FL.seq_held ? 1.0f : 0.15f);
-    vibe_led_button(VB_K2, 0xFFD166u, FL.setup ? 1.0f : 0.15f);
+    vibe_led_button(VB_K2, FL.setup == 2 ? 0x58C8FFu : 0xFFD166u, FL.setup ? 1.0f : 0.15f);    /* (DICE: blue) */
     vibe_led_button(VB_K4, 0xFFD166u, FL.tr[FL.part].style ? 0.8f : 0.15f);
     vibe_led_button(VB_K1, 0xFFD166u, 0.15f);
     {
@@ -748,6 +750,9 @@ static void draw_values(void)
                 nm = "LOCK";
                 val = FL.fx_latch >> key & 1u ? "LOCKED" : "FREE";
             }
+        } else if (FL.setup == 2) {      /* DICE: how far each part improvises (A and B: the row and its value) */
+            nm = PART[c];
+            v = (float)FL.imp[c] / (float)FL_IMP_MAX;
         } else if (FL.setup || FL.fx_layer) {    /* the setup page, or FX held: the four parts' levels (A and B
                                                     are the setup's row and value, shown in the picture) */
             nm = PART[c];
