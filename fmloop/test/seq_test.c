@@ -1281,6 +1281,45 @@ static void t_loop_len(void)
 }
 
 /* SEQ held and A, B, B, C tapped: a chain, as a Pocket Operator chains patterns */
+/* a chain's places last their sections' length to the bar, also when a block of sound ends right on a bar line
+ * (the place's last bar is the one being played, not the one about to begin): seen on the emulator as a place a bar
+ * short every other time round */
+static void t_chain_len(void)
+{
+    int i, n = 0, last;
+    double at[8], bar_s, end;
+    printf("a chain's places, each its full length\n");
+    fresh();
+    tap(FL_B_PLAY);
+    run_ms(300);
+    turn(FL_E_ALGO, 1);                  /* a progression of four bars: each section is four bars round */
+    tap(FL_B_SEL);
+    tap(FL_B_ARP);                       /* drums play (so each change has a fill) */
+    ok(fl_seq_sec_bars() == 4, "a section once round: four bars", fl_seq_sec_bars(), 4);
+    add(world, 1, FL_B_SEQ, 1);          /* the chain A B */
+    add(world + 0.05 * FL_SR, 1, FL_B_SEL, 1);
+    add(world + 0.10 * FL_SR, 1, FL_B_SEL, 0);
+    add(world + 0.15 * FL_SR, 1, FL_B_ENV, 1);
+    add(world + 0.20 * FL_SR, 1, FL_B_ENV, 0);
+    add(world + 0.30 * FL_SR, 1, FL_B_SEQ, 0);
+    run_ms(400);
+    ok(FL.chain_n == 2, "the chain A B", FL.chain_n, 2);
+    last = FL.sec;
+    end = world + 90.0 * FL_SR;
+    while (n < 8 && world < end) {
+        block();
+        if (FL.sec != last) {
+            at[n++] = world;
+            last = FL.sec;
+        }
+    }
+    bar_s = 4.0 * 60.0 / FL.tempo;
+    ok(n == 8, "eight changes", n, 8);
+    for (i = 1; i < n; i++)
+        near("a place, in milliseconds", (long)((at[i] - at[i - 1]) * 1000.0 / FL_SR), (long)(4.0 * bar_s * 1000.0), 12);
+    tap(FL_B_PLAY);
+    run_ms(40);
+}
 static void t_chain(void)
 {
     static uint8_t song[FL_SONG_MAX];
@@ -1418,6 +1457,7 @@ int main(void)
     t_chain();
     t_meter();
     t_monkey();
+    t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);
     else

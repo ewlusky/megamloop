@@ -903,7 +903,8 @@ int fl_seq_sec_bars(void)
 }
 static void chain_step(int32_t t)
 {
-    int32_t bar = t / FL.bar, in = bar - chain_bar0;
+    int32_t bar = (t - 1) / FL.bar, in = bar - chain_bar0;  /* (the bar of the last tick played: t is the first one
+                                                            *  still to come, and may be a bar line itself) */
     int len = fl_seq_sec_bars(), next = (FL.chain_at + 1) % FL.chain_n, s = FL.chain[next];
     if (FL.sec_next)                     /* (a change waits for the line, the chain's or its first section: the count */
         return;                          /*  begins again there) */
