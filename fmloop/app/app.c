@@ -517,13 +517,13 @@ static void fa_speak(uint32_t now)
             }
         if (part == fa_sp.part && !said)             /* a knob: the value it settles on */
             for (i = 0; i < 4 && !said; i++) {
-                if (FL.fx_layer && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
+                if ((FL.fx_layer || FL.setup) && !FL.fx_focus && FL.level[i] != fa_sp.level[i]) {
                     fa_ts(&t, FA_PART[i]);
                     fa_ts(&t, " LEVEL ");
                     fa_ti(&t, FL.level[i]);
                     ann_later(t.t, ANN_NOW, 250u, now);
                     said = 1;
-                } else if (!FL.fx_layer && fa_knob32(part, i) != fa_sp.knob[i]) {
+                } else if (!FL.fx_layer && !FL.setup && fa_knob32(part, i) != fa_sp.knob[i]) {
                     fa_ts(&t, fl_eng_knob_name(part, i));
                     fa_ts(&t, " ");
                     if (fl_eng_knob_word(part, i))

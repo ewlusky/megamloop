@@ -116,6 +116,12 @@ said SCALE MAJOR
 turn PRESET 1
 wait 400
 said SCALE MINOR
+# the setup page's knobs are the four levels
+turn K2 -2
+wait 400
+said BASS LEVEL
+turn K2 2
+wait 400
 tap GLO
 said MAIN PAGE
 # the sections: stopped, SEQ goes to B at once; B has nothing of its own yet

@@ -70,10 +70,10 @@ turn K1 -4
 expect level0 18
 release FX
 wait 50
-# a knob of the chosen part (ECHO, on LEAD)
-expect knob3 7
+# a knob of the chosen part (WIDTH, HERO's fourth)
+expect knob3 15
 turn K4 4
-expect knob3 11
+expect knob3 19
 # the sound
 expect sound3 0
 turn PRESET 2
