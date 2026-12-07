@@ -125,6 +125,7 @@ typedef struct {
 static fl_cplay cp[3];
 
 static uint32_t clk_acc, clk_inc;       /* the clock: ticks a step, 16.16 */
+static int32_t clk_adj;                 /* while a host leads (fl_seq_follow): a nudge to clk_inc, toward its beat */
 static float spt;                       /* samples a tick */
 static int32_t free_tick;               /* a clock that never stops, for what must keep time while the song is stopped */
 static int32_t lat_ticks;
@@ -948,7 +949,7 @@ static void play(int32_t t0, int32_t dt)
 }
 static void step(void)
 {
-    uint32_t a = clk_acc + clk_inc;
+    uint32_t a = clk_acc + (uint32_t)((int32_t)clk_inc + clk_adj);
     int32_t dt = (int32_t)(a >> 16), base, span = dt, k;
     int p;
     clk_acc = a & 0xFFFFu;
@@ -1344,6 +1345,70 @@ static void transport(int32_t heard)
     fl_eng_release(-1, 2);
     prog_playing = -1;
     FL.prog_step = -1;
+}
+/* A host that leads (the VIBE FM in a DAW, or a MIDI clock into it): its tempo, its start and stop, and its bar lines.
+ * Its tempo is the song's while it gives one, to the hundredth (the screen shows it whole); FMLOOP's own comes back
+ * when it stops giving one. When it starts, the song starts at the host's place in the bar; when it stops, the song
+ * stops. PLAY still works in between (stopped while the host plays, the song waits for PLAY). While both play, the
+ * clock is held to the host's bar lines (to its beats when its bar is not FMLOOP's meter): a small gap is closed in
+ * half a second by running up to an eighth faster or slower, a gap of more than a sixteenth (the host jumped) by
+ * moving the song forward to the host's place. Sections still change when FMLOOP says: the host's bar lines are kept,
+ * not its song position. pos: where the host is in its bar, in ticks, at the moment the next step of the clock plays
+ * (-1: it gives no place, only play and tempo); bar: the host's bar, in ticks. */
+static uint8_t host_on, host_run;
+static uint16_t own_tempo;
+void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
+{
+    float b = bpm;
+    if (!(bpm > 0.0f)) {                 /* no tempo from the host (any more): FMLOOP's own clock */
+        if (host_on) {
+            host_on = 0;
+            clk_adj = 0;
+            FL.tempo = own_tempo;
+            tempo_apply();
+        }
+        host_run = 0;
+        return;
+    }
+    if (!host_on) {
+        host_on = 1;
+        own_tempo = FL.tempo;
+        host_run = 0;
+    }
+    b = b < 40.0f ? 40.0f : b > 240.0f ? 240.0f : b;
+    FL.tempo = (uint16_t)(b + 0.5f);
+    clk_inc = (uint32_t)(b * 760.8723f + 0.5f);     /* (as tempo_apply, from the host's tempo as it is) */
+    spt = 2756.25f / b;
+    lat_ticks = (int32_t)((float)FL.lat_ms * b * 0.016f);
+    fl_eng_tempo(b);
+    if (playing && !host_run && !FL.run)             /* the host starts: so does the song */
+        transport(FL.tick - lat_ticks);
+    else if (!playing && host_run && FL.run)         /* the host stops: so does the song */
+        transport(FL.tick - lat_ticks);
+    if (playing && !host_run && pos >= 0 && FL.run == 2 && FL.tick == 0)
+        host_run = 2;                    /* (just started: put on the host's place below, straight away) */
+    else
+        host_run = (uint8_t)(playing != 0);
+    if (playing && pos >= 0 && FL.run == 2 && b == bpm) {
+        int32_t per = bar == FL.bar ? FL.bar : FL_PPQ, want = pos % per, have, e;   /* (another meter: its beats) */
+        have = ((FL.tick % per) + per) % per;
+        e = want - have;
+        if (e >= per / 2)
+            e -= per;
+        else if (e < -per / 2)
+            e += per;
+        if (host_run == 2 || e > FL_PPQ / 4 || e < -FL_PPQ / 4) {   /* just started, or the host jumped: go there */
+            if (e < 0)
+                e += per;                /* (always forward: back would play the same notes again) */
+            FL.tick += e;
+            clk_adj = 0;
+            host_run = 1;
+        } else {                         /* close the gap in half a second (689 steps), an eighth faster at most */
+            int32_t lim = (int32_t)(clk_inc >> 3), adj = (int32_t)((long long)e * 65536 / 689);
+            clk_adj = adj > lim ? lim : adj < -lim ? -lim : adj;
+        }
+    } else
+        clk_adj = 0;
 }
 /* KEEP: what was just played without REC becomes a layer, as if REC had been on */
 static void keep(int32_t heard)

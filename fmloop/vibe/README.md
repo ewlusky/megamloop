@@ -99,6 +99,22 @@ echo and the punch-in effects take it like the four parts, and the pads' REPEAT,
 - Stop during the first take and the take is lost; stop while adding a layer and the layer ends. The TAPE is not
   kept with the song.
 
+## In a DAW, or with a MIDI clock
+
+When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock into the VIBE), FMLOOP follows it:
+
+- **Tempo**: the host's, to the hundredth (the screen shows it whole). FMLOOP's own comes back when the host stops
+  giving one.
+- **Start and stop**: with the host's. FMLOOP starts at the host's place in the bar, not from the top of a bar.
+- **Bar lines**: while both play, FMLOOP's bar lines stay on the host's (on its beats, when the host's meter is not
+  FMLOOP's). A drift is closed within half a second by running up to an eighth faster or slower, and a jump of the
+  host's playhead is followed at once. Sections, chains and fills still change when you play them: FMLOOP keeps the
+  host's bar lines, not its song position.
+- **PLAY and STOP** still work while the host plays. A stopped FMLOOP waits for PLAY.
+
+Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
+millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
+
 ## The screen
 
 The left half is FMLOOP's own picture, pixel for pixel as on the FM-1: the creatures, the loop lanes with their
