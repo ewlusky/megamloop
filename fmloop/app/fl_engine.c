@@ -1497,6 +1497,19 @@ static int opn_kc(float note)
     b = b < 0 ? 0 : b > 7 ? 7 : b;
     return b * 4 + PART[n % 12];
 }
+/* an operator's detune (DT, -3..3) at a key code, as the chip adds it to the note's frequency before the multiple:
+ * a fixed number of the chip's frequency steps (53267 / 2^20 Hz), more as the key goes up (Nuked-OPN2's table) */
+static float opn_dt_hz(int kc, int dt)
+{
+    static const uint8_t DET[8] = {16, 17, 19, 20, 22, 24, 27, 29};
+    int l = dt < 0 ? -dt : dt, sum, det;
+    if (!l)
+        return 0.0f;
+    kc = kc > 28 ? 28 : kc;
+    sum = (kc >> 2) + 9 + ((l == 3) | (l & 2));
+    det = DET[((sum & 1) << 2) | (kc & 3)] >> (9 - (sum >> 1));
+    return (float)(dt < 0 ? -det : det) * (53267.0f / 1048576.0f);
+}
 static inline int opn_rate(int r5, int ks)
 {
     int r = r5 ? r5 + r5 + ks : 0;
@@ -1590,7 +1603,7 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
         v->oamp[k] = lvl;
         {
             float mul = o[O_MUL] ? (float)o[O_MUL] * 0.5f : 0.5f;
-            d[k] = fl_clamp(da * mul * (1.0f + (float)((int)o[O_DT] - 3) * 0.0003f), 0.0f, 0.45f);
+            d[k] = fl_clamp((da + opn_dt_hz(kc, (int)o[O_DT] - 3) * (1.0f / SRF)) * mul, 0.0f, 0.45f);
         }
     }
     /* the first operator hears the mean of its last two outputs, FEEDBACK cycles at full level (its outputs are kept

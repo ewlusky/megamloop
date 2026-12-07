@@ -21,7 +21,9 @@ and an "FMNM" chunk with the tone's name. In TPDT, for operator i (0..3, in the 
 algorithm 0 and so on):
     24+4i  the multiple times 100, 16 bits (50 is the chip's MUL 0, a half)
     26+4i  the level, 0..127 (127 - the chip's TL)
-    27+4i  the detune, -3..3 as a signed byte
+    27+4i  the detune, a signed byte, NOT the chip's own: measured against the games' VGM rips (tools/vgm_check), 3 is
+           the chip's 0, 2 is -1, 1 is -2, -1 is +2, -2 is +3, and 0 is -3 or +1 (both happen). So each pick's "dt" in
+           megasyn.json is the game's own detune, read from its VGM, and the header takes that
     40+4i  AR, 41+4i D1R, 42+4i D2R (0..31), 43+4i RR times two (31 for 15)
     56+i   the sustain level, 127 at the top (the chip's SL 0) down to 0 (SL 15)
     68+i   KS, 0..3
@@ -55,6 +57,9 @@ def unpack(p):
     return bytes(o)
 
 
+DT_CHIP = {3: 0, 2: -1, 1: -2, 0: -3, -1: 2, -2: 3}     # Mega Synthesis's detune: the chip's (0: -3, or +1 now and then)
+
+
 def read(path):
     """(name, the chip's 38 bytes) of one Mega Synthesis file"""
     u = unpack(messages(open(path, 'rb').read())[1][9:-1])
@@ -67,7 +72,7 @@ def read(path):
     for k in range(4):
         mul = t[24 + 4 * k] | t[25 + 4 * k] << 8
         dt = t[27 + 4 * k]
-        dt = dt - 256 if dt > 127 else dt
+        dt = DT_CHIP.get(dt - 256 if dt > 127 else dt, 0)
         sl = 15 - min(15, round(t[56 + k] * 15 / 127))
         out += [max(1, min(30, round(mul / 50))), max(0, min(6, dt + 3)), 127 - min(127, t[26 + 4 * k]),
                 t[40 + 4 * k] & 31, t[41 + 4 * k] & 31, t[42 + 4 * k] & 31, min(15, t[43 + 4 * k] // 2), sl,
@@ -119,7 +124,15 @@ def fill(folder):
     print('filled', path)
 
 
-KEYS = ('id', 'from', 'name', 'kr', 'level', 'opn')
+KEYS = ('id', 'from', 'name', 'kr', 'level', 'opn', 'dt')
+
+
+def chip_bytes(p):
+    """the pick's 38 bytes, with each operator's detune the game's own (its "dt", from the VGM rip) where it is known"""
+    b = list(p['opn'])
+    for k, d in enumerate(p.get('dt', [])):
+        b[3 + 9 * k] = d + 3
+    return b
 
 
 def c_float(x):
@@ -140,7 +153,7 @@ def header():
              ' * SL, KS. The sounds go at the end of their lists (fl_engine.c), where a song finds them by place. */', '']
     for part in ('bass', 'chords', 'lead'):
         for p in picks[part]:
-            lines.append('static const uint8_t OPN_%s[FL_OPN_BYTES] = %s;   /* %s */' % (p['id'], c_bytes(p['opn']), p['from']))
+            lines.append('static const uint8_t OPN_%s[FL_OPN_BYTES] = %s;   /* %s */' % (p['id'], c_bytes(chip_bytes(p)), p['from']))
     for part, macro in (('bass', 'BASSES'), ('chords', 'CHORDS'), ('lead', 'LEADS')):
         lines += ['', '#define FL_MEGASYN_%s \\' % macro]
         for n, p in enumerate(picks[part]):

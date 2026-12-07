@@ -890,6 +890,9 @@ no code or samples of either are used, and every sound is made by the firmware.
 - **STRUM, STAB**: twelve rhythms of downstrokes, upstrokes, scratches and damps; the time from string to string;
   six feels. **PICK, ARP, CHIP**: twelve orders, eight rates (two of them a console's frames), one to four octaves.
 - **The lead's arpeggiator** plays the keys you hold, and its loop's notes as they come round.
+- **The Mega Drive sounds' detune is the games' own.** Checked against the games' VGM rips (`tools/vgm_check`): all
+  thirty sounds are their game's patch register for register, but Mega Synthesis stores the detune its own way: all
+  thirty had a wrong detune somewhere, 21 of them +3 where the game has 0. Fixed, and the engine's detune now grows with the key as the chip's does.
 - **DICE** on every style, varied every two bars by the DICE page's ROLL, HOLD and RETURN.
 - **The song** keeps each style's values (a block "SV" at the end); a song of 1.7 opens with its styles mapped to
   the new ones (STRUM as STRUM ONCE, ARP as ARP in eighths, UP DOWN, PULSE as STAB on the beats, FAST ARP in
