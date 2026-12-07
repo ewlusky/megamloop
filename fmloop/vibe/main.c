@@ -160,10 +160,28 @@ static float lim(float x)                /* the band is limited already; IN 1 he
     a = 0.9f + 0.1f * u / (1.0f + u);
     return x < 0.0f ? -a : a;
 }
+static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
+static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 {
     int n, d;
     float mon = TP.mon * TP.mon;
+    {                                    /* a DAW or a MIDI clock leads: its tempo, start and stop, bar lines. Its place is
+                                            this block's first frame; the player's next step plays the engine's frames
+                                            already made later (and the resampler's middle, 7.5 frames, earlier) */
+        const vibe_transport_info *tp = vibe_transport();
+        if (tp && tp->has) {
+            double ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR, q = tp->beat + ahead * (double)tp->bpm / 60.0;
+            double bar = tp->sig_den > 0 ? (double)tp->sig_num * 4.0 / (double)tp->sig_den : 4.0, in, t;
+            in = q - (tp->bar_start <= q ? tp->bar_start : 0.0);
+            t = in * FL_PPQ;
+            t -= (double)(long long)(t / (bar * FL_PPQ)) * bar * FL_PPQ;     /* (a bar line passed since) */
+            if (t < 0.0)
+                t += bar * FL_PPQ;
+            fl_seq_follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
+        } else
+            fl_seq_follow(ev_play, ev_bpm, -1, 0);
+    }
     tape_input(in, frames);
     for (n = 0; n < frames; n++) {
         int i = (int)bpos;
@@ -496,6 +514,12 @@ void vibe_on_event(const vibe_event *e)
     }
     case VIBE_EV_SAVE:
         song_store(1);
+        break;
+    case VIBE_EV_TRANSPORT:              /* (a host that also fills vibe_transport() is followed from there) */
+        if (e->id == VIBE_TRANSPORT_PLAY)
+            ev_play = e->down;
+        else if (e->id == VIBE_TRANSPORT_TEMPO)
+            ev_bpm = e->value;
         break;
     default:
         break;

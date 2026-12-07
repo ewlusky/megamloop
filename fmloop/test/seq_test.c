@@ -1328,6 +1328,68 @@ static void t_chain_len(void)
     tap(FL_B_PLAY);
     run_ms(40);
 }
+/* a host that leads (the VIBE edition in a DAW): its tempo, start and stop, bar lines, jumps; its clock a little fast */
+static double host_q0, host_w0, host_bpm, host_rate;
+static double host_beat(void) { return host_q0 + (world - host_w0) / FL_SR * host_bpm / 60.0 * host_rate; }
+static void host_block(int playing, float bpm)
+{
+    double t = floor(host_beat() * 960.0);
+    int32_t pos = (int32_t)(t - floor(t / 3840.0) * 3840.0);
+    fl_seq_follow(playing, bpm, pos, 3840);
+    block();
+}
+static int32_t host_gap(void)            /* the player's place against the host's, in its bar, ticks */
+{
+    double t = floor(host_beat() * 960.0);
+    int32_t want = (int32_t)(t - floor(t / 3840.0) * 3840.0), have = ((FL.tick % 3840) + 3840) % 3840, e = have - want;
+    return e >= 1920 ? e - 3840 : e < -1920 ? e + 3840 : e;
+}
+static void t_follow(void)
+{
+    int32_t worst = 0, e;
+    double end;
+    printf("a host that leads: tempo, start and stop, bar lines\n");
+    fresh();
+    ok(FL.run == 0 && FL.tempo == 120, "stopped, at its own tempo", FL.tempo, 120);
+    host_bpm = 123.4;
+    host_rate = 1.0005;                  /* (the host's clock half a thousandth fast: the player must keep up) */
+    host_q0 = 2.5;                       /* it starts in the middle of a bar */
+    host_w0 = world;
+    host_block(1, (float)host_bpm);
+    ok(FL.run == 2, "the host starts: the song plays", FL.run, 2);
+    ok(FL.tempo == 123, "at the host's tempo (shown whole)", FL.tempo, 123);
+    near("in the host's bar at once, ticks", host_gap(), 0, 4);
+    end = world + 20.0 * FL_SR;
+    while (world < end) {
+        host_block(1, (float)host_bpm);
+        e = host_gap();
+        worst = e > worst ? e : -e > worst ? -e : worst;
+    }
+    near("held to the host's bar for 20 s, worst gap in ticks", worst, 0, 4);
+    host_q0 = host_beat() + 1.3;         /* the host jumps on, off the beat */
+    host_w0 = world;
+    host_block(1, (float)host_bpm);
+    near("the host jumps: there at once, ticks", host_gap(), 0, 4);
+    host_q0 = 0.0;                       /* and loops back to its first bar line */
+    host_w0 = world;
+    worst = 0;
+    end = world + 3.0 * FL_SR;
+    while (world < end) {
+        host_block(1, (float)host_bpm);
+        e = host_gap();
+        worst = e > worst ? e : -e > worst ? -e : worst;
+    }
+    near("its loop back to a bar line keeps the bar, worst gap in ticks", worst, 0, 4);
+    host_block(0, (float)host_bpm);
+    ok(FL.run == 0, "the host stops: so does the song", FL.run, 0);
+    tap(FL_B_PLAY);
+    host_block(0, (float)host_bpm);
+    ok(FL.run == 2, "PLAY still plays while the host is stopped", FL.run, 2);
+    tap(FL_B_PLAY);
+    host_block(0, 0.0f);
+    ok(FL.tempo == 120, "the host gives no tempo any more: its own again", FL.tempo, 120);
+    run_ms(40);
+}
 static void t_chain(void)
 {
     static uint8_t song[FL_SONG_MAX];
@@ -1722,6 +1784,7 @@ int main(void)
     t_dice();
     t_wander();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
+    t_follow();                          /* (after it, for the same reason) */
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);
     else
