@@ -646,6 +646,13 @@ static int32_t imp_pass[FL_NPART];      /* the time round that imp_v is for; -1:
 static uint8_t imp_v[FL_NPART];         /* its variation (folded into eight bits for the picture), 0 as played */
 static uint32_t imp_var_n[FL_NPART];
 static uint16_t imp_cur[FL_NPART];      /* the loop's note the part goes on from (not the drums) */
+/* The ear reads the whole loop for each note it is asked about (a 512-note loop: a few microseconds on a computer,
+ * perhaps a tenth of a millisecond on the FM-1). So that four dense loops at 10 can never take an audio block's time,
+ * it is asked at most IMP_ASKS times in each eight steps of the clock (256 samples, the FM-1's block); a note past
+ * that plays as the part would have gone on. The steps are counted from the song's start, so this too plays the same
+ * every time. */
+#define IMP_ASKS 6
+static uint8_t imp_asks, imp_steps;
 
 static void dice_home(void)             /* the DICE page as a new song has it: nobody improvises */
 {
@@ -740,7 +747,7 @@ static void fire_imp(int part, int i, int32_t pass)
         imp_cur[part] = (uint16_t)(j + 1);
     } else
         imp_cur[part] = (uint16_t)(i + 1);
-    if (v && dice_hit(imp_lane(part) ^ 0x41534Bu, v, (uint32_t)i, amt * amt * 65536u / (FL_IMP_MAX * FL_IMP_MAX))) {
+    if (v && imp_asks && dice_hit(imp_lane(part) ^ 0x41534Bu, v, (uint32_t)i, amt * amt * 65536u / (FL_IMP_MAX * FL_IMP_MAX))) {
         imp_ctx q;
         ear_ask a;
         int j;
@@ -754,6 +761,7 @@ static void fire_imp(int part, int i, int32_t pass)
         a.avoid = part == FL_DRUMS ? -1 : x.note;    /* a melody's change is a change; a drum may stay what it was */
         a.weigh = imp_weigh;
         a.ctx = &q;
+        imp_asks--;
         j = ear_pick(&c, &imp_h[part], &a);
         if (j >= 0) {
             imp_take(part, &x, &T->ev[j]);
@@ -964,6 +972,7 @@ static void start_reset(void)
         memset(ring[p], 0, sizeof ring[p]);
         imp_pass[p] = -1;
     }
+    imp_steps = 0;
     chord_end(1);
     chord_end(2);
     prog_playing = -1;
@@ -1114,6 +1123,8 @@ static void step(void)
     int32_t dt = (int32_t)(a >> 16), base, span = dt, k;
     int p;
     clk_acc = a & 0xFFFFu;
+    if (!(imp_steps++ & 7u))             /* (IMPROVISE's asks: a new eight steps) */
+        imp_asks = IMP_ASKS;
     base = free_tick;
     free_tick = (free_tick + dt) & 0x3FFFFFFF;
     if (FL.run) {
@@ -3018,6 +3029,8 @@ void fl_seq_init(void)
     memset(&FL, 0, sizeof FL);
     dice_home();
     wander_sig = 0xFFFFFFFFu;
+    imp_steps = 0;
+    imp_asks = IMP_ASKS;
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
     FL.sec_own = 1;                      /* A; B and C are the same as it until something is changed in them */
