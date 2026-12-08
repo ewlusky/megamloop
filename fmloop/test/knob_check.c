@@ -224,7 +224,7 @@ static double S0[NFRAME][NB], S1[NFRAME][NB], SD[NFRAME][NB];
 static double floor_of(const char *job)
 {
     static const char *const MOVE[] = {"VIBRATO", "VIB WAIT", "GLIDE", "SLIDE", "MOTION", "TREMOLO", "PWM",
-                                       "CHIP LFO", "PITCH", "SWEEP", "SPEED"};
+                                       "CHIP LFO", "PITCH", "SWEEP", "SPEED", "DETUNE"};
     unsigned i;
     for (i = 0; i < sizeof MOVE / sizeof MOVE[0]; i++)
         if (!strcmp(job, MOVE[i])) return 2.0;

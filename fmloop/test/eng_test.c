@@ -468,9 +468,10 @@ int main(int argc, char **argv)
             s = measure(buf, n, n + FL_SR * 3 / 4);
             printf(" %s %.0f", fl_eng_drum_name(d), db(s.peak));
             snprintf(name, sizeof name, "kit %d %s", i, fl_eng_drum_name(d));
-            if (cal && (i == 0 || i == 2 || i == 4))
+            /* kits 1 and 3 are 0 and 2 retuned and crushed; a sampled kit's other slots are its synth kit's drums */
+            if (cal && (i == 0 || i == 2 || i == 4 || fl_eng_drum_sampled(d)))
                 fprintf(cal, "D %d %d %.3f\n", i, d, DTARGET[d] - db(s.peak));
-            if (i == 0 || i == 2 || i == 4)      /* the other two kits are the first two retuned and crushed */
+            if (i == 0 || i == 2 || i == 4 || fl_eng_drum_sampled(d))
                 check(fabs(db(s.peak) - DTARGET[d]) < 1.5, "peak, dB", name, db(s.peak), DTARGET[d]);
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             n += FL_SR * 3 / 4;

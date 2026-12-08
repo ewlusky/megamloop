@@ -102,6 +102,9 @@ typedef struct {
     const char *name;
     uint8_t swing;                      /* ticks the off sixteenths come late */
     struct { int8_t drum; const char *steps; } row[5];    /* sixteen steps a bar: X loud, x, o soft, . nothing */
+    /* (1.9) the beat's turn: its last four sixteenths of every fourth bar, over the beat (none: the snare's three) */
+    struct { int8_t drum; const char *steps; } turn[2];
+    int8_t land;                        /* what lands on the next bar's one: 0 the crash, -1 nothing, else that drum */
 } fl_beat;
 int fl_nbeat(void);                     /* 0 is OFF */
 const fl_beat *fl_beat_get(int i);

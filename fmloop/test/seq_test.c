@@ -2735,6 +2735,65 @@ static double tail_energy(int pre)       /* a lead note of a quarter second, the
     }
     return e;
 }
+/* (1.9) the beats' turns into every fourth bar, and what lands out of them */
+static int beat_named(const char *name)
+{
+    int i;
+    for (i = 0; i < fl_nbeat() && strcmp(fl_beat_get(i)->name, name); i++)
+        ;
+    return i;
+}
+static void play_beat(const char *name)
+{
+    fresh();
+    fl_eng_heard = hear_note;
+    FL.tr[FL_DRUMS].style = (uint8_t)beat_named(name);
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(4 * FL_BAR + 600);
+}
+static void t_exp_turns(void)
+{
+    int b, r, whole = 1;
+    printf("experimental: nine more beats with their own turns into every fourth bar, four more fills\n");
+    ok(fl_nbeat() == 19 && fl_nfill() == 7, "nineteen beats (OFF too) and seven fills", fl_nbeat() * 100 + fl_nfill(), 1907);
+    ok(beat_named("DISCO") == 9 && beat_named("RUSH") == 10 && beat_named("THUNDER") == 18,
+       "the old beats keep their places, the new ones after them", beat_named("RUSH"), 10);
+    is("the first fill played is still the toms", fl_fill_get(1)->name, "TOMS");
+    for (b = 1; b < fl_nbeat(); b++) {
+        const fl_beat *bt = fl_beat_get(b);
+        for (r = 0; r < 5 && bt->row[r].drum >= 0; r++)
+            whole &= strlen(bt->row[r].steps) == 16 && bt->row[r].drum < FL_NDRUM;
+        for (r = 0; r < 2 && bt->turn[r].steps; r++)
+            whole &= strlen(bt->turn[r].steps) == 4 && bt->turn[r].drum < FL_NDRUM;
+    }
+    for (b = 0; b < fl_nfill(); b++)
+        for (r = 0; r < 5 && fl_fill_get(b)->row[r].drum >= 0; r++)
+            whole &= strlen(fl_fill_get(b)->row[r].steps) == 16;
+    ok(whole, "every row sixteen steps, every turn four, every drum in the kit", whole, 1);
+
+    play_beat("RUSH");                   /* its turn: a clap on the last sixteenth of the fourth bar, then the crash */
+    ok(count_heard(1, 3, 0, 3 * FL_BAR) == 3, "RUSH: the beat's one clap a bar, no turn before the fourth", count_heard(1, 3, 0, 3 * FL_BAR), 3);
+    near("its turn: a clap on the fourth bar's last sixteenth", heard(1, 3, 3 * FL_BAR + 13 * FL_STEP, 0)->tick, 3 * FL_BAR + 15 * FL_STEP, TOL);
+    near("a snare on its second to last", heard(1, 2, 3 * FL_BAR + 13 * FL_STEP, 0)->tick, 3 * FL_BAR + 14 * FL_STEP, TOL);
+    near("and the crash on the next one", heard(1, 11, 3 * FL_BAR + 1, 0)->tick, 4 * FL_BAR, TOL);
+    ok(count_heard(1, 11, 0, 4 * FL_BAR - 10) == 0, "no crash before it", count_heard(1, 11, 0, 4 * FL_BAR - 10), 0);
+
+    play_beat("BACKBEAT");               /* no turn of its own: the snare's three, as before */
+    near("BACKBEAT: the snare's three into the fourth bar's line", heard(1, 2, 3 * FL_BAR + 13 * FL_STEP, 0)->tick, 3 * FL_BAR + 13 * FL_STEP, TOL);
+    ok(count_heard(1, 2, 3 * FL_BAR + 13 * FL_STEP, 4 * FL_BAR) == 3, "three of them", count_heard(1, 2, 3 * FL_BAR + 13 * FL_STEP, 4 * FL_BAR), 3);
+    near("then the crash", heard(1, 11, 3 * FL_BAR + 1, 0)->tick, 4 * FL_BAR, TOL);
+
+    play_beat("BOSSA");                  /* the rim's turn, and nothing lands */
+    near("BOSSA: the rim's turn", heard(1, 4, 3 * FL_BAR + 14 * FL_STEP, 0)->tick, 3 * FL_BAR + 14 * FL_STEP, TOL);
+    ok(count_heard(1, 11, 0, 4 * FL_BAR + 300) == 0 && count_heard(1, 2, 0, 4 * FL_BAR + 300) == 0,
+       "no crash and no snare", count_heard(1, 11, 0, 4 * FL_BAR + 300), 0);
+
+    play_beat("BOOM BAP");               /* lands on the open hat */
+    near("BOOM BAP lands on the open hat", heard(1, 6, 3 * FL_BAR + 1, 0)->tick, 4 * FL_BAR, TOL);
+    ok(count_heard(1, 11, 0, 4 * FL_BAR + 300) == 0, "not the crash", count_heard(1, 11, 0, 4 * FL_BAR + 300), 0);
+    fl_eng_heard = 0;
+}
 static void t_exp_space(void)
 {
     static uint8_t song[FL_SONG_MAX];
@@ -3095,6 +3154,7 @@ int main(void)
     t_exp_keys();
     t_exp_space();
     t_exp_user();
+    t_exp_turns();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

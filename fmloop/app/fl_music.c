@@ -474,16 +474,42 @@ int fl_prog_step(const fl_prog *p, int meter, int32_t at, int32_t *end)
 /* drums by their place in the kit: 0 kick, 1 second kick, 2 snare, 3 clap, 4 rim, 5 hat, 6 open hat, 7 shaker,
  * 8..10 toms, 11 crash, 12 cowbell, 13 zap, 14 coin, 15 blast */
 static const fl_beat BEATS[] = {
-    {"OFF", 0, {{-1, 0}}},
-    {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}}},
-    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
-    {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
-    {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}}},
-    {"HALF TIME", 0, {{0, "X.........x....."}, {2, "........X......."}, {5, "x.x.x.x.x.x.xox."}, {-1, 0}}},
-    {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}}},
-    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}},
-    {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}}},
-    {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}}},
+    {"OFF", 0, {{-1, 0}}, {{0, 0}}, 0},
+    {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}},
+     {{3, ".xxX"}}, 0},
+    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}, {{0, 0}}, 0},
+    {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}},
+     {{0, "x..x"}, {2, "..x."}}, 6},
+    {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}},
+     {{2, "xoxX"}}, 0},
+    {"HALF TIME", 0, {{0, "X.........x....."}, {2, "........X......."}, {5, "x.x.x.x.x.x.xox."}, {-1, 0}},
+     {{10, "x..."}, {8, "..xX"}}, 0},
+    {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{2, "oxxX"}}, 0},
+    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}, {{0, 0}}, 0},
+    {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}},
+     {{10, "xx.."}, {8, "..xX"}}, 0},
+    {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}},
+     {{6, "x.x."}, {2, "..xX"}}, 0},
+    /* (1.9) nine more, each with its own turn into every fourth bar */
+    {"RUSH", 0, {{0, "X.x...x.X.x....."}, {2, "....X..x....X..."}, {5, "x.x.x.x.x.x.x.x."}, {3, "............x..."}, {-1, 0}},
+     {{2, "x.xx"}, {3, "...X"}}, 0},
+    {"GALLOP", 0, {{0, "X.xX....X.xX...."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "......x.......x."}, {-1, 0}},
+     {{10, "x.x."}, {8, "...X"}}, 0},
+    {"NEW JACK", 40, {{0, "X..x..X...X..x.."}, {2, "....X.......X..."}, {3, "....x.......x..."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{3, "..xx"}, {0, "x..."}}, 6},
+    {"MARCH", 0, {{0, "X.......X......."}, {2, "X.ooX.x.X.ooX.xo"}, {5, "....x.......x..."}, {-1, 0}},
+     {{2, "xxxX"}}, 11},
+    {"TAIKO", 0, {{8, "X...X.x.X...X.x."}, {4, "..x...x...x...x."}, {0, "X.......X......."}, {10, "......xx......xx"}, {-1, 0}},
+     {{9, "xx.."}, {8, "..xX"}}, -1},
+    {"BOSS FIGHT", 0, {{0, "X.X.X.X.X.X.X.X."}, {2, "....X.......X..."}, {5, "xoxoxoxoxoxoxoxo"}, {6, "..............x."}, {-1, 0}},
+     {{2, "xxxX"}}, 0},
+    {"BOSSA", 0, {{0, "X..xX..xX..xX..x"}, {4, "x..x..x...x..x.."}, {7, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{4, "x.xx"}}, -1},
+    {"ONE DROP", 20, {{0, "........X......."}, {4, "........X......."}, {5, "..x...x...x...x."}, {7, "o.o.o.o.o.o.o.o."}, {-1, 0}},
+     {{9, "x.x."}, {8, "..x."}}, -1},
+    {"THUNDER", 0, {{0, "XxXxXxXxXxXxXxXx"}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}},
+     {{10, "xx.."}, {8, "..xX"}}, 0},
 };
 int fl_nbeat(void) { return (int)(sizeof BEATS / sizeof BEATS[0]); }
 const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 : i]; }
@@ -491,9 +517,14 @@ const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 :
 /* fills: what the drums play to the end of the bar when one is asked for. Each is a whole bar that gets busier as it
  * goes, so that it is a fill from wherever in the bar it starts: the snare's roll, down the toms, stops */
 static const fl_beat FILLS[] = {
-    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}},
-    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}},
-    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}},
+    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}, {{0, 0}}, 0},
+    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}, {{0, 0}}, 0},
+    /* (1.9) four more: the hats open up; the drums drop out and come back in; claps; hits with the band */
+    {"LIFT", 0, {{0, "X...X...X...X..."}, {6, "..x...x...x...x."}, {2, "........o.x.xxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"GAP", 0, {{5, "x.x.x.x.x......."}, {0, "X.............xX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"CLAPS", 0, {{0, "X.......X......."}, {3, "....x...x.x.xxxX"}, {5, "x.x.x.x.x.x....."}, {-1, 0}}, {{0, 0}}, 0},
+    {"HITS", 0, {{0, "X..X..X...X.X..X"}, {11, "X..X..X........."}, {2, "..........x.x.xX"}, {-1, 0}}, {{0, 0}}, 0},
 };
 int fl_nfill(void) { return (int)(sizeof FILLS / sizeof FILLS[0]); }
 const fl_beat *fl_fill_get(int i) { return &FILLS[i < 0 || i >= fl_nfill() ? 0 : i]; }

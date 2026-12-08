@@ -34,6 +34,7 @@ void fl_eng_init(void);
 int fl_eng_npatch(int part);
 const char *fl_eng_patch_name(int part, int idx);
 const char *fl_eng_drum_name(int drum);
+int fl_eng_drum_sampled(int drum);      /* (1.9) 1: the kit plays a game's own sample on this slot */
 void fl_eng_patch(int part, int idx);            /* the part's sound, with that sound's own knob settings */
 int fl_eng_patch_now(int part);
 /* each sound remembers its knobs (the first FL_KMEM of a list): a byte a knob, 0 as made, else 1 + 254 x where it is */
