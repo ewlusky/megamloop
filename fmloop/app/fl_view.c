@@ -28,6 +28,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
 #define HINT_STYLE "A: STYLE    RETURN: OFF"
+#define HINT_ROW "B: FEEL AND ECHO KNOBS"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
 #define HINT_BACK "GLO: DICE   HOME: BACK"
@@ -39,6 +40,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
 #define HINT_STYLE "SELECT: STYLE    HOME: OFF"
+#define HINT_ROW "PRESETS: FEEL AND ECHO KNOBS"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -999,12 +1001,17 @@ static void draw_stage(void)
     } else {
         const char *m = msg_live() ? fl_seq_msg_text(buf) : 0;
         int nx = 5, ly = 5;
+        int more = m && FL.msg == FL_MSG_STYLE && !FL.style_page && FL_SE_ARPLIKE(fl_seq_style_engine(FL.msg_part));
         if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it) */
             pill(3, 2, text_w(m, 1) + 8, 13, FL_COL_GOLD);
             text(7, 5, m, FL_COL_INK, 1);
             ly = 19;
+            if (more) {                  /* (a style's page is there to be found: it says so) */
+                text(7, ly, "HOLD ARP FOR MORE", FL_COL_DIM, 1);
+                ly += 11;
+            }
         } else if (m)
-            ly = 30;
+            ly = more ? 40 : 30;
         /* what stays on until HOME is pressed, named: the chord changes, then the effects */
         if (FL.mods_latch) {
             for (i = 0; i < FL_NMOD; i++)
@@ -1052,6 +1059,8 @@ static void draw_stage(void)
             int sc = text_w(m, 2) < 220 ? 2 : 1, w = text_w(m, sc) + 14;
             pill(120 - w / 2, 3, w, 7 * sc + 8, FL_COL_GOLD);
             text_mid(120, 7, m, FL_COL_INK, sc);
+            if (more)
+                text_mid(120, 28, "HOLD ARP FOR MORE", FL_COL_DIM, 1);
         } else if (!FL.run && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars) {
             text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
             text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
@@ -1189,11 +1198,15 @@ static void draw_style(void)
             default: fill(x + 1, 47, 2, 2, FL_COL_GROUND); break;
             }
         }
-    } else {
-        int n = 4 * (1 + (v[2] & 3)), r = fl_rate_ticks(v[1]);
+    } else {                             /* the arpeggio and its kin: sixteen steps of the figure (a rest: a dot) */
+        int n, r = fl_rate_ticks(fl_style_rate(e, v));
         for (i = 0; i < 16; i++) {
-            int k = fl_order_pick(v[0], n, (uint32_t)i, (uint32_t)(i * 40503u)), h = 3 + k * 30 / (n - 1);
+            int k = fl_seq_style_step(p, i, &n), h = 3 + (k < 0 ? 0 : k) * 30 / (n > 1 ? n - 1 : 1);
             int x = 8 + i * 14 + 2;
+            if (k < 0) {
+                fill(x + 4, 52, 2, 2, FL_COL_DIM);
+                continue;
+            }
             fill(x, 54 - h, 10, 3, r < 0 ? FL_COL_GOLD : c0);
             fill(x + 4, 57 - h, 2, h - 3, c1);
         }
@@ -1363,37 +1376,50 @@ static void draw_knobs(void)
         text_mid(120, 43, HINT_FX, FL_COL_LINE, 1);
         return;
     }
-    if (FL.style_page && !FL.setup) {    /* ARP held: the style and its four values */
-        int e = fl_seq_style_engine(p), n = 0;
-        const uint8_t *v = fl_seq_style_vals(p);
+    if (FL.style_page && !FL.setup) {    /* ARP held: the style and its four values, or the FEEL or ECHO row */
+        int e = fl_seq_style_engine(p), n = 0, row = fl_seq_style_row(p), x;
+        const uint8_t *v = row ? FL.arow[p == FL_CHORDS][row == FL_ROW_ECHO] : fl_seq_style_vals(p);
         d = put(buf, "STYLE ");
-        put(d, PART_NAME[p]);
-        text(6, 4, buf, FL_PARTCOL[p][0], 1);
-        d = putn(buf, FL.tr[p].style + 1);
-        d = put(d, " OF ");
+        d = put(d, PART_NAME[p]);
+        d = put(d, " ");
+        d = putn(d, FL.tr[p].style + 1);
+        d = put(d, "/");
         putn(d, p == FL_DRUMS ? fl_nbeat() : p == FL_BASS ? fl_nline() : p == FL_CHORDS ? FL_NCSTYLE : FL_NLSTYLE);
-        text_right(W - 6, 4, buf, FL_COL_DIM, 1);
+        text(6, 4, buf, FL_PARTCOL[p][0], 1);
+        if (FL_SE_ARPLIKE(e))            /* its rows of knobs, the one shown lit */
+            for (i = FL_NROW - 1, x = W - 6; i >= 0; i--) {
+                const char *rn = fl_row_name(i);
+                x -= text_w(rn, 1);
+                text(x, 4, rn, i == row ? FL_COL_GOLD : FL_COL_LINE, 1);
+                x -= 8;
+            }
         if (e == FL_SE_NONE) {
             text_mid(120, 25, fl_seq_style_name(p), FL_COL_TEXT, 1);
             text_mid(120, 43, p == FL_CHORDS || p == FL_LEAD ? "THE KNOBS: A STYLE'S OWN VALUES" : "", FL_COL_LINE, 1);
             return;
         }
         for (i = 0; i < 4; i++) {
-            int x = i * 60;
-            const char *w = fl_style_word(e, i, v[i], buf);
-            text_mid(x + 30, 17, fl_style_knob(e, i), FL_COL_DIM, 1);
+            const char *w = row ? fl_row_word(row, i, v[i], buf) : fl_style_word(e, i, v[i], buf);
+            x = i * 60;
+            text_mid(x + 30, 17, row ? fl_row_knob(row, i) : fl_style_knob(e, i), FL_COL_DIM, 1);
             if (w) {
                 pill(x + 4, 27, 52, 11, FL_PARTCOL[p][0]);
                 text_mid(x + 30, 29, w, FL_COL_INK, 1);
             } else {
-                int b = v[i] * 48 / FL_DICE_MAX;
+                int top = row ? fl_row_n(row, i) - 1 : FL_DICE_MAX, b = v[i] * 48 / (top > 0 ? top : 1);
                 fill(x + 6, 29, 48, 7, FL_COL_GROUND);
                 fill(x + 6, 29, b, 7, v[i] ? FL_COL_GOLD : FL_COL_GROUND);
                 fill(x + 6 + (b > 46 ? 46 : b), 27, 2, 11, FL_COL_TEXT);
-                n = v[i];
+                if (v[i])
+                    n = i + 1;
             }
         }
-        text_mid(120, 43, n ? "DICE: A VARIATION EVERY TWO BARS" : "K1 TO K4: ITS OWN VALUES", FL_COL_LINE, 1);
+        text_mid(120, 43, row == FL_ROW_FEEL ? (n == 3 ? "MUTATE: IT DRIFTS EACH TIME ROUND" : n == 4 ? "ACCENT: EACH TIME ROUND, LOUD FIRST" :
+                                                "HOME: THIS ROW AS IT CAME") :
+                 row == FL_ROW_ECHO ? (v[FL_AE_DELAY] ? "A SECOND VOICE PLAYS EACH NOTE LATE" : "K1: DELAY, AND THE ECHO VOICE PLAYS") :
+                 n == 4 && e == FL_SE_PATTERN ? "SPICE: RESTS, OCTAVE JUMPS, LENGTHS" :
+                 n == 4 ? "DICE: A VARIATION EVERY TWO BARS" : FL_SE_ARPLIKE(e) ? HINT_ROW : "K1 TO K4: ITS OWN VALUES",
+                 FL_COL_LINE, 1);
         return;
     }
     if (FL.setup == 2) {                 /* DICE: the four knobs are how far the four parts improvise */
@@ -1568,7 +1594,7 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.rec && FL.run == 1 ? now >> 7 : 0);
         h = mix(h, (uint32_t)fl_seq_countin()); h = mix(h, beat_glow); h = mix(h, beat_glow ? beats : 0);
         h = mix(h, FL.chord_on); h = mix(h, pop < 4 ? pop : 4); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
-        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale);
+        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page);
         for (i = 0; i < 10 && FL.chord.name[i]; i++)
             h = mix(h, (uint8_t)FL.chord.name[i]);
         if (msg_live()) {
@@ -1642,6 +1668,9 @@ static uint32_t sum_of(int band)
             const uint8_t *v = fl_seq_style_vals(FL.part);
             for (i = 0; i < 4; i++)
                 h = mix(h, v[i]);
+            h = mix(h, (uint32_t)fl_seq_style_row(FL.part));
+            for (i = 0; i < 16; i++)
+                h = mix(h, FL.arow[i >> 3][i >> 2 & 1][i & 3]);
         }
         if (FL.seq_held) {
             const uint8_t *ch = fl_seq_chain_new();

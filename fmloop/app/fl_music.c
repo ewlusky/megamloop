@@ -473,9 +473,9 @@ int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
 const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }
 
 /* ---- the styles ---- */
-static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "PICK", "STAB", "ARP", "CHIP"};
+static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "PICK", "STAB", "ARP", "CHIP", "SHAPES", "EUCLID", "PATTERN"};
 const char *fl_cstyle_name(int i) { return CSTYLE[i < 0 || i >= FL_NCSTYLE ? 0 : i]; }
-static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "CHIP", "TWINKLE"};
+static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "CHIP", "TWINKLE", "SHAPES", "EUCLID", "PATTERN"};
 const char *fl_lstyle_name(int i) { return LSTYLE[i < 0 || i >= FL_NLSTYLE ? 0 : i]; }
 /* each style's player and its four values as they come */
 static const struct { uint8_t eng, v[4]; } SDEF[2][FL_NSTYLE_MAX] = {
@@ -483,13 +483,19 @@ static const struct { uint8_t eng, v[4]; } SDEF[2][FL_NSTYLE_MAX] = {
         {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},       /* ARP: up, sixteenths, two octaves */
         {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}},       /* CHIP: up, every frame */
         {FL_SE_ARP, {FL_OR_RANDOM, 3, 1, 9}},   /* TWINKLE: anywhere in two octaves, sixteenths, many left out */
+        {FL_SE_SHAPE, {FL_SH_SHOUT, 3, 0, 0}},  /* SHAPES: SHOUT, sixteenths, a bar */
+        {FL_SE_EUCLID, {2, 6, 0, 3}},           /* EUCLID: three hits of eight (the tresillo), sixteenths */
+        {FL_SE_PATTERN, {6, 3, 1, 0}},          /* PATTERN: eight steps, sixteenths, two octaves */
         {FL_SE_NONE, {0, 0, 0, 0}}, {FL_SE_NONE, {0, 0, 0, 0}}},
     {   {FL_SE_NONE, {0, 0, 0, 0}},     /* BLOCK */
         {FL_SE_RHYTHM, {4, 4, 1, 0}},   /* STRUM: FOLK, 9 ms a string, HUMAN */
         {FL_SE_ARP, {FL_OR_TRAVIS, 1, 0, 0}},   /* PICK: a thumb and two fingers, eighths */
         {FL_SE_RHYTHM, {8, 0, 0, 0}},   /* STAB: PUSH, all at once, STRAIGHT */
         {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},
-        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}}},
+        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}},
+        {FL_SE_SHAPE, {FL_SH_PRELUDE, 3, 0, 0}},        /* SHAPES: the prelude figure, sixteenths, a bar */
+        {FL_SE_EUCLID, {4, 6, 0, 3}},                   /* EUCLID: five of eight (the cinquillo) */
+        {FL_SE_PATTERN, {6, 3, 1, 0}}},
 };
 int fl_style_engine(int chords, int style)
 {
@@ -531,7 +537,7 @@ static const fl_feel FEEL[FL_NFEEL] = {
 };
 const fl_feel *fl_feel_get(int i) { return &FEEL[i < 0 || i >= FL_NFEEL ? 0 : i]; }
 static const char *const ORDER[FL_NORDER] = {"UP", "DOWN", "UP DOWN", "DOWN UP", "INWARD", "OUTWARD", "THUMB",
-                                             "PINKY", "ALBERTI", "STAIRS", "TRAVIS", "RANDOM"};
+                                             "PINKY", "ALBERTI", "STAIRS", "TRAVIS", "RANDOM", "WALK"};
 const char *fl_order_name(int o) { return ORDER[o < 0 || o >= FL_NORDER ? 0 : o]; }
 int fl_order_pick(int o, int n, uint32_t i, uint32_t roll)
 {
@@ -577,20 +583,44 @@ static const int16_t RATE_T[FL_NRATE] = {960, 480, 320, 240, 160, 120, -2, -1};
 static const char *const RATE_N[FL_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "CHIP 30", "CHIP 60"};
 int fl_rate_ticks(int r) { return RATE_T[r < 0 || r >= FL_NRATE ? 3 : r]; }
 const char *fl_rate_name(int r) { return RATE_N[r < 0 || r >= FL_NRATE ? 3 : r]; }
-static const char *const SKNOB[3][4] = {{"", "", "", ""}, {"RHYTHM", "STROKE", "FEEL", "DICE"},
-                                        {"ORDER", "RATE", "RANGE", "DICE"}};
-const char *fl_style_knob(int e, int k) { return SKNOB[e < 0 || e > 2 ? 0 : e][k & 3]; }
+static const char *const SKNOB[FL_NSE][4] = {{"", "", "", ""}, {"RHYTHM", "STROKE", "FEEL", "DICE"},
+                                           {"ORDER", "RATE", "RANGE", "DICE"}, {"SHAPE", "RATE", "LENGTH", "DICE"},
+                                           {"HITS", "STEPS", "TURN", "RATE"}, {"LENGTH", "RATE", "RANGE", "SPICE"}};
+const char *fl_style_knob(int e, int k) { return SKNOB[e < 0 || e >= FL_NSE ? 0 : e][k & 3]; }
 int fl_style_n(int e, int k)
 {
-    static const uint8_t N[3][4] = {{1, 1, 1, 1}, {0, 11, FL_NFEEL, FL_DICE_MAX + 1}, {FL_NORDER, FL_NRATE, 4, FL_DICE_MAX + 1}};
+    static const uint8_t N[FL_NSE][4] = {{1, 1, 1, 1}, {0, 11, FL_NFEEL, FL_DICE_MAX + 1},
+                                         {FL_NORDER, FL_NRATE, 4, FL_DICE_MAX + 1}, {FL_NSHAPE, FL_NRATE, 3, FL_DICE_MAX + 1},
+                                         {16, 15, 16, FL_NRATE}, {15, FL_NRATE, 4, FL_DICE_MAX + 1}};
     if (e == FL_SE_RHYTHM && k == 0)
         return fl_nrhythm();
-    return N[e < 0 || e > 2 ? 0 : e][k & 3];
+    return N[e < 0 || e >= FL_NSE ? 0 : e][k & 3];
+}
+int fl_style_rate(int e, const uint8_t *v)
+{
+    return e == FL_SE_ARP || e == FL_SE_SHAPE || e == FL_SE_PATTERN ? v[1] : e == FL_SE_EUCLID ? v[3] : -1;
+}
+static char *num(char *d, int v)
+{
+    if (v >= 10)
+        *d++ = (char)('0' + v / 10);
+    *d++ = (char)('0' + v % 10);
+    *d = 0;
+    return d;
 }
 const char *fl_style_word(int e, int k, int v, char *buf)
 {
+    static const char *const BARS[3] = {"1 BAR", "2 BARS", "4 BARS"};
     k &= 3;
-    if (k == 3 || e == FL_SE_NONE)
+    if (e == FL_SE_NONE)
+        return 0;
+    if (e == FL_SE_EUCLID) {             /* HITS, STEPS, TURN as numbers; RATE */
+        if (k == 3)
+            return fl_rate_name(v);
+        num(buf, k == 0 ? v + 1 : k == 1 ? v + 2 : v);
+        return buf;
+    }
+    if (k == 3)
         return 0;
     if (e == FL_SE_RHYTHM) {
         if (k == 0)
@@ -605,11 +635,233 @@ const char *fl_style_word(int e, int k, int v, char *buf)
         buf[2] = ' '; buf[3] = 'M'; buf[4] = 'S'; buf[5] = 0;
         return buf[0] == ' ' ? buf + 1 : buf;
     }
-    if (k == 0)
-        return fl_order_name(v);
     if (k == 1)
         return fl_rate_name(v);
+    if (e == FL_SE_SHAPE)
+        return k == 0 ? fl_shape_name(v) : BARS[v < 0 || v > 2 ? 0 : v];
+    if (e == FL_SE_PATTERN && k == 0) {
+        char *d = num(buf, v + 2);
+        d[0] = ' '; d[1] = 'S'; d[2] = 'T'; d[3] = 'E'; d[4] = 'P'; d[5] = 'S'; d[6] = 0;
+        return buf;
+    }
+    if (k == 0)
+        return fl_order_name(v);
     buf[0] = (char)('1' + (v & 3));
     buf[1] = ' '; buf[2] = 'O'; buf[3] = 'C'; buf[4] = 'T'; buf[5] = 0;
     return buf;
+}
+
+int fl_walk_step(int prev, int n, uint32_t roll)
+{
+    if (n <= 1)
+        return 0;
+    prev = prev < 0 || prev >= n ? 0 : prev;
+    switch (roll & 3u) {
+    case 2: return prev;                 /* a quarter: the same */
+    case 3: return (prev + n - 1) % n;   /* a quarter: the one before */
+    default: return (prev + 1) % n;      /* half: the next */
+    }
+}
+
+/* ---- SHAPES ---- */
+static const char *const SHAPE_N[FL_NSHAPE] = {"SHOUT", "HOP", "BUILD", "ARROW", "ARROW 2", "WAIT", "BUMP", "HORROR",
+                                               "PRELUDE", "PEDAL", "SEQUENCE"};
+const char *fl_shape_name(int s) { return SHAPE_N[s < 0 || s >= FL_NSHAPE ? 0 : s]; }
+int fl_shape_pick(int shape, int n, int32_t p, int32_t P, int *semi, int *twice)
+{
+    int32_t h, q, seg, rep, len;
+    int up, lo_n, k, top;
+    *semi = 0;
+    *twice = 0;
+    if (n <= 0)
+        return -1;
+    if (P < 2)
+        P = 2;
+    p %= P;
+    if (p < 0)
+        p += P;
+    up = n - n / 2;                      /* the upper half of the notes (the higher octave of two) */
+    lo_n = n / 2 > 0 ? n / 2 : 1;
+    switch (shape) {
+    case FL_SH_SHOUT:                    /* the first half climbs through the upper notes, the second falls through the
+                                            lower ones */
+        h = P / 2;
+        if (p < h)
+            return n - up + (int)(p % up);
+        return lo_n - 1 - (int)((p - h) % lo_n);
+    case FL_SH_HOP:                      /* one note (the fifth) again and again, and between, a melody an octave up */
+        if (!(p & 1))
+            return n > 2 ? 2 : 0;
+        return n - up + (int)((p / 2) % up);
+    case FL_SH_BUILD:                    /* four rising, again and again, each time from one note higher; the last
+                                            quarter of the phrase twice as fast */
+        top = n > 3 ? n - 3 : 1;
+        *twice = p >= P - P / 4;
+        k = (int)((p / 4) % top + p % 4);
+        return k < n ? k : n - 1;
+    case FL_SH_ARROW:                    /* up, down, up a little less, down a little less: an arrowhead */
+    case FL_SH_ARROW2: {
+        int idx = 0, dir = 1, lo = 0, hi = n - 1;
+        if (p == P - 1) {                /* its last note: the third (it settles), or the second (it stays open) */
+            if (shape == FL_SH_ARROW)
+                return n > 1 ? 1 : 0;
+            *semi = 2;
+            return 0;
+        }
+        for (q = 0; q < p && n > 1; q++) {
+            if (dir > 0) {
+                if (idx < hi)
+                    idx++;
+                else {
+                    dir = -1;
+                    hi--;
+                    lo++;
+                    idx--;
+                }
+            } else if (idx > lo)
+                idx--;
+            else {
+                dir = 1;
+                idx++;
+            }
+            if (hi - lo < 1) {           /* the head reached: from the bottom again */
+                idx = 0;
+                dir = 1;
+                lo = 0;
+                hi = n - 1;
+            }
+        }
+        return idx < 0 ? 0 : idx >= n ? n - 1 : idx;
+    }
+    case FL_SH_WAIT:                     /* the root all phrase long; only the last two steps move */
+        if (p == P - 2)
+            return n / 2 < n ? n / 2 : n - 1;
+        if (p == P - 1)
+            return n / 2 + 1 < n ? n / 2 + 1 : n - 1;
+        return 0;
+    case FL_SH_BUMP:                     /* the root, then a run; each quarter of the phrase the run comes sooner */
+        len = P / 4 > 0 ? P / 4 : 1;
+        seg = p / len;
+        if (seg > 3)
+            seg = 3;
+        q = p - seg * len;
+        rep = len * (3 - seg) / 4;
+        if (q < rep || n < 2)
+            return 0;
+        return 1 + (int)((q - rep) % (n - 1));
+    case FL_SH_HORROR:                   /* the fifth and the half step above it, again and again; the last two steps
+                                            resolve: the third, then the root above */
+        if (p == P - 2)
+            return n > 1 ? 1 : 0;
+        if (p == P - 1)
+            return n / 2;
+        *semi = (int)(p & 1);
+        return n > 2 ? 2 : 0;
+    case FL_SH_PRELUDE: {                /* the bass, then three upper notes rising, those three again: 1 3 5 8 10 5 8 10 */
+        static const uint8_t F[8] = {0, 1, 2, 3, 4, 2, 3, 4};
+        k = F[p & 7];
+        return k < n ? k : n - 1;
+    }
+    case FL_SH_PEDAL: {                  /* the lowest note between each: P a P b P c, the others up and back down */
+        int m = n - 1, c2;
+        if (!(p & 1) || m < 1)
+            return 0;
+        if (m == 1)
+            return 1;
+        c2 = 2 * m - 2;
+        k = (int)((p / 2) % c2);
+        return 1 + (k < m ? k : c2 - k);
+    }
+    case FL_SH_SEQUENCE: {               /* a falling cell of four, each beat from one note lower: the Baroque sequence */
+        static const uint8_t C[4] = {0, 1, 2, 1};
+        int span = n > 2 ? n - 2 : 1;
+        top = n - 1 - (int)((p / 4) % span);
+        k = top - C[p & 3];
+        return k < 0 ? 0 : k;
+    }
+    default:
+        return (int)(p % n);
+    }
+}
+
+int fl_euclid_hit(int hits, int steps, int turn, int32_t i)
+{
+    int32_t j;
+    if (steps < 1 || hits >= steps)
+        return 1;
+    if (hits <= 0)
+        return 0;
+    j = (i + turn) % steps;
+    if (j < 0)
+        j += steps;
+    return (int)(j * hits % steps) < hits;
+}
+
+/* ---- the rows every arpeggio style of a part shares ---- */
+static const char *const ROWN[FL_NROW] = {"VALUES", "FEEL", "ECHO"};
+static const char *const ROWK[FL_NROW][4] = {{"", "", "", ""}, {"GATE", "SWING", "MUTATE", "ACCENT"},
+                                            {"DELAY", "LEVEL", "PITCH", "REPEATS"}};
+const char *fl_row_name(int r) { return ROWN[r < 0 || r >= FL_NROW ? 0 : r]; }
+const char *fl_row_knob(int r, int k) { return ROWK[r < 0 || r >= FL_NROW ? 0 : r][k & 3]; }
+int fl_row_n(int r, int k)
+{
+    static const uint8_t N[FL_NROW][4] = {{1, 1, 1, 1}, {11, 11, 11, 11}, {7, 11, 4, 3}};
+    return N[r < 0 || r >= FL_NROW ? 0 : r][k & 3];
+}
+void fl_row_home(int r, uint8_t *v)
+{
+    static const uint8_t H[FL_NROW][4] = {{0, 0, 0, 0}, {6, 0, 0, 0}, {0, 6, 0, 0}};
+    int k;
+    for (k = 0; k < 4; k++)
+        v[k] = H[r < 0 || r >= FL_NROW ? 0 : r][k];
+}
+static const float ECHO_ST[7] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
+float fl_echo_steps(int v) { return ECHO_ST[v < 0 || v > 6 ? 0 : v]; }
+int fl_mutate_kind(uint32_t roll, int amount)
+{
+    static const uint8_t AT[6] = {5, 10, 15, 20, 23, 25};        /* (of the 25 in 100 that move, at MUTATE 10) */
+    uint32_t t = (uint32_t)(amount < 0 ? 0 : amount > 10 ? 10 : amount) * 16384u / 10u, x;
+    int i;
+    roll &= 0xFFFFu;
+    if (roll >= t)
+        return FL_MU_KEEP;
+    x = roll * 25u / t;                  /* where in the 25 it falls */
+    for (i = 0; i < 6 && x >= AT[i]; i++)
+        ;
+    return 1 + (i < 6 ? i : 5);
+}
+int fl_pattern_pick(uint32_t roll, int n)
+{
+    int k;
+    if (n <= 1)
+        return 0;
+    k = (int)(((roll & 0xFFFFu) * (uint32_t)(n + 1)) >> 16);    /* n + 1 shares: the lowest has two */
+    return k ? k - 1 : 0;
+}
+const char *fl_row_word(int r, int k, int v, char *buf)
+{
+    static const char *const DL[7] = {"OFF", "1/2 STEP", "1 STEP", "1.5 STEP", "2 STEPS", "3 STEPS", "4 STEPS"};
+    static const char *const PI[4] = {"SAME", "3RD UP", "OCT UP", "OCT DOWN"};
+    static const char *const RP[3] = {"1 TIME", "2 TIMES", "3 TIMES"};
+    char *d;
+    k &= 3;
+    if (r == FL_ROW_FEEL) {
+        if (k >= 2)
+            return 0;
+        d = num(buf, k == 0 ? 10 + 11 * v : 50 + (v * 5 + 1) / 3);   /* GATE: of the step; SWING: where the second falls */
+        d[0] = ' '; d[1] = '%'; d[2] = 0;
+        return buf;
+    }
+    if (r == FL_ROW_ECHO) {
+        if (k == 0)
+            return DL[v < 0 || v > 6 ? 0 : v];
+        if (k == 2)
+            return PI[v & 3];
+        if (k == 3)
+            return RP[v < 0 || v > 2 ? 0 : v];
+        d = num(buf, 4 + 10 * v > 99 ? 99 : 4 + 10 * v);
+        d[0] = ' '; d[1] = '%'; d[2] = 0;
+        return buf;
+    }
+    return 0;
 }

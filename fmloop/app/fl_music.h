@@ -117,12 +117,21 @@ const fl_line *fl_line_get(int i);
  * and CHIP play an arpeggio: ORDER, RATE, RANGE (octaves). CHIP's rates are a game console's frames: one voice that
  * changes its note sixty or thirty times a second, the chords of an 8-bit soundtrack. DICE varies what each plays,
  * by the DICE page's ROLL, HOLD and RETURN. Each style keeps its own four values, with the song. */
-enum { FL_CS_BLOCK, FL_CS_STRUM, FL_CS_PICK, FL_CS_STAB, FL_CS_ARP, FL_CS_CHIP, FL_NCSTYLE };
+/* SHAPES plays a figure that knows where it is in its phrase (1, 2 or 4 bars): it builds, waits, resolves. EUCLID
+ * spreads HITS as evenly as it can over STEPS (any number, the bar or not) and moves up the notes on each hit. PATTERN
+ * plays a run of the notes rolled by the dice, the lowest twice as often (the MiniFreak's rule), kept as places in
+ * the chord so the figure keeps its shape when the chord changes; SPICE adds rests, octave jumps and note lengths */
+enum { FL_CS_BLOCK, FL_CS_STRUM, FL_CS_PICK, FL_CS_STAB, FL_CS_ARP, FL_CS_CHIP, FL_CS_SHAPES, FL_CS_EUCLID,
+       FL_CS_PATTERN, FL_NCSTYLE };
 const char *fl_cstyle_name(int i);
-enum { FL_LS_OFF, FL_LS_ARP, FL_LS_CHIP, FL_LS_TWINKLE, FL_NLSTYLE };
+enum { FL_LS_OFF, FL_LS_ARP, FL_LS_CHIP, FL_LS_TWINKLE, FL_LS_SHAPES, FL_LS_EUCLID, FL_LS_PATTERN, FL_NLSTYLE };
 const char *fl_lstyle_name(int i);
-#define FL_NSTYLE_MAX 6                 /* the most styles a part has (CHORDS) */
-enum { FL_SE_NONE, FL_SE_RHYTHM, FL_SE_ARP };   /* who plays a style: nobody (BLOCK, OFF), the strokes, the arpeggio */
+#define FL_NSTYLE_MAX 9                 /* the most styles a part has (CHORDS) */
+/* who plays a style: nobody (BLOCK, OFF), the strokes, the arpeggio, and three kinds of arpeggio that choose their
+ * notes their own way (SHAPES, EUCLID, PATTERN: the arpeggio's clock, gate, swing, echo) */
+enum { FL_SE_NONE, FL_SE_RHYTHM, FL_SE_ARP, FL_SE_SHAPE, FL_SE_EUCLID, FL_SE_PATTERN, FL_NSE };
+#define FL_SE_ARPLIKE(e) ((e) >= FL_SE_ARP)
+int fl_style_rate(int engine, const uint8_t *v);        /* the RATE value of a style's four (-1: it has none) */
 int fl_style_engine(int chords, int style);     /* chords: 1 the CHORDS' styles, 0 the LEAD's */
 void fl_style_home(int chords, int style, uint8_t *v);  /* its four values as they come */
 const char *fl_style_knob(int engine, int k);   /* knob k's name: RHYTHM STROKE FEEL DICE, ORDER RATE RANGE DICE */
@@ -151,9 +160,41 @@ typedef struct {
 } fl_feel;
 #define FL_NFEEL 6
 const fl_feel *fl_feel_get(int i);
-#define FL_NORDER 12
+#define FL_NORDER 13
 enum { FL_OR_UP, FL_OR_DOWN, FL_OR_UPDOWN, FL_OR_DOWNUP, FL_OR_IN, FL_OR_OUT, FL_OR_THUMB, FL_OR_PINKY, FL_OR_ALBERTI,
-       FL_OR_STAIRS, FL_OR_TRAVIS, FL_OR_RANDOM };
+       FL_OR_STAIRS, FL_OR_TRAVIS, FL_OR_RANDOM, FL_OR_WALK };
+/* WALK (the MiniFreak's): from the note before, the next one half the time, the same or the one before a quarter each;
+ * fl_order_pick does not know the note before: the player asks fl_walk_step */
+int fl_walk_step(int prev, int n, uint32_t roll);
+
+/* ---- SHAPES: the figures (the design doc's section 3) ---- */
+enum { FL_SH_SHOUT, FL_SH_HOP, FL_SH_BUILD, FL_SH_ARROW, FL_SH_ARROW2, FL_SH_WAIT, FL_SH_BUMP, FL_SH_HORROR,
+       FL_SH_PRELUDE, FL_SH_PEDAL, FL_SH_SEQUENCE, FL_NSHAPE };
+const char *fl_shape_name(int shape);
+/* the note of step p of a phrase of P steps among n notes (low to high, two octaves of the chord or the keys): its
+ * index, or -1 for a rest; *semi: semitones to add to it (a rub a half step above, the open second); *twice: the step
+ * plays twice (a figure that speeds up) */
+int fl_shape_pick(int shape, int n, int32_t p, int32_t P, int *semi, int *twice);
+/* does step i of a Euclidean rhythm of `hits` over `steps`, turned by `turn`, strike */
+int fl_euclid_hit(int hits, int steps, int turn, int32_t i);
+
+/* ---- the two rows of knobs every arpeggio style of a part shares (ARP held, PRESET: VALUES, FEEL, ECHO) ---- */
+enum { FL_ROW_VALUES, FL_ROW_FEEL, FL_ROW_ECHO, FL_NROW };
+enum { FL_AF_GATE, FL_AF_SWING, FL_AF_MUTATE, FL_AF_ACCENT };     /* FEEL */
+enum { FL_AE_DELAY, FL_AE_LEVEL, FL_AE_PITCH, FL_AE_REPEATS };    /* ECHO: the NES echo voice */
+const char *fl_row_name(int row);
+const char *fl_row_knob(int row, int k);
+int fl_row_n(int row, int k);
+const char *fl_row_word(int row, int k, int v, char *buf);       /* 0: an amount, shown as a bar */
+void fl_row_home(int row, uint8_t *v);
+float fl_echo_steps(int v);             /* ECHO DELAY's value in steps of the arpeggio (0: off) */
+/* MUTATE (the MiniFreak's odds): what one note does once round, by a 16-bit roll and MUTATE's amount 0..10 (10: the
+ * MiniFreak's own, 75 % it stays): FL_MU_KEEP, a fifth up, a fourth down, an octave up or down, swaps with the next
+ * note or the one after */
+enum { FL_MU_KEEP, FL_MU_FIFTH, FL_MU_FOURTH, FL_MU_OCTUP, FL_MU_OCTDN, FL_MU_SWAP1, FL_MU_SWAP2 };
+int fl_mutate_kind(uint32_t roll, int amount);
+/* PATTERN's choice among n notes by a 16-bit roll: the lowest twice as likely as each of the others */
+int fl_pattern_pick(uint32_t roll, int n);
 const char *fl_order_name(int o);
 /* the i-th note of an order among n notes (low to high), 0..n-1; roll: a dice roll for RANDOM (16 bits) */
 int fl_order_pick(int order, int n, uint32_t i, uint32_t roll);

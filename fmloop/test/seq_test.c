@@ -131,10 +131,16 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length as 1.8 wrote it: without the FEEL and ECHO rows ("AX") that the experimental 1.9 adds at the end */
+static int pre19(const uint8_t *b, int n)
+{
+    int j = n - 18;
+    return j >= 0 && b[j] == 'A' && b[j + 1] == 'X' ? j : -1;
+}
 /* the song's length as 1.7 wrote it: without each style's values ("SV") that 1.8 adds at the end */
 static int pre18(const uint8_t *b, int n)
 {
-    int j = n - (4 + 4 * (FL_NCSTYLE + FL_NLSTYLE));
+    int j = pre19(b, n) - (4 + 4 * (FL_NCSTYLE + FL_NLSTYLE));
     return j >= 0 && b[j] == 'S' && b[j + 1] == 'V' ? j : -1;
 }
 /* the song's length as 1.6 wrote it: without the DICE page ("DI") that 1.7 adds at the end */
@@ -1941,7 +1947,7 @@ static void t_styles(void)
     FL.tr[FL_LEAD].style = 2;
     n = fl_seq_save(song, sizeof song);
     k = pre18(song, n);
-    ok(k > 0, "the song as 1.7 wrote it", k, n - 44);
+    ok(k > 0, "the song as 1.7 wrote it", k, n - 22 - 4 * (FL_NCSTYLE + FL_NLSTYLE));
     fresh();
     ok(fl_seq_load(song, k) == k && FL.tr[FL_CHORDS].style == FL_CS_STAB && FL.sval[1][FL_CS_STAB][0] == 2 &&
        FL.tr[FL_LEAD].style == FL_LS_ARP && FL.sval[0][FL_LS_ARP][1] == 3, "1.7's PULSE is STAB on the beats; FAST ARP is ARP in sixteenths",
@@ -1997,6 +2003,333 @@ static void t_styles(void)
     fl_eng_heard = 0;
     run_ms(3000);
     ok(fl_eng_voices() == 0, "silence after the stop", fl_eng_voices(), 0);
+}
+
+/* the lead's notes in [a, b): how many (ticks and notes in tk, nt) */
+static int lead_in(int32_t a, int32_t b, int32_t *tk, int *nt) { return notes_in(FL_LEAD, a, b, tk, nt, 256); }
+static void lead_style(int style, int v0, int v1, int v2, int v3)
+{
+    uint8_t *v = FL.sval[0][style];
+    FL.tr[FL_LEAD].style = (uint8_t)style;
+    v[0] = (uint8_t)v0; v[1] = (uint8_t)v1; v[2] = (uint8_t)v2; v[3] = (uint8_t)v3;
+}
+static void lead_band(void)              /* the lead chosen and playing the band's chord (no keys, no loop), the song on */
+{
+    fresh();
+    while (FL.part != FL_LEAD)
+        tap(FL_B_EDIT);
+    fl_eng_heard = hear_note;
+    nhd = 0;
+}
+static void t_exp_arps(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    int32_t tk[256], tk2[256];
+    int nt[256], nt2[256], i, n, m, k, okk, semi, tw;
+    char buf[24];
+    printf("experimental: the arp engine: SHAPES, EUCLID, PATTERN, WALK, MUTATE, tuned DICE, FEEL and ECHO, LATCH\n");
+
+    /* the rules, against what is published */
+    {
+        static const char E38[] = "x..x..x.", E416[] = "x...x...x...x...";
+        for (i = 0, okk = 1; i < 8; i++)
+            okk &= fl_euclid_hit(3, 8, 0, i) == (E38[i] == 'x');
+        ok(okk, "EUCLID 3 of 8: x..x..x.", okk, 1);
+        for (i = 0, okk = 1; i < 16; i++)
+            okk &= fl_euclid_hit(4, 16, 0, i) == (E416[i] == 'x');
+        ok(okk, "EUCLID 4 of 16: four on the floor", okk, 1);
+        for (k = 2, okk = 1; k <= 16; k++)
+            for (n = 1; n <= k; n++) {
+                for (i = 0, m = 0; i < k; i++)
+                    m += fl_euclid_hit(n, k, 0, i);
+                okk &= m == n;
+            }
+        ok(okk, "EUCLID: each count of hits over each count of steps, that many hits", okk, 1);
+        for (i = 0, okk = 1; i < 8; i++)
+            okk &= fl_euclid_hit(3, 8, 1, i) == fl_euclid_hit(3, 8, 0, i + 1);
+        ok(okk, "EUCLID: TURN moves it round a step", okk, 1);
+    }
+    {
+        static const long WANT[7] = {75000, 5000, 5000, 5000, 5000, 3000, 2000};
+        long cnt[7] = {0, 0, 0, 0, 0, 0, 0}, half = 0, none = 0;
+        uint32_t x = 12345u;
+        for (i = 0; i < 100000; i++) {
+            x = x * 1664525u + 1013904223u;
+            cnt[fl_mutate_kind(x >> 16, 10)]++;
+            half += fl_mutate_kind(x >> 16, 5) != FL_MU_KEEP;
+            none += fl_mutate_kind(x >> 16, 0) != FL_MU_KEEP;
+        }
+        ok(none == 0, "MUTATE 0: nothing moves", none, 0);
+        for (k = 0, okk = 1; k < 7; k++)
+            okk &= labs(cnt[k] - WANT[k]) <= 600;
+        ok(okk, "MUTATE 10: the MiniFreak's odds over 100,000 draws (75/5/5/5/5/3/2): stays", cnt[0], WANT[0]);
+        printf("  MUTATE 10 over 100,000: %ld stay, %ld fifth up, %ld fourth down, %ld octave up, %ld down, %ld swap, %ld swap 2\n",
+               cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], cnt[5], cnt[6]);
+        near("MUTATE 5: half as often", half, 12500, 500);
+    }
+    {
+        long cnt[4] = {0, 0, 0, 0};
+        for (i = 0; i < 65536; i++)
+            cnt[fl_pattern_pick((uint32_t)i, 4)]++;
+        near("PATTERN: the lowest note twice as likely as each of the others", cnt[0], 2 * cnt[1], 4);
+        ok(cnt[1] == cnt[2] && labs(cnt[2] - cnt[3]) <= 1, "and the others alike", cnt[2], cnt[1]);
+    }
+    ok(fl_walk_step(2, 5, 0) == 3 && fl_walk_step(2, 5, 1) == 3 && fl_walk_step(2, 5, 2) == 2 && fl_walk_step(2, 5, 3) == 1 &&
+       fl_walk_step(4, 5, 0) == 0, "WALK: the next half the time, the same or the one before a quarter each", fl_walk_step(2, 5, 3), 1);
+    {
+        int p[16];
+        for (i = 0; i < 16; i++)
+            p[i] = fl_shape_pick(FL_SH_SHOUT, 6, i, 16, &semi, &tw);
+        ok(p[0] < p[1] && p[1] < p[2] && p[8] > p[9] && p[9] > p[10] && p[8] < p[0], "SHOUT: up in the top notes, then down in the low ones",
+           p[9], p[8] - 1);
+        for (i = 0, okk = 1; i < 16; i++) {
+            fl_shape_pick(FL_SH_BUILD, 6, i, 16, &semi, &tw);
+            okk &= tw == (i >= 12);
+        }
+        ok(okk, "BUILD: twice as fast in the phrase's last quarter", okk, 1);
+        for (i = 0, okk = 1; i < 14; i++)
+            okk &= fl_shape_pick(FL_SH_WAIT, 6, i, 16, &semi, &tw) == 0;
+        ok(okk && fl_shape_pick(FL_SH_WAIT, 6, 15, 16, &semi, &tw) != 0, "WAIT: the root, and only the last two steps move", okk, 1);
+        for (i = 0, okk = 1; i < 14; i++) {
+            k = fl_shape_pick(FL_SH_HORROR, 6, i, 16, &semi, &tw);
+            okk &= k == 2 && semi == (i & 1);
+        }
+        ok(okk && fl_shape_pick(FL_SH_HORROR, 6, 14, 16, &semi, &tw) == 1, "HORROR: the fifth and the half step above it, then it resolves",
+           okk, 1);
+        ok(fl_shape_pick(FL_SH_ARROW, 6, 15, 16, &semi, &tw) == 1 && fl_shape_pick(FL_SH_ARROW2, 6, 15, 16, &semi, &tw) == 0 && semi == 2,
+           "ARROW lands on the third, ARROW 2 on the open second", semi, 2);
+    }
+
+    /* EUCLID on the lead, in the band: 3 of 8 in sixteenths; each hit the next note up */
+    lead_band();
+    lead_style(FL_LS_EUCLID, 2, 6, 0, 3);
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    n = lead_in(2 * FL_BAR - 4, 3 * FL_BAR - 4, tk, nt);
+    ok(n == 6, "EUCLID 3 of 8 in sixteenths: six notes a bar", n, 6);
+    {
+        static const int AT[6] = {0, 3, 6, 8, 11, 14};
+        for (i = 0, okk = 1; i < 6 && i < n; i++)
+            okk &= labs(tk[i] - (2 * FL_BAR + AT[i] * FL_STEP)) <= 20;
+        ok(okk, "on steps 1, 4, 7, 9, 12 and 15", tk[1], 2 * FL_BAR + 3 * FL_STEP);
+    }
+    for (i = 1, okk = 0; i < n; i++)
+        okk += nt[i] > nt[i - 1];
+    ok(okk >= n - 2, "up the chord's notes, a note each hit (round again at the top)", okk, n - 2);
+    lead_style(FL_LS_EUCLID, 4, 3, 0, 3);        /* 5 of 5 against the bar: all hits, a polyrhythm with nothing missing */
+    FL.sval[0][FL_LS_EUCLID][0] = 1;             /* 2 of 5: x..x. against sixteen steps a bar */
+    run_to(8 * FL_BAR + 100);
+    n = lead_in(4 * FL_BAR, 4 * FL_BAR + 5 * FL_STEP * 4 - 4, tk, nt);
+    ok(n == 8, "EUCLID 2 of 5: eight hits in twenty steps, across the bar lines", n, 8);
+
+    /* ECHO: each note again, a step later, at 64 % (the lead's echo has a voice of its own) */
+    lead_style(FL_LS_EUCLID, 2, 6, 0, 3);
+    FL.arow[0][1][FL_AE_DELAY] = 2;
+    nhd = 0;
+    run_to(11 * FL_BAR + 100);
+    n = lead_in(10 * FL_BAR - 4, 11 * FL_BAR - 4, tk, nt);
+    ok(n == 12, "ECHO 1 STEP: each of the six again", n, 12);
+    for (i = 0, okk = 0; i + 1 < n; i++)
+        okk += labs(tk[i + 1] - tk[i] - FL_STEP) <= 20 && nt[i + 1] == nt[i];
+    ok(okk == 6, "a step after each, the same note", okk, 6);
+    FL.arow[0][1][FL_AE_PITCH] = 2;
+    FL.arow[0][1][FL_AE_REPEATS] = 1;
+    nhd = 0;
+    run_to(13 * FL_BAR + 100);
+    n = lead_in(12 * FL_BAR - 4, 13 * FL_BAR - 4, tk, nt);
+    ok(n == 18, "ECHO 2 TIMES: each note and two echoes", n, 18);
+    for (i = 0, okk = 0; i + 1 < n; i++)
+        okk += labs(tk[i + 1] - tk[i] - FL_STEP) <= 20 && nt[i + 1] == nt[i] + 12;
+    ok(okk >= 5, "PITCH OCT UP: the echo an octave above", okk, 6);
+    tap(FL_B_PLAY);
+    run_ms(2000);
+    ok(fl_eng_voices() == 0, "silence after the stop (no echo left over)", fl_eng_voices(), 0);
+
+    /* SWING: every second sixteenth late by up to a third of a step; and a fill plays the arpeggio twice as fast */
+    lead_band();
+    lead_style(FL_LS_ARP, FL_OR_UP, 3, 0, 0);
+    FL.arow[0][0][FL_AF_SWING] = 10;
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    n = lead_in(2 * FL_BAR - 4, 3 * FL_BAR - 4, tk, nt);
+    ok(n == 16, "SWING: still sixteen a bar", n, 16);
+    near("SWING 67 %: the second sixteenth a third of a step late", tk[1] - (2 * FL_BAR + FL_STEP), FL_STEP / 3, 8);
+    near("the third on its place", tk[2] - (2 * FL_BAR + 2 * FL_STEP), 0, 8);
+    FL.arow[0][0][FL_AF_SWING] = 0;
+    FL.sval[0][FL_LS_ARP][1] = 1;                /* eighths */
+    run_to(4 * FL_BAR + 10);
+    FL.fill = 1;
+    run_to(5 * FL_BAR + 100);
+    n = lead_in(4 * FL_BAR + FL_STEP, 5 * FL_BAR - 4, tk, nt);
+    m = lead_in(5 * FL_BAR + FL_STEP, 5 * FL_BAR + FL_STEP + 1, tk, nt);
+    ok(n == 15, "a fill: the eighths become sixteenths to the bar line", n, 15);
+    run_to(6 * FL_BAR + 100);
+    n = lead_in(5 * FL_BAR + 4, 6 * FL_BAR - 4, tk, nt);
+    ok(n == 7 && !FL.fill, "and back to eighths after it", n, 7);
+    (void)m;
+
+    /* MUTATE: the figure drifts, stays in key, comes back as it was every 4th time round (RETURN), HOME clears it */
+    lead_style(FL_LS_PATTERN, 6, 3, 1, 0);       /* (a run of eight: every bar the same, until it drifts) */
+    FL.arow[0][0][FL_AF_MUTATE] = 10;
+    FL.hold = 0;
+    FL.ret = 1;
+    nhd = 0;
+    run_to(24 * FL_BAR + 100);
+    m = lead_in(8 * FL_BAR - 4, 9 * FL_BAR - 4, tk2, nt2);       /* bar 8: a 4th time round, as it came */
+    {
+        int differ = 0, back = 0, out = 0, j;
+        for (k = 8; k < 24; k++) {
+            n = lead_in(k * FL_BAR - 4, (k + 1) * FL_BAR - 4, tk, nt);
+            for (i = 0, okk = n == m; i < n && i < m; i++)
+                okk &= nt[i] == nt2[i];
+            if (k % 4 == 0)
+                back += okk;
+            else
+                differ += !okk;
+            for (j = 0; j < n; j++)
+                out += !(fl_scale_pcs(0, 0) >> (nt[j] % 12) & 1u);
+        }
+        ok(back == 4, "RETURN: every 4th time round, the figure as it came", back, 4);
+        ok(differ >= 8, "the other times round it has drifted", differ, 12);
+        ok(out == 0, "every note moved stays in C major", out, 0);
+        printf("  MUTATE 10: %d of 12 times round drifted, %d of 4 back as it came\n", differ, back);
+    }
+    arp_held(1);
+    turn(FL_E_PRESET, 1);
+    ok(FL.style_row == FL_ROW_FEEL, "ARP held, PRESET: the FEEL row", FL.style_row, FL_ROW_FEEL);
+    is("its name", fl_seq_msg_text(buf), "FEEL KNOBS");
+    turn(FL_E_K1, -2);
+    ok(FL.arow[0][0][FL_AF_GATE] == 4, "K1: GATE", FL.arow[0][0][FL_AF_GATE], 4);
+    is("its word", fl_seq_msg_text(buf), "GATE 54 %");
+    tap(FL_B_HOME);
+    ok(FL.arow[0][0][FL_AF_MUTATE] == 0 && FL.arow[0][0][FL_AF_GATE] == 6, "HOME: the row as it came, MUTATE off",
+       FL.arow[0][0][FL_AF_MUTATE], 0);
+    is("said", fl_seq_msg_text(buf), "FEEL AS IT CAME");
+    ok(FL.tr[FL_LEAD].style == FL_LS_PATTERN, "and the style stays on", FL.tr[FL_LEAD].style, FL_LS_PATTERN);
+    turn(FL_E_PRESET, 1);
+    turn(FL_E_K1, 3);
+    is("ECHO row, K1: DELAY", fl_seq_msg_text(buf), "DELAY 1.5 STEP");
+    turn(FL_E_K3, 2);
+    is("K3: PITCH", fl_seq_msg_text(buf), "PITCH OCT UP");
+    arp_held(0);
+    n = fl_seq_save(song, sizeof song);
+    fresh();
+    k = fl_seq_load(song, n);
+    ok(k == n && FL.arow[0][1][FL_AE_DELAY] == 3 && FL.arow[0][1][FL_AE_PITCH] == 2,
+       "the rows kept with the song", FL.arow[0][1][FL_AE_DELAY], 3);
+    k = pre19(song, n);
+    fresh();
+    ok(k > 0 && fl_seq_load(song, k) == k && FL.arow[0][1][FL_AE_DELAY] == 0 && FL.arow[0][0][FL_AF_GATE] == 6,
+       "a song of 1.8: the rows as they come", FL.arow[0][0][FL_AF_GATE], 6);
+    FL.style_row = FL_ROW_ECHO;
+    FL.tr[FL_CHORDS].style = FL_CS_STRUM;
+    ok(fl_seq_style_row(FL_CHORDS) == FL_ROW_VALUES, "a strum has no FEEL or ECHO row: its own values", fl_seq_style_row(FL_CHORDS), 0);
+
+    /* tuned DICE: no rest and no change on a beat; the phrase (two bars) ends on the root */
+    lead_band();
+    lead_style(FL_LS_ARP, FL_OR_UP, 3, 0, 10);
+    FL.hold = 0;
+    FL.ret = 3;                          /* (never the loop as played, after the first two bars) */
+    tap(FL_B_PLAY);
+    run_to(12 * FL_BAR + 100);
+    {
+        int beats = 0, ends = 0, rests;
+        n = lead_in(2 * FL_BAR - 4, 12 * FL_BAR - 4, tk, nt);
+        rests = 160 - n;
+        for (k = 2 * 4; k < 12 * 4; k++)
+            for (i = 0; i < n; i++)
+                if (labs(tk[i] - k * FL_PPQ) <= 20) {
+                    beats++;
+                    break;
+                }
+        for (k = 3; k < 12; k += 2)
+            for (i = 0; i < n; i++)
+                if (labs(tk[i] - ((k + 1) * FL_BAR - FL_STEP)) <= 20) {
+                    ends += nt[i] % 12 == 0;
+                    break;
+                }
+        ok(beats == 40, "DICE 10: a note on every beat of ten bars", beats, 40);
+        ok(ends == 5, "every two bars, the last note on the root (C)", ends, 5);
+        ok(rests > 20, "and rests off the beat", rests, 40);
+        printf("  tuned DICE 10: %d rests in 160 sixteenths, %d of 40 beats played, %d of 5 phrases end on C\n", rests, beats, ends);
+    }
+    tap(FL_B_PLAY);
+
+    /* PATTERN: a run of LENGTH steps, again and again; a new ROLL, a new run; SPICE: rests */
+    lead_band();
+    lead_style(FL_LS_PATTERN, 2, 3, 1, 0);
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    n = lead_in(2 * FL_BAR - 4, 3 * FL_BAR - 4, tk, nt);
+    for (i = 0, okk = n == 16; i + 4 < n; i++)
+        okk &= nt[i + 4] == nt[i];
+    ok(okk, "PATTERN 4 STEPS: the same four, again and again", n, 16);
+    for (i = 1, m = 0; i < 4; i++)
+        m += nt[i] != nt[0];
+    ok(m > 0, "and not one note", m, 3);
+    for (i = 0; i < 4; i++)
+        nt2[i] = nt[i];
+    FL.dice = 7;
+    run_to(5 * FL_BAR + 100);
+    n = lead_in(4 * FL_BAR - 4, 5 * FL_BAR - 4, tk, nt);
+    for (i = 0, m = 0; i < 4; i++)
+        m += nt[i] != nt2[i];
+    ok(m > 0, "ROLL 7: another run", m, 1);
+    FL.sval[0][FL_LS_PATTERN][3] = 10;
+    run_to(7 * FL_BAR + 100);
+    n = lead_in(6 * FL_BAR - 4, 7 * FL_BAR - 4, tk, nt);
+    ok(n < 16 && n >= 8, "SPICE 10: rests in it", n, 12);
+    tap(FL_B_PLAY);
+
+    /* SHAPES: SHOUT climbs in the top notes and falls in the low ones */
+    lead_band();
+    lead_style(FL_LS_SHAPES, FL_SH_SHOUT, 3, 0, 0);
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    n = lead_in(2 * FL_BAR - 4, 3 * FL_BAR - 4, tk, nt);
+    ok(n == 16 && nt[0] < nt[1] && nt[1] < nt[2] && nt[8] > nt[9] && nt[9] > nt[10] && nt[8] < nt[0],
+       "SHOUT: up, then down from below", n, 16);
+    lead_style(FL_LS_SHAPES, FL_SH_BUILD, 3, 0, 0);
+    run_to(5 * FL_BAR + 100);
+    n = lead_in(4 * FL_BAR - 4, 5 * FL_BAR - 4, tk, nt);
+    ok(n == 20, "BUILD: its last quarter twice as fast", n, 20);
+    tap(FL_B_PLAY);
+
+    /* LATCH: ARP tapped while the lead's keys are held keeps them playing; new keys take over; HOME lets go */
+    lead_band();
+    tap(FL_B_ARP);
+    key_now(K_C4, 1);
+    key_now(K_G4, 1);
+    run_ms(200);
+    tap(FL_B_ARP);
+    ok(FL.latch == 1 && FL.tr[FL_LEAD].style == FL_LS_ARP, "ARP tapped with keys held: they stay on (the style stays)", FL.latch, 1);
+    is("said", fl_seq_msg_text(buf), "KEYS STAY ON");
+    key_now(K_C4, 0);
+    key_now(K_G4, 0);
+    run_ms(100);
+    nhd = 0;
+    run_ms(1000);
+    for (i = 0, n = 0, okk = 1; i < nhd; i++)
+        if (hd[i].what == 0 && (hd[i].a >> 8) == FL_LEAD) {
+            okk &= (hd[i].a & 255) % 12 == 0 || (hd[i].a & 255) % 12 == 7;
+            n++;
+        }
+    ok(n >= 6 && okk, "let go: C and G play on", n, 8);
+    key_now(K_E4, 1);
+    run_ms(100);
+    key_now(K_E4, 0);
+    nhd = 0;
+    run_ms(500);
+    ok(heard(0, FL_LEAD, -99999, 0)->what == 0 && lead_in(-99999, 99999, tk, nt) >= 3, "a new key: it takes over", nt[0], 76);
+    for (i = 0, okk = 0; i < 3; i++)
+        okk += nt[i] == 76;
+    ok(okk >= 1 && FL.latch, "E and the chord above it, still latched", okk, 1);
+    tap(FL_B_HOME);
+    run_ms(300);
+    nhd = 0;
+    run_ms(600);
+    ok(!FL.latch && lead_in(-99999, 99999, tk, nt) == 0, "HOME: let go", lead_in(-99999, 99999, tk, nt), 0);
+    fl_eng_heard = 0;
 }
 
 static void t_wander(void)
@@ -2165,6 +2498,7 @@ int main(void)
     t_dice();
     t_wander();
     t_exp_harmony();
+    t_exp_arps();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
