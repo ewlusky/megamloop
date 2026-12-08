@@ -4593,13 +4593,16 @@ int fl_seq_save(uint8_t *b, int max)
             n += loop_save(&sec_tr[s][p], b + n);
         }
     }
-    {                                    /* each sound's own knobs ("KN", from 1.6): those not as the sound was made */
+    {                                    /* each sound's own knobs ("KN", from 1.6): those not as the sound was made;
+                                            not the sound that plays, whose knobs are above (and read from there:
+                                            kept here too, in steps of 1/254, the song came back a step off and was
+                                            written again) */
         int at = n + 2, cnt = 0, i2;
         uint8_t k4[FL_NKNOB];
         b[n++] = 'K'; b[n++] = 'N'; b[n++] = 0;
         for (p = 0; p < FL_NPART; p++)
             for (i2 = 0; i2 < fl_eng_npatch(p) && i2 < FL_KMEM; i2++)
-                if (fl_eng_knob_mem(p, i2, k4)) {
+                if (i2 != fl_eng_patch_now(p) && fl_eng_knob_mem(p, i2, k4)) {
                     b[n++] = (uint8_t)p; b[n++] = (uint8_t)i2;
                     for (k = 0; k < FL_NKNOB; k++)
                         b[n++] = k4[k];

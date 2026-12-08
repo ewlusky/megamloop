@@ -998,15 +998,17 @@ heard dips.
 ## The song is kept
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
-levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
-switched on again, and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
+levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. The FM-1 is
+switched on with a new song, whose first PLAY plays the band; the kept song is a HOME hold away (the screen says HOME
+HELD: YOUR LAST SONG, and LAST SONG BACK when it is), and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
 and the echo's repeats and the room's tail under -60 dBFS for half a second; it waits for them), because writing to
 this memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
 it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
 sounds other than those playing are as they were made.
 
-**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
+**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them. On a
+song with no loops in any section (a new one), it brings the last song back instead; held again, a new song.
 
 The song's place in the memory is FMLOOP's own choice, and another firmware may use the same place. After another
 firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP then starts a new one.
@@ -1016,8 +1018,10 @@ firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP th
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, a held effect key's
-value, its lock and the effect put on it, a change of section, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
-which only that page shows. While no reader listens nothing is sent.
+value, its lock and the effect put on it, a change of section, the setup page's row; on the SPACE page the space
+PRESETS chose and the row SELECT chose, with its four values. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+which only that page shows; on the SPACE page it says the space and the row the knobs turn first, as a reader is sent
+240 characters at a time. While no reader listens nothing is sent.
 
 ## MIDI
 
@@ -1127,7 +1131,7 @@ game-music forms", and his playtest of 1.8.
 
 - **The SPACE page** (GLO a third time): a tempo echo and a room (four delay lines and two all-passes) that the four
   parts share. Row 1 ECHO TIME, REPEATS, ROOM SIZE, SHIMMER (an octave-up voice fed back into the room); row 2 ECHO
-  TONE, WOBBLE, DUCK (the echo bows out while the band plays), ROOM TONE; rows 3 and 4 each part's echo and room
+  TONE, WOBBLE, DUCK (the echo bows out while the lead plays), ROOM TONE; rows 3 and 4 each part's echo and room
   send, as the sound made it at 5, ROOM ONLY at the top. PRESETS turns through eight spaces, AS MADE to CLEAR ARPS.
   The ECHO and WASH effect keys throw into the same echo and room.
 - **DICE page, HOME held**: every die back to 0 at once, the arp styles' DICE and SPICE and both MUTATEs too.

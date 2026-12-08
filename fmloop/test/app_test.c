@@ -40,6 +40,14 @@ static void home_held(void)              /* HOME held two seconds: a new song, o
     st_btn = 0;
     run(100);
 }
+static long gold_hint(void)              /* the stage's third line of words in gold (FL_COL_GOLD): HOME HELD: YOUR LAST SONG */
+{
+    long n = 0;
+    int i;
+    for (i = 50 * 240; i < 62 * 240; i++)
+        n += st_screen[i] == 0xFE8Cu;
+    return n;
+}
 static void restart_back(void)           /* off and on, and the song left brought back */
 {
     restart();
@@ -270,6 +278,29 @@ int main(void)
         restart();
         run(50);
         ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used && !fl_bank[1].used, "the newer damaged: the older counts", fa_bk.cur, FA_BANK_A);
+        {                                /* a newer whole bank that a later version wrote: not read, but numbered after */
+            static uint8_t later[FL_BANK_MAX];
+            fl_uslot u1 = fl_bank[0];
+            uint32_t n = (uint32_t)fl_seq_bank_save(later, (int)sizeof later);
+            later[2] = 2;
+            h.magic = FA_BANK_MAGIC;
+            h.seq = fa_bk.seq + 5u;
+            h.len = n;
+            h.crc = fa_crc(later, n);
+            memcpy(st_flash + FA_BANK_B, &h, sizeof h);
+            memcpy(st_flash + FA_BANK_B + sizeof h, later, n);
+            restart();
+            run(50);
+            ok(fa_bk.cur == FA_BANK_B && !fl_bank[0].used, "a later version's bank, the newest: not read", fa_bk.cur, FA_BANK_B);
+            fl_bank[0] = u1;             /* (U1 kept again) */
+            fl_bank_gen++;
+            run(6000);
+            ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_A && fa_bk.seq == h.seq + 1u, "written beside it, numbered after it",
+               (long)fa_bk.seq, (long)h.seq + 1);
+            restart();
+            run(50);
+            ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used, "so it counts after a restart", fa_bk.cur, FA_BANK_A);
+        }
     }
 
     printf("written only when all is quiet: not while the echo rings on, nor while a latched arp plays\n");
@@ -338,6 +369,105 @@ int main(void)
         }
         ok(FL.latch == 0 && st_erases > e0, "let go: then written", st_erases - e0, 1);
         ok(hush_at >= 400, "quiet for half a second before it (ms)", hush_at, 400);
+    }
+
+    printf("HOME held brings the last song back: the screen shows LAST SONG BACK and the reader says it\n");
+    restart();
+    run(50);
+    st_ann_on = 1;
+    run(100);
+    st_said[0] = 0;
+    home_held();
+    ok(FL.tr[0].bars > 0 && FL.msg == FL_MSG_LASTBACK, "the song back", FL.msg, FL_MSG_LASTBACK);
+    ok(FL.msg_ms != 0 && FL.now_ms - FL.msg_ms < 1100u, "its word stamped now, so the screen shows it", (long)(FL.now_ms - FL.msg_ms), 0);
+    ok(strstr(st_said, "LAST SONG BACK") != 0, "and the reader says it", st_said_n, 0);
+    st_ann_on = 0;
+    run(100);
+
+    printf("the sound that plays with its knobs turned: brought back with HOME held, not written again\n");
+    {
+        int k;
+        restart();
+        run(50);
+        make_loop();
+        while (FL.part != FL_LEAD)
+            tap(B_EDIT);
+        for (k = 0; k < 4; k++) {
+            st_enc[EN_K1 + k] = k & 1 ? -3 : 3;
+            run(30);
+        }
+        tap(B_PLAY);
+        run(12000);
+        ok(fa_sv.saves == 1, "written", fa_sv.saves, 1);
+        restart();
+        run(50);
+        home_held();
+        ok(FL.tr[0].bars == 2, "back", FL.tr[0].bars, 2);
+        run(12000);
+        ok(fa_sv.saves == 0, "the same song: nothing to write", fa_sv.saves, 0);
+    }
+
+    printf("HOME HELD: YOUR LAST SONG shown while HOME held would bring it, not in an empty section of a song with loops\n");
+    {
+        restart();
+        run(1500);
+        ok(FL.last_song && gold_hint() > 0, "a new song: the hint", gold_hint(), 1);
+        home_held();
+        st_btn |= 1u << B_SEQ;           /* to section B (stopped: at once), then its drum loop wiped: B empty, A not */
+        run(80);
+        st_btn |= 1u << B_ENV;
+        run(80);
+        st_btn = 0;
+        run(80);
+        st_btn |= 1u << B_SEL;
+        run(900);
+        st_btn = 0;
+        run(1500);
+        ok(FL.sec == 1 && !FL.tr[0].bars && fl_seq_has_loops() && FL.last_song, "(in B, empty; A has its loop)", FL.sec, 1);
+        ok(gold_hint() == 0, "no hint: HOME held here is a new song", gold_hint(), 0);
+    }
+
+    printf("SPACE heard: the space PRESETS chose, the row SELECT chose, and first what the page is for\n");
+    {
+        size_t len;
+        int i;
+        restart();
+        run(50);
+        st_ann_on = 1;
+        run(100);
+        for (i = 0; i < 6 && FL.setup != 3; i++)
+            tap(B_GLO);
+        run(300);
+        ok(FL.setup == 3 && strstr(st_said, "\nSPACE AS MADE. ECHO AND ROOM: ECHO TIME ") != 0, "the page: its space, the row the knobs turn",
+           FL.setup, 3);
+        st_said[0] = 0;
+        st_enc[EN_PRESET] = 1;
+        run(400);
+        ok(!strcmp(st_said, "SPACE SLAPBACK\n"), "PRESETS: the space", st_said_n, 0);
+        st_said[0] = 0;
+        st_enc[EN_SELECT] = 1;
+        run(400);
+        ok(strstr(st_said, "TONE AND MOTION: ECHO TONE ") == st_said && strstr(st_said, ", ROOM TONE "), "SELECT: the row, its four",
+           st_said_n, 0);
+        st_said[0] = 0;
+        st_enc[EN_K2] = 1;
+        run(400);
+        ok(strstr(st_said, "WOBBLE ") == st_said && !strchr(st_said, ','), "a knob: its value", st_said_n, 0);
+        st_enc[EN_SELECT] = 2;
+        run(400);
+        st_said[0] = 0;
+        st_ann_where = 1;
+        run(60);
+        len = strcspn(st_said, "\n");
+        ok(strstr(st_said, "FMLOOP. SPACE OWN. ROOM SENDS: DRUMS ROOM ") == st_said, "where things stand: the space, the row first",
+           st_said_n, 0);
+        ok(strstr(st_said, ". ECHO AND ROOM: ECHO TIME ") && strstr(st_said, ". TONE AND MOTION: ECHO TONE "), "then the rest of its eight",
+           st_said_n, 0);
+        ok(len > 199 && len <= 240 && st_said[len - 1] != ' ', "as much as a SAY holds, to a word", (long)len, 240);
+        if (fails)
+            printf("    %s", st_said);
+        st_ann_on = 0;
+        run(100);
     }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);

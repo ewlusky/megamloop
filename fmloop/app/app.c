@@ -195,7 +195,7 @@ static void fa_song_find(void)
 static void fa_song_load(void)           /* the kept song in place of the one that plays (HOME held, nothing in it) */
 {
     fa_head h;
-    uint32_t f;
+    uint32_t f, now = FL.now_ms;
     int ok;
     if (!fa_sv.have || !fa_song_at(fa_sv.cur, &h))
         return;
@@ -208,6 +208,8 @@ static void fa_song_load(void)           /* the kept song in place of the one th
         fl_seq_init();
         fl_seq_latency(FA_LATENCY_MS);
     }
+    FL.now_ms = now;                     /* (the clock goes on: LAST SONG BACK is stamped now, not at 0, so the
+                                            screen shows it and the reader says it) */
     plat_unlock(f);
     if (ok)
         fl_seq_say(FL_MSG_LASTBACK);
@@ -327,11 +329,13 @@ static void fa_bank_find(void)           /* the newest whole bank, into the play
             base = AT[i];
             best = h;
         }
-    if (!base || !fl_seq_bank_load(plat_data(base) + sizeof h, (int)best.len))
+    if (!base)
         return;
-    fa_bk.have = 1;
+    fa_bk.have = 1;                      /* (the next write goes beside it, numbered after it, even when this version
+                                            cannot read it: numbered below it, it would count again after a restart) */
     fa_bk.cur = base;
     fa_bk.seq = best.seq;
+    fl_seq_bank_load(plat_data(base) + sizeof h, (int)best.len);
 }
 static void fa_bank_step(uint32_t now, uint32_t held, int hushed)
 {
@@ -420,7 +424,8 @@ void app_ui_init(void)
  * when a reader starts to listen or asks. Nothing is built while no reader listens. */
 static const char *const FA_PART[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
 typedef struct {
-    char t[200];
+    char t[242];                         /* (a SAY is 240 characters at most, fm1-base's ANN_MAX: one more, and a text
+                                            too long is cut there at a word) */
     uint32_t n;
 } fa_txt;
 static void fa_ts(fa_txt *t, const char *s)
@@ -456,6 +461,7 @@ static uint32_t fa_text_sum(const char *s)
 static struct {
     uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART], imp[FL_NPART];
     uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
+    uint8_t space_row, space_pre, space[FL_NSPV];   /* SPACE: the row, the space, the values, as said */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
     uint32_t ed_sum[4];                 /* the note editor's four values, as said */
@@ -475,22 +481,36 @@ static void fa_speak_row(fa_txt *t)                  /* "SCALE MINOR" (on the DI
     fa_ts(t, " ");
     fa_ts(t, fl_seq_set_value(fl_seq_row(), buf));
 }
+static void fa_speak_sprow(fa_txt *t, int r)         /* "TONE AND MOTION: ECHO TONE 5, WOBBLE 0, DUCK 0, ROOM TONE 5" */
+{
+    static const char *const ROW[4] = {"ECHO AND ROOM", "TONE AND MOTION", "ECHO SENDS", "ROOM SENDS"};   /* (as on
+                                                                                                    the screen) */
+    char buf[16];
+    int i;
+    fa_ts(t, ROW[r & 3]);
+    for (i = 0; i < 4; i++) {
+        fa_ts(t, i ? ", " : ": ");
+        fa_ts(t, fl_seq_set_name(FL_NSET + FL_NDICE + (r & 3) * 4 + i));
+        fa_ts(t, " ");
+        fa_ts(t, fl_seq_set_value(FL_NSET + FL_NDICE + (r & 3) * 4 + i, buf));
+    }
+}
 static void fa_speak_all(fa_txt *t)                  /* where everything stands */
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup == 3) {                 /* SPACE: the space, its eight settings, the parts' sends */
-        int k;
-        char buf[16];
+    if (FL.setup == 3) {                 /* SPACE: the space, the row the knobs turn, the rest of its eight settings
+                                            (all of it is more than a SAY holds: what this page is for, first) */
         fa_ts(t, "SPACE ");
         fa_ts(t, fl_seq_space_pre(FL.space_pre));
-        for (k = 0; k < FL_NSPV; k++) {
-            fa_ts(t, k ? ", " : ". ");
-            fa_ts(t, fl_seq_set_name(FL_NSET + FL_NDICE + k));
-            fa_ts(t, " ");
-            fa_ts(t, fl_seq_set_value(FL_NSET + FL_NDICE + k, buf));
-        }
         fa_ts(t, ". ");
+        fa_speak_sprow(t, FL.space_row);
+        fa_ts(t, ". ");
+        for (p = 0; p < FL_NSPACE / 4; p++)
+            if (p != FL.space_row) {
+                fa_speak_sprow(t, p);
+                fa_ts(t, ". ");
+            }
     } else if (FL.setup == 2) {          /* DICE: the row, and how far each part improvises */
         fa_ts(t, "DICE. ");
         fa_speak_row(t);
@@ -622,15 +642,41 @@ static void fa_speak(uint32_t now)
             said = 1;
         }
         if (FL.setup != fa_sp.setup && !said) {
-            if (FL.setup) {
-                fa_ts(&t, FL.setup == 3 ? "SPACE. " : FL.setup == 2 ? "DICE. " : "SETUP. ");
+            if (FL.setup == 3) {
+                fa_ts(&t, "SPACE ");
+                fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+                fa_ts(&t, ". ");
+                fa_speak_sprow(&t, FL.space_row);
+            } else if (FL.setup) {
+                fa_ts(&t, FL.setup == 2 ? "DICE. " : "SETUP. ");
                 fa_speak_row(&t);
             } else
                 fa_ts(&t, "MAIN PAGE");
             ann_say(t.t, 0, ANN_NOW);
             said = 1;
         }
-        if (FL.setup && !said) {
+        if (FL.setup == 3 && !said) {    /* SPACE: SELECT a row, PRESETS a space, a knob its value */
+            int n = 0;
+            for (i = 0; i < FL_NSPV; i++)
+                n += FL.space[i] != fa_sp.space[i];
+            if (FL.space_row != fa_sp.space_row)
+                fa_speak_sprow(&t, FL.space_row);
+            else if (n == 1 && FL.space[FL.space_k] != fa_sp.space[FL.space_k]) {
+                fa_speak_row(&t);
+                if (FL.space_pre != fa_sp.space_pre && FL.space_pre < FL_NSPPRE) {  /* (turned back to a space) */
+                    fa_ts(&t, ", SPACE ");
+                    fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+                }
+            } else if (n || FL.space_pre != fa_sp.space_pre) {
+                fa_ts(&t, "SPACE ");
+                fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+            }
+            if (t.n) {
+                ann_later(t.t, ANN_NOW, 200u, now);
+                said = 1;
+            }
+        }
+        if (FL.setup && FL.setup != 3 && !said) {
             sum = fa_text_sum(fl_seq_set_value(fl_seq_row(), buf));
             if (fl_seq_row() != fa_sp.row || sum != fa_sp.set_sum) {
                 fa_speak_row(&t);
@@ -707,6 +753,9 @@ static void fa_speak(uint32_t now)
     fa_sp.setup = FL.setup;
     fa_sp.row = (uint8_t)fl_seq_row();
     fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(fl_seq_row(), buf)) : 0u;
+    fa_sp.space_row = FL.space_row;
+    fa_sp.space_pre = FL.space_pre;
+    memcpy(fa_sp.space, FL.space, sizeof fa_sp.space);
     fa_sp.msg_ms = FL.msg_ms;
     fa_sp.fx = fx;
     fa_sp.fx_focus = FL.fx_focus;
