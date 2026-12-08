@@ -239,8 +239,22 @@ static uint32_t crc(const uint8_t *p, int n)
     }
     return ~c;
 }
+/* the user arps (U1..U8): the machine's, in a file of their own beside the song, written when they change */
+static uint8_t bank[FL_BANK_MAX];
+static uint32_t bank_gen;
+static void bank_store(void)
+{
+    uint32_t g = __atomic_load_n(&fl_bank_gen, __ATOMIC_ACQUIRE);
+    int n;
+    if (g == bank_gen)
+        return;
+    n = fl_seq_bank_save(bank, (int)sizeof bank);
+    if (n > 0 && vibe_store_write("bank.fl", bank, n) == 0)
+        bank_gen = g;
+}
 static void song_store(int now)          /* now: the host asks (VIBE_EV_SAVE); else only when it has changed */
 {
+    bank_store();
     int n = fl_seq_save(song, (int)sizeof song);
     uint32_t c;
     if (n <= 0)
@@ -543,6 +557,10 @@ void vibe_on_init(float sample_rate)
     fl_eng_init();
     fl_seq_init();
     fl_seq_latency(12);                  /* key to ear on a VIBE FM (an old song keeps its own) */
+    n = vibe_store_read("bank.fl", bank, (int)sizeof bank);
+    if (n > 0)
+        fl_seq_bank_load(bank, n);
+    bank_gen = fl_bank_gen;
     n = vibe_store_read("song.fl", song, (int)sizeof song);
     if (n > 0 && fl_seq_load(song, n) <= 0) {
         fl_eng_init();
@@ -575,11 +593,11 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "F4 / F5", "a fill / mute",
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "loop; held: edit",
-    "K2 SETUP", "key, scale, levels",
-    "K2 TWICE: DICE", "ENC: improvise",
+    "K2 SETUP", "again: DICE, SPACE",
     "K3 TAPE: IN 1", "held: wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "next; held: page",
+    "K4 HELD + B / K1", "rows / keep arp",
     "K5 FX HELD", "16 effects on keys",
     "K6 SEQ", "tap: other section",
     "K6 HELD + F1-F3", "a chain, in turn",
@@ -605,7 +623,8 @@ static void lights(void)
     vibe_led_button(VB_PLAY, FL.led_play & FL_LED_RED ? 0xFF3040u : 0x40FF70u, FL.run ? 1.0f : 0.1f);
     vibe_led_button(VB_K5, 0xFFD166u, FL.fx_layer ? 1.0f : 0.15f);
     vibe_led_button(VB_K6, 0xFFD166u, FL.seq_held ? 1.0f : 0.15f);
-    vibe_led_button(VB_K2, FL.setup == 2 ? 0x58C8FFu : 0xFFD166u, FL.setup ? 1.0f : 0.15f);    /* (DICE: blue) */
+    vibe_led_button(VB_K2, FL.setup == 3 ? 0xB48CFFu : FL.setup == 2 ? 0x58C8FFu : 0xFFD166u, FL.setup ? 1.0f : 0.15f);
+                                         /* (DICE: blue; SPACE: violet) */
     vibe_led_button(VB_K4, 0xFFD166u, FL.tr[FL.part].style ? 0.8f : 0.15f);
     vibe_led_button(VB_K1, 0xFFD166u, 0.15f);
     {
@@ -747,16 +766,27 @@ static void draw_values(void)
                 nm = "LOCK";
                 val = FL.fx_latch >> key & 1u ? "LOCKED" : "FREE";
             }
-        } else if (FL.style_page) {      /* K4 held: the style's four values (A: the style) */
-            int eng = fl_seq_style_engine(part);
+        } else if (FL.style_page) {      /* K4 held: the style's four values (A: the style, B: the row) */
+            int eng = fl_seq_style_engine(part), row = fl_seq_style_row(part);
             const uint8_t *sv = fl_seq_style_vals(part);
-            if (eng) {
+            if (row != FL_ROW_VALUES) {  /* FEEL or ECHO */
+                nm = fl_row_knob(row, c);
+                val = fl_row_word(row, c, FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c], b);
+                if (!val)                /* (an amount: a bar) */
+                    v = (float)FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c] / (float)(fl_row_n(row, c) - 1);
+            } else if (eng) {
                 nm = fl_style_knob(eng, c);
                 val = fl_style_word(eng, c, sv[c], b);
+                if (!val)                /* (DICE, SPICE: an amount, a bar) */
+                    v = (float)sv[c] / (float)(fl_style_n(eng, c) - 1);
             } else {
                 nm = c ? "" : "STYLE";
                 val = c ? "" : fl_seq_style_name(part);
             }
+        } else if (FL.setup == 3) {      /* SPACE: the row of four (A), the space (B) */
+            int k = FL.space_row * 4 + c;
+            nm = fl_seq_set_name(FL_NSET + FL_NDICE + k);
+            val = fl_seq_set_value(FL_NSET + FL_NDICE + k, b);
         } else if (FL.setup == 2) {      /* DICE: how far each part improvises (A and B: the row and its value) */
             nm = PART[c];
             v = (float)FL.imp[c] / (float)FL_IMP_MAX;
@@ -848,7 +878,8 @@ void vibe_on_draw(uint16_t *fb)
     if (!FL.run && !FL.keys_down && !sv_checked && ms - sv_touched > 4000u) {
         sv_checked = 1;                  /* stopped and untouched for four seconds: the song is kept */
         song_store(0);
-    }
+    } else if (!sv_checked && ms - sv_touched > 1000u)
+        bank_store();                    /* (an arp kept while it plays: kept at once, a file of 420 bytes) */
     vg_begin(fb);
     if (help) {
         vg_controls("FMLOOP", HELP, (int)(sizeof HELP / sizeof HELP[0] / 2));

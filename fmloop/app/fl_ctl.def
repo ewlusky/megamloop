@@ -130,7 +130,7 @@ CTL(DICE, K3,     TURN, ANY,    IMP_CHORDS,   "CHORDS",   "how far the chords lo
 CTL(DICE, K4,     TURN, ANY,    IMP_LEAD,     "LEAD",     "how far the lead improvises, as the bass does")
 CTL(DICE, SELECT, TURN, ANY,    DICE_ROW,     "ROW",      "ROLL, HOLD or RETURN")
 CTL(DICE, PRESET, TURN, ANY,    DICE_VALUE,   "VALUE",    "change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never")
-CTL(DICE, HOME,   HOLD, ANY,    DICE_CLEAR,   "AS PLAYED", "held two seconds: all four back to 0, every loop as it was played")
+CTL(DICE, HOME,   HOLD, ANY,    DICE_CLEAR,   "AS PLAYED", "held two seconds: nothing random left. All four back to 0 (every loop as it was played), and every style's DICE, PATTERN's SPICE and both parts' MUTATE at 0")
 CTL(DICE, GLO,    TAP,  ANY,    SPACE_OPEN,   "SPACE",    "the SPACE page (the next table)")
 CTL(DICE, HOME,   TAP,  ANY,    DICE_HOME,    "BACK",     "back to the main page")
 CTL(DICE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
