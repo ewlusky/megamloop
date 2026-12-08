@@ -34,7 +34,7 @@ CTL(PLAY, SEQ,    TAP,  ANY,    SEC_SWAP,     "A / B",    "to the section you we
 CTL(PLAY, SEQ,    HOLD, ANY,    SEC_LAYER,    "SECTIONS", "while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look)")
 CTL(PLAY, GLO,    TAP,  ANY,    SETUP_OPEN,   "SETUP",    "open the setup page")
 CTL(PLAY, HOME,   TAP,  ANY,    RESET,        "RESET",    "everything locked or latched lets go: effects, chord changes, moves, the lead's held keys; the octaves go home")
-CTL(PLAY, HOME,   HOLD, ANY,    NEW_SONG,     "NEW SONG", "held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back)")
+CTL(PLAY, HOME,   HOLD, ANY,    NEW_SONG,     "NEW SONG", "held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back); on a song with no loops yet: the last song back")
 CTL(PLAY, FX,     HOLD, ANY,    FX_LAYER,     "FX",       "while held: the white keys are the sixteen effect keys, the four knobs are the four levels")
 CTL(PLAY, OCTDN,  TAP,  ANY,    OCT_DOWN,     "OCT-",     "the chosen part an octave lower")
 CTL(PLAY, OCTUP,  TAP,  ANY,    OCT_UP,       "OCT+",     "the chosen part an octave higher")

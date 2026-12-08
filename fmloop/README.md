@@ -16,10 +16,11 @@ CHORD makes the white keys spell the chord that sounds and the eleven black keys
 seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
 part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
 sound's four knobs re-picked and measured; eight new drum kits (TABLA, METAL, 6 sampled); nine new beats with their own
-turns. The FM-1 starts with a new song, and HOME held brings the last one back. It passes its checks here (the
-player's 1,203, the adversarial player's 1,995, the app's 95, the simulator's seven scripts), and in the FM-1
-emulator the whole band with the shimmer at its fullest used at most 41 % of an audio block (1.8's band, with its own
-kit, 44 % in the same test), with no block late.
+turns. The FM-1 starts with a new song whose first PLAY plays the band, and HOME held brings the last one back. It
+passes its checks here (the player's 1,216, the adversarial player's 2,031, the app's 123, every sound's tails, the
+simulator's seven scripts), and in the FM-1 emulator its heaviest band (every part on a Mega Drive FM sound, the FM
+drum kit, the chords strumming, SPACE at its fullest) used at most 53 % of an audio block, about three quarters on
+the FM-1 itself, with no block late.
 
 Version 1.8, the chords strum and the parts arpeggiate: STRUM, PICK and STAB play the chords the way a guitarist
 does, ARP and CHIP arpeggiate them, and the lead gets the arpeggiator too. The strums were measured with the same
@@ -738,7 +739,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
 | HOME |  | RESET | everything locked or latched lets go: effects, chord changes, moves, the lead's held keys; the octaves go home |
-| HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
+| HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back); on a song with no loops yet: the last song back |
 | FX held |  | FX | while held: the white keys are the sixteen effect keys, the four knobs are the four levels |
 | OCT- |  | OCT- | the chosen part an octave lower |
 | OCT+ |  | OCT+ | the chosen part an octave higher |
@@ -1043,7 +1044,7 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 % |
+| Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9 in the FM-1 emulator, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): at most 53 % (the longest block 3.1 ms of its 5.8), about 74 % on the hardware at the emulator's usual 1.4 times; no late block |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |

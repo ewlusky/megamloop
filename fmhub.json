@@ -1,13 +1,13 @@
 {
-  "what": "A chip band in a loop pedal: four pixel creatures (drums, bass, chords, lead), chord keys that light up what fits, 36 progressions, sections A B C you chain like a Pocket Operator, a PO-128 style lead, thirty Mega Drive FM sounds and punch-in effects you can lock. On the VIBE FM it also loops IN 1.",
+  "what": "A chip band in a loop pedal. Press PLAY and the band starts: play the lead over it, press REC and it loops. Drums, bass, chords and lead are pixel creatures, the lit keys fit the chord, the band improvises on your loops, sections A B C have fills, and IN 1 loops a guitar in time.",
   "displayname": "FMLOOP",
   "author": "Evan",
   "kinds": [
-    "groove",
-    "chords"
+    "groove"
   ],
+  "video": "https://raw.githubusercontent.com/ewlusky/megamloop/main/fmloop/vibe/fmloop-in-60-seconds.mp4",
   "cheat": "https://github.com/ewlusky/megamloop/blob/main/fmloop/vibe/README.md",
   "image": "fmloop/vibe/card.png",
   "color": "#FFD166",
-  "sounds": "synthesized by FMLOOP itself; thirty FM tones converted from Mega Synthesis (YM2612 tones from Mega Drive game music, for Sonicware's Liven synths), under the owner's licence"
+  "sounds": "licensed: FM patches and drum samples, used under licence"
 }
