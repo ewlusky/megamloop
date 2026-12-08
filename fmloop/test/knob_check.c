@@ -5,7 +5,11 @@
  * played with each knob at 0, where it starts, and 1. Each take becomes a spectrogram of 40 bands (mel-spaced, in dB,
  * floored 60 dB under the take's loudest band); a knob's IMPACT is the mean change in dB, band by band and frame by
  * frame, between its two ends. Under 3 dB a knob is hard to hear (2 dB for a job that moves pitch or time: a
- * vibrato, a slide); under 1.5 dB it might as well not be there. It exits 1 if any knob is under its floor.
+ * vibrato, a slide); under 1.5 dB it might as well not be there. A knob that starts in the middle third of its
+ * turn (one that goes both ways from the sound as made) is heard each way from there too: a half (LO, the left end
+ * against where it starts; HI, the right end) under half the floor is weak (h), and under 0.5 dB it does nothing
+ * (H; QA, 12-08: FAT and PLUCK had left halves like that on six sounds; pitch and timing jobs are left out, as a
+ * spectrogram hears them least). It exits 1 if any knob is under its floor or has a half that does nothing.
  * LOUD is the take's loudness as ITU-R BS.1770 has it (K-weighting, the loudest 400 ms) in LUFS; SPKR the same through
  * a small speaker's low end (a second-order high-pass at 250 Hz on top), for the FM-1's own speaker.
  *
@@ -233,7 +237,7 @@ static double floor_of(const char *job)
 int main(int argc, char **argv)
 {
     FILE *csv = argc > 2 && !strcmp(argv[1], "csv") ? fopen(argv[2], "w") : 0;
-    int part, i, k, b, weak = 0, total = 0;
+    int part, i, k, b, weak = 0, total = 0, dead = 0, weakh = 0;
     for (b = 0; b <= NB; b++) {          /* mel bands from 40 Hz to 16 kHz */
         double m0 = 2595 * log10(1 + 40 / 700.0), m1 = 2595 * log10(1 + 16000 / 700.0), m = m0 + (m1 - m0) * b / NB;
         bandlo[b] = 700 * (pow(10, m / 2595) - 1);
@@ -252,23 +256,31 @@ int main(int argc, char **argv)
             loud = lufs(0);
             spkr = lufs(1);
             for (k = 0; k < 4; k++) {
-                double lo, hi, imp;
+                double lo, hi, imp, at;
+                int half, none;
                 const char *job = fl_eng_job_name(fl_eng_knob_job(part, i, k));
+                fl_eng_init(); fl_eng_patch(part, i); at = fl_eng_knob_now(part, k);
                 fl_eng_init(); fl_eng_patch(part, i); fl_eng_knob(part, k, 0.0f); phrase(part); spec(S0); fine(F0);
                 fl_eng_init(); fl_eng_patch(part, i); fl_eng_knob(part, k, 1.0f); phrase(part); spec(S1); fine(F1);
                 /* the larger of the two: the coarse bands hear tone and level, the fine bins hear pitch (x 0.5: a
                  * fine bin swings far more for the same change heard) */
                 lo = fmax(dist(S0, SD), 0.5 * fdist(F0, FD)); hi = fmax(dist(S1, SD), 0.5 * fdist(F1, FD));
                 imp = fmax(dist(S0, S1), 0.5 * fdist(F0, F1));
+                half = at > 0.33 && at < 0.67 && (lo < 0.5 * floor_of(job) || hi < 0.5 * floor_of(job));
+                none = half && floor_of(job) > 2.5 && (lo < 0.5 || hi < 0.5);
                 snprintf(cell[k], sizeof cell[k], "%-9s %4.1f %s(%3.1f/%3.1f)", job, imp,
-                         imp < 1.5 ? "!!" : imp < floor_of(job) ? "! " : "  ", lo, hi);
+                         imp < 1.5 ? "!!" : imp < floor_of(job) ? "! " : none ? "H " : half ? "h " : "  ", lo, hi);
                 total++;
                 weak += imp < floor_of(job);
+                weakh += half;
+                dead += none;
                 if (csv) fprintf(csv, "%s,%s,%.2f,%.2f,%d,%s,%.2f,%.2f,%.2f\n", PN[part], fl_eng_patch_name(part, i), loud, spkr, k + 1, job, imp, lo, hi);
             }
             printf("%-6s %-13s %6.1f %6.1f | %s %s %s %s\n", PN[part], fl_eng_patch_name(part, i), loud, spkr, cell[0], cell[1], cell[2], cell[3]);
         }
     printf("\n%d of %d knobs under their floor (3 dB end to end; 2 dB for pitch and timing jobs)\n", weak, total);
+    printf("%d starting mid-turn with a half that does nothing (H: under 0.5 dB), %d with a weak half (h: under half the "
+           "floor)\n", dead, weakh);
     if (csv) fclose(csv);
-    return weak ? 1 : 0;
+    return weak || dead ? 1 : 0;
 }

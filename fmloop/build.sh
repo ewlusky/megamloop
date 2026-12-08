@@ -76,6 +76,9 @@ check)
     "$T/eng_test" sounds > "$T/sounds.md"
     "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/sounds.md" ||
         { echo "fmloop/build.sh: README.md's table of the sounds' knobs is not what the engine says: paste the output of eng_test sounds" >&2; exit 1; }
+    echo "== every sound ends cleanly, every knob anywhere; a voice taken while it sounds does not click"
+    $CC $W -DFL_DEBUG -O2 -o "$T/tail_check" test/tail_check.c app/fl_engine.c -lm
+    "$T/tail_check"
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"

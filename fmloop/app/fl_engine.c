@@ -36,6 +36,7 @@ static inline float fl_rsqrt(float x)   /* 1 / sqrt(x), x > 0: the bit trick and
     y = y * (1.5f - 0.5f * x * y * y);
     return y * (1.5f - 0.5f * x * y * y);
 }
+static inline float fl_sqrt(float x) { return x > 1e-12f ? x * fl_rsqrt(x) : 0.0f; }
 static inline float fl_clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 static inline uint32_t rng(void) { rng_state = rng_state * 1664525u + 1013904223u; return rng_state; }
 
@@ -49,6 +50,16 @@ static inline float sin01(float x)
     f = x * 1024.0f;
     i = (int32_t)f;
     f -= (float)i;
+    return sin_tab[i] + f * (sin_tab[i + 1] - sin_tab[i]);
+}
+/* the same for the FM operators, quicker: x from -64 up (a phase that runs on a while, plus what bends it), one
+ * conversion where sin01 has two (an offset that leaves eight bits of the step to smooth between) */
+static inline float sin_op(float x)
+{
+    float f = x * 1024.0f + 65536.0f;
+    int32_t i = (int32_t)f;
+    f -= (float)i;
+    i &= 1023;
     return sin_tab[i] + f * (sin_tab[i + 1] - sin_tab[i]);
 }
 
@@ -151,8 +162,10 @@ static const char *const KR_WHAT[KR_N] = {
     "the operators that bend the sound: softer to brighter",
     "the attack: each note starts with a snap of pitch and level, from soft to a kick-drum thump (drums: the hits "
     "stand out of the ring)",
-    "how the FM's brightness moves: held steady, as made, then snapping shut after each attack",
-    "the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus",
+    "how the FM's brightness moves: held steady, as made, then snapping shut after each attack "
+    "(a sound already held: as made at the left)",
+    "the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus "
+    "(a sound already pure: as made at the left)",
     "the chip's own LFO, as the Mega Drive's: a vibrato that grows, then a wobbling tone, then a fast growl",
     "the Mega Drive's DAC: clean as a later model, the first model's crunch on quiet notes, then fewer bits",
     "the bending operator's multiple, a whole step at a time: hollow, as made, then bell and metal",
@@ -636,6 +649,9 @@ typedef struct {
     float nz1, nz2, chf;                 /* BREATH: its band-pass, its chiff */
     uint32_t ns;                         /* BREATH's noise */
     float dac, dacc;                     /* the delta channel: its level, its clock */
+    float ce0, ce1;                      /* W_OPN: its carriers' level against their loudest, a chunk ago and now */
+    float ylast, xd;                     /* its last sample out; a stolen voice: what is left of the step it took */
+    uint8_t xs;                          /* 2: stolen, its first sample not out yet; 1: its step still fading */
 } fl_voice;
 
 typedef struct {
@@ -996,9 +1012,49 @@ static void part_base(fl_part *pp, int part)
         }
     }
 }
+/* PLUCK and FAT turn both ways from the sound as made. On a sound where one way is already as far as it goes (FAT: no
+ * spread of detunes to take away; PLUCK: a tone whose bending already holds) they turn the other way only, as made at
+ * the left:
+ * no half of a knob that does nothing (QA, 12-08: six sounds had one) */
+static const uint8_t OPN_CAR[8];
+static int opn_kc(float note);
+static inline int opn_rate(int r5, int ks);
+/* a bending operator that falls 4.5 dB or more in a note's first second (at middle C): one PLUCK can hold */
+static int opn_falls(const uint8_t *o)
+{
+    int ks = opn_kc(60.0f) >> (3 - (o[O_KS] & 3));
+    float sl = o[O_SL] >= 15 ? 992.0f : (float)o[O_SL] * 32.0f;
+    float d1 = opn_dec[opn_rate(o[O_D1R], ks)] * CTL_RATE, d2 = opn_dec[opn_rate(o[O_D2R], ks)] * CTL_RATE;
+    return (sl <= 0.0f ? d2 : d1 >= sl ? sl + d2 * (1.0f - sl / d1) : d1) >= 48.0f;
+}
+static int one_way(const fl_part *pp, int r)
+{
+    const fl_patch *p = pp->p;
+    int k;
+    if (!p || (r != KR_FAT && r != KR_PLUCK))
+        return 0;
+    if (p->wa == W_OPN && p->opn) {
+        const uint8_t *pt = p->opn;
+        int car = OPN_CAR[pt[0] & 7];
+        for (k = 0; k < 4; k++) {
+            const uint8_t *o = pt + 2 + k * O_N;
+            if (r == KR_FAT && o[O_DT] != pt[2 + O_DT])
+                return 0;                /* (one detune on every operator moves them all alike: no beating to take
+                                            away, only a pitch a cent off) */
+            if (r == KR_PLUCK && !(car >> k & 1) && opn_falls(o))
+                return 0;
+        }
+        return 1;
+    }
+    return r == KR_PLUCK && p->wa == W_FM && p->fm_dec <= 0.0f;
+}
+static float role_map_of(const fl_part *pp, int r, float k)
+{
+    return one_way(pp, r) ? k : role_map(r, k);
+}
 static void role_put(fl_part *pp, int r, float k)
 {
-    float v = role_map(r, k), *s = role_slot(pp, r);
+    float v = role_map_of(pp, r, k), *s = role_slot(pp, r);
     if (s)
         *s = v;
     else
@@ -1042,12 +1098,12 @@ static float knob_default(fl_part *pp, int part, int k)
     if (r == KR_SLIDE && want >= (float)SL_N)
         want = (float)SL_OFF;
     if (r == KR_SLIDE) {                 /* a kind of slide at its left edge, where it is quickest: as made */
-        for (i = 0; i < 256 && role_map(r, (float)i * (1.0f / 256.0f)) < want - 0.0001f; i++)
+        for (i = 0; i < 256 && role_map_of(pp, r, (float)i * (1.0f / 256.0f)) < want - 0.0001f; i++)
             ;
         return (float)i * (1.0f / 256.0f);
     }
     for (i = 0; i <= 256; i++) {
-        d = role_map(r, (float)i * (1.0f / 256.0f)) - want;
+        d = role_map_of(pp, r, (float)i * (1.0f / 256.0f)) - want;
         d = d < 0.0f ? -d : d;
         if (d < bd - 1e-6f) {
             bd = d;
@@ -1380,9 +1436,14 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     v = &V[best];
     {
         float keep = v->on ? v->eout : 0.0f;       /* a stolen voice starts from where it was: no click */
+        float y = v->on ? v->ylast : 0.0f;
         memset(v, 0, sizeof *v);
         v->eout = keep;
         v->env = keep;
+        if (y != 0.0f) {                 /* (and its sound from where it was: see voice_run) */
+            v->xd = y;
+            v->xs = 2;
+        }
     }
     v->on = 1;
     v->part = (uint8_t)part;
@@ -1703,6 +1764,7 @@ void fl_eng_fx(int f, int on)
 }
 #ifdef FL_DEBUG
 #include <stdio.h>
+int fl_eng_steps(int part) { return part > FL_DRUMS && part < FL_NPART && P[part].p->steps; }
 void fl_eng_dump(void)
 {
     int i;
@@ -1887,6 +1949,7 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 {
     const uint8_t *pt = v->opn;
     int alg = pt[0] & 7, car = OPN_CAR[alg], k, i, alive = 0;
+    float cn = 0.0f, cd = 0.0f;
     int kc = opn_kc(v->target);
     float lv0[4], dl[4], d[4], len = pp->len * v->vl > 0.05f ? pp->len * v->vl : 0.05f, ilen = 1.0f / len;
     float fb = pp->fb, m1 = v->ofb1, m2 = v->ofb2;
@@ -1897,17 +1960,17 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
     for (k = 0; k < 4; k++) {            /* each operator's envelope, a chunk on */
         const uint8_t *o = pt + 2 + k * O_N;
         int ks = kc >> (3 - (o[O_KS] & 3)), modr = !(car >> k & 1);
-        float u = v->oatt[k], sl = o[O_SL] >= 15 ? 992.0f : (float)o[O_SL] * 32.0f, lvl;
+        float u = v->oatt[k], sl = o[O_SL] >= 15 ? 992.0f : (float)o[O_SL] * 32.0f, lvl, hold = 1.0f;
         int d1r = o[O_D1R], d2r = o[O_D2R];
         if (modr && pl != 0.0f) {        /* PLUCK: the bending operators held (left) or snapping shut (right) */
             if (pl > 0.0f) {
                 d1r += (int)((float)(31 - d1r) * pl * 0.85f + 0.5f);
                 d2r += (int)((float)(28 - (d2r > 28 ? 28 : d2r)) * pl * 0.5f + 0.5f);
                 sl += (992.0f - sl) * pl * 0.7f;
-            } else {
+            } else {                     /* (slower and shallower all the way, not in the chip's whole steps of
+                                            rate, which left a stretch of the knob doing nothing) */
                 float q = 1.0f + pl;
-                d1r = (int)((float)d1r * q + 0.5f);
-                d2r = (int)((float)d2r * q * q + 0.5f);
+                hold = q * q;
                 sl *= q;
             }
         }
@@ -1926,14 +1989,14 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             break;
         }
         case 1:
-            u += opn_dec[opn_rate(d1r, ks)] * ilen;
+            u += opn_dec[opn_rate(d1r, ks)] * ilen * hold;
             if (u >= sl) {
                 u = sl;
                 v->ost[k] = 2;
             }
             break;
         case 2:
-            u += opn_dec[opn_rate(d2r, ks)] * ilen;
+            u += opn_dec[opn_rate(d2r, ks)] * ilen * hold;
             break;
         default: {                       /* (a release no slower than rate 28: about two seconds, not the ten some
                                             of the games' tones ring for, which a loop would pile up) */
@@ -1947,8 +2010,11 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
         v->oatt[k] = u;
         lvl = opn_lvl(u + (float)o[O_TL] * 8.0f);
         if (car >> k & 1) {
-            if (lvl > 0.0002f || v->ost[k] == 0)
-                alive = 1;
+            cn += lvl;                   /* (how far down its envelope the tone is: what WEIGHT, BREATH and GRIT
+                                            follow, so they die with it) */
+            cd += opn_lvl((float)o[O_TL] * 8.0f);
+            if (lvl * v->p->level > 0.00025f || v->ost[k] == 0)
+                alive = 1;               /* (gone under about -72 dB as heard, it is let go: a quick fade) */
             lvl *= 1.0f - 0.5f * pp->wam;  /* (and half as much on the carriers: a tremolo, at the top a growl) */
         } else                           /* a modulator's full level bends its carrier four whole cycles; WOBBLE's
                                             level swing works here, on the tone (the chip's AMS on a modulator) */
@@ -1970,55 +2036,73 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             d[k] = fl_clamp((da * (1.0f + cents * 0.00057779f) + opn_dt_hz(kc, dt) * (1.0f / SRF)) * mul, 0.0f, 0.45f);
         }
     }
+    v->ce0 = v->ce1;
+    v->ce1 = cd > 0.0f ? cn / cd : 0.0f;
     /* the first operator hears the mean of its last two outputs, FEEDBACK cycles at full level (its outputs are kept
      * as they bend: four cycles at full level when it is a modulator) */
     fb = fb > 0.0005f ? fb * 0.5f * ((car & 1) ? 1.0f : 0.25f) : 0.0f;
+    /* (the phases run on through the chunk, at most 32 x 0.45 cycles, and come back under 1 after it: no test a
+     * sample) */
 #define OPN_STEP                                                                                                   \
-    ph0 += d[0]; if (ph0 >= 1.0f) ph0 -= 1.0f;                                                                     \
-    ph1 += d[1]; if (ph1 >= 1.0f) ph1 -= 1.0f;                                                                     \
-    ph2 += d[2]; if (ph2 >= 1.0f) ph2 -= 1.0f;                                                                     \
-    ph3 += d[3]; if (ph3 >= 1.0f) ph3 -= 1.0f;                                                                     \
+    ph0 += d[0]; ph1 += d[1]; ph2 += d[2]; ph3 += d[3];                                                           \
     l0 += dl[0]; l1 += dl[1]; l2 += dl[2]; l3 += dl[3];                                                           \
-    o0 = l0 * sin01(ph0 + fb * (m1 + m2)); m2 = m1; m1 = o0
+    o0 = l0 * sin_op(ph0 + fb * (m1 + m2)); m2 = m1; m1 = o0
     {
         float l0 = lv0[0], l1 = lv0[1], l2 = lv0[2], l3 = lv0[3], o0, o1, o2, y;
         switch (alg) {
-        case 0: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin01(ph1 + o0); o2 = l2 * sin01(ph2 + o1);
-                    a[i] = l3 * sin01(ph3 + o2); } break;
-        case 1: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin01(ph1); o2 = l2 * sin01(ph2 + o0 + o1);
-                    a[i] = l3 * sin01(ph3 + o2); } break;
-        case 2: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin01(ph1); o2 = l2 * sin01(ph2 + o1);
-                    a[i] = l3 * sin01(ph3 + o0 + o2); } break;
-        case 3: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin01(ph1 + o0); o2 = l2 * sin01(ph2);
-                    a[i] = l3 * sin01(ph3 + o1 + o2); } break;
-        case 4: for (i = 0; i < CH; i++) { OPN_STEP; o2 = l2 * sin01(ph2);
-                    a[i] = l1 * sin01(ph1 + o0) + l3 * sin01(ph3 + o2); } break;
+        case 0: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin_op(ph1 + o0); o2 = l2 * sin_op(ph2 + o1);
+                    a[i] = l3 * sin_op(ph3 + o2); } break;
+        case 1: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin_op(ph1); o2 = l2 * sin_op(ph2 + o0 + o1);
+                    a[i] = l3 * sin_op(ph3 + o2); } break;
+        case 2: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin_op(ph1); o2 = l2 * sin_op(ph2 + o1);
+                    a[i] = l3 * sin_op(ph3 + o0 + o2); } break;
+        case 3: for (i = 0; i < CH; i++) { OPN_STEP; o1 = l1 * sin_op(ph1 + o0); o2 = l2 * sin_op(ph2);
+                    a[i] = l3 * sin_op(ph3 + o1 + o2); } break;
+        case 4: for (i = 0; i < CH; i++) { OPN_STEP; o2 = l2 * sin_op(ph2);
+                    a[i] = l1 * sin_op(ph1 + o0) + l3 * sin_op(ph3 + o2); } break;
         case 5: for (i = 0; i < CH; i++) { OPN_STEP;
-                    y = l1 * sin01(ph1 + o0) + l2 * sin01(ph2 + o0) + l3 * sin01(ph3 + o0);
+                    y = l1 * sin_op(ph1 + o0) + l2 * sin_op(ph2 + o0) + l3 * sin_op(ph3 + o0);
                     a[i] = fl_clamp(y, -1.0f, 1.0f); } break;
         case 6: for (i = 0; i < CH; i++) { OPN_STEP;
-                    y = l1 * sin01(ph1 + o0) + l2 * sin01(ph2) + l3 * sin01(ph3);
+                    y = l1 * sin_op(ph1 + o0) + l2 * sin_op(ph2) + l3 * sin_op(ph3);
                     a[i] = fl_clamp(y, -1.0f, 1.0f); } break;
         default: for (i = 0; i < CH; i++) { OPN_STEP;
-                    y = o0 + l1 * sin01(ph1) + l2 * sin01(ph2) + l3 * sin01(ph3);
+                    y = o0 + l1 * sin_op(ph1) + l2 * sin_op(ph2) + l3 * sin_op(ph3);
                     a[i] = fl_clamp(y, -1.0f, 1.0f); } break;
         }
     }
 #undef OPN_STEP
     if (pp->grit > 0.002f) {             /* GRIT: the YM2612's 9-bit DAC and its "ladder": a step either side of 0
                                             (Nuked-OPN2: a channel's out + 4 or out - 3, over 4), past a third of
-                                            the way the step grows and the bits go */
+                                            the way the step grows and the bits go. The steps shrink with the
+                                            tone's envelope, three quarters as fast (in dB): a fading note grows
+                                            grittier but its grit fades too, never a floor of buzz left when the
+                                            tone has gone */
         float g = pp->grit, off = 3.5f * (g < 0.3333f ? g * 3.0f : 1.0f + (g - 0.3333f) * 6.0f);
-        float step = g > 0.5f ? semi_ratio((g - 0.5f) * 72.0f) : 1.0f, ist = 1.0f / step;
-        for (i = 0; i < CH; i++) {
-            float x = a[i] * 256.0f, q;
-            if (x == 0.0f)
-                continue;
-            q = (float)(int32_t)(x * ist + (x < 0.0f ? -1.0f : 0.0f)) * step;    /* (the chip truncates) */
-            a[i] = (q + (x > 0.0f ? off : -off)) * (1.0f / 256.0f);
+        float step = g > 0.5f ? semi_ratio((g - 0.5f) * 72.0f) : 1.0f;
+        float s0 = fl_sqrt(v->ce0), s1 = fl_sqrt(v->ce1), oc, doc, gs;
+        s0 *= fl_sqrt(s0);               /* (ce^0.75) */
+        s1 *= fl_sqrt(s1);
+        oc = off * s0;                   /* the ladder's step glides across the chunk; the grid of the bits is the
+                                            chunk's own (where the envelope ends it) */
+        doc = off * (s1 - s0) * (1.0f / CHF);
+        gs = step * (s1 > 0.001f ? s1 : 0.001f);
+        {
+            float igs = 1.0f / gs;
+            for (i = 0; i < CH; i++) {
+                float x = a[i] * 256.0f, q;
+                oc += doc;
+                if (x == 0.0f)
+                    continue;
+                q = (float)(int32_t)(x * igs + (x < 0.0f ? -1.0f : 0.0f)) * gs;    /* (the chip truncates) */
+                a[i] = (q + (x > 0.0f ? oc : -oc)) * (1.0f / 256.0f);
+            }
         }
     }
-    v->oph[0] = ph0; v->oph[1] = ph1; v->oph[2] = ph2; v->oph[3] = ph3;
+    v->oph[0] = ph0 - (float)(int32_t)ph0;
+    v->oph[1] = ph1 - (float)(int32_t)ph1;
+    v->oph[2] = ph2 - (float)(int32_t)ph2;
+    v->oph[3] = ph3 - (float)(int32_t)ph3;
     v->ofb1 = m1;
     v->ofb2 = m2;
     return alive;
@@ -2132,8 +2216,8 @@ static void voice_run(fl_voice *v)
     /* the oscillators */
     if (p->wa == W_OPN) {
         if (!opn_run(v, pp, da, a)) {
-            v->stage = 2;                /* every carrier has died away: done */
-            v->env = 0.0f;
+            v->stage = 2;                /* every carrier has died away: a quick fade, and done */
+            v->fast = 1;
         }
     } else if (p->wa == W_FM) {
         float idx = p->fm * 0.159155f * v->fmenv * pp->fm * v->vb * (p->fm_env ? 0.25f + 0.75f * v->env : 1.0f);
@@ -2222,8 +2306,12 @@ static void voice_run(fl_voice *v)
     if (pp->breath > 0.002f) {           /* BREATH: noise through a band-pass an octave above the note, and a chiff */
         float br = pp->breath, over = br > 0.8f ? (br - 0.8f) * 5.0f : 0.0f, keep = 1.0f - 0.75f * over;
         float fc = fl_clamp(hz * 2.0f, 250.0f, 5000.0f), f = 6.2832f * fc * (1.0f / SRF), lp = v->nz1, bp = v->nz2;
-        float amp = br * (1.0f + 2.5f * v->chf) * 0.12f * fl_rsqrt(f) / p->level;
+        float amp = br * (1.0f + 2.5f * v->chf) * 0.12f * fl_rsqrt(f) / p->level, damp = 0.0f;
         uint32_t ns = v->ns;
+        if (p->wa == W_OPN) {            /* (on an FM sound it follows the carriers down: their release is its own) */
+            damp = amp * (v->ce1 - v->ce0) * (1.0f / CHF);
+            amp *= v->ce0;
+        }
         v->chf *= coef(0.03f, CTL_RATE);
         for (i = 0; i < CH; i++) {
             float n, hp;
@@ -2232,6 +2320,7 @@ static void voice_run(fl_voice *v)
             lp += f * bp;
             hp = n - lp - 0.7f * bp;
             bp += f * hp;
+            amp += damp;
             a[i] = a[i] * keep + amp * bp;
         }
         v->ns = ns;
@@ -2242,11 +2331,17 @@ static void voice_run(fl_voice *v)
                                             octave (as loud against the tone whatever the sound: its level undone) */
         float ph = v->phs, dd = da * 0.5f, w = pp->sub, over = w > 0.8f ? (w - 0.8f) * 5.0f : 0.0f;
         float lv = (w > 0.8f ? 0.8f : w) * 1.35f * 0.4f / p->level, a1 = lv * (1.0f - over), a2 = lv * over * 1.3f;
+        float c = 1.0f, dc = 0.0f;
+        if (p->wa == W_OPN) {            /* (on an FM sound it follows the carriers down: their release is its own) */
+            c = v->ce0;
+            dc = (v->ce1 - v->ce0) * (1.0f / CHF);
+        }
         for (i = 0; i < CH; i++) {
             ph += dd;
             if (ph >= 1.0f)
                 ph -= 1.0f;
-            a[i] += a1 * sin01(ph + ph) + a2 * sin01(ph);
+            c += dc;
+            a[i] += c * (a1 * sin01(ph + ph) + a2 * sin01(ph));
         }
         v->phs = ph;
     }
@@ -2307,9 +2402,29 @@ static void voice_run(fl_voice *v)
     de = (e1 - e0) * (1.0f / CHF);
     {
         float *o = bus[v->part];
-        for (i = 0; i < CH; i++) {
-            e0 += de;
-            o[i] += a[i] * e0;
+        if (v->xs) {                     /* a stolen voice: the step from the old note's last sample to this one's
+                                            first is taken up and let go over about 2 ms (no click) */
+            float d = v->xd, y = 0.0f;
+            if (v->xs == 2) {
+                d -= a[0] * (e0 + de);
+                v->xs = 1;
+            }
+            for (i = 0; i < CH; i++) {
+                e0 += de;
+                y = a[i] * e0 + d;
+                o[i] += y;
+                d *= 1.0f - 1.0f / (0.002f * SRF);
+            }
+            v->xd = d;
+            v->ylast = y;
+            if (fl_abs(d) < 1e-5f)
+                v->xs = 0;
+        } else {
+            for (i = 0; i < CH; i++) {
+                e0 += de;
+                o[i] += a[i] * e0;
+            }
+            v->ylast = a[CH - 1] * e0;
         }
     }
     v->age++;
