@@ -896,9 +896,9 @@ static void draw_values(void)
             const uint8_t *sv = fl_seq_style_vals(part);
             if (row != FL_ROW_VALUES) {  /* FEEL or ECHO */
                 nm = fl_row_knob(row, c);
-                val = fl_row_word(row, c, FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c], b);
+                val = fl_row_word(row, c, fl_seq_row_vals(part, row)[c], b);
                 if (!val)                /* (an amount: a bar) */
-                    v = (float)FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c] / (float)(fl_row_n(row, c) - 1);
+                    v = (float)fl_seq_row_vals(part, row)[c] / (float)(fl_row_n(row, c) - 1);
             } else if (eng) {
                 nm = fl_style_knob(eng, c);
                 val = fl_style_word(eng, c, sv[c], b);
