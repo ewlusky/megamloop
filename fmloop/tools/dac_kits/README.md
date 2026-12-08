@@ -1,11 +1,9 @@
 # dac_kits: the games' own drums
 
-**A private build only.** `dac_kits.py` cuts the drum samples Mega Drive games play through the YM2612's DAC out of
-your own VGM rips and writes `app/fl_dacs.h`: the samples as signed 8-bit, and six sampled kits (SONIC, RAGE,
-GUNSTAR, SHINOBI, NINJA from Revenge of Shinobi, MOTAVIA from Phantasy Star IV) that an FM-1 build appends to its kit
-list when the file is there. The file is in `.gitignore` and must never be committed or published: the samples are
-the games', and the hub and the contest take no samples you do not own. Without it (the public builds, and always
-the VIBE edition) there are no sampled kits.
+`dac_kits.py` cuts the drum samples Mega Drive games play through the YM2612's DAC out of VGM rips and writes
+`app/fl_dacs.h`: the samples as signed 8-bit, and six sampled kits (SONIC, RAGE, GUNSTAR, SHINOBI, NINJA, MOTAVIA)
+that the FM-1 build appends to its kit list. The VIBE edition carries no samples (the SDK keeps samples on the host's
+media), so it has only the synth kits. Run it again only to change the picks or their gains.
 
     python3 tools/dac_kits/dac_kits.py RAW_DIR              # write app/fl_dacs.h
     python3 tools/dac_kits/dac_kits.py RAW_DIR --list GUN   # a game's samples by rank, to pick from
