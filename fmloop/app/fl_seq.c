@@ -1267,6 +1267,8 @@ static void track_run(int part, int32_t t0, int32_t dt)
 }
 
 /* --------------------------------------------------------------- the band --- */
+static int band_next = -1;               /* the progression's next chord root (-1: none known), and the ticks to it */
+static int32_t band_left = 0x7FFFFFFF;
 static int band_note(char what, int lo)
 {
     fl_chord tonic;
@@ -1278,7 +1280,13 @@ static int band_note(char what, int lo)
     }
     n = lo + ((c->root - lo) % 12 + 12) % 12;
     switch (what) {
-    case 'O': return n + 12;
+    case 'R': return lo + ((c->bass - lo) % 12 + 12) % 12;
+    case 'O': return lo + ((c->bass - lo) % 12 + 12) % 12 + 12;
+    case 'P': return lo + ((FL.key - lo) % 12 + 12) % 12;
+    case 'A':
+        if (band_next >= 0 && band_left <= 2 * FL_STEP && band_next != c->root)
+            return lo + ((band_next - 1 - lo) % 12 + 12) % 12;
+        return lo + ((c->bass - lo) % 12 + 12) % 12;
     case 'F': return n + c->iv[2];
     case 'T': return n + c->iv[1];
     case 'S': return n + (c->n > 3 && c->iv[3] < 12 ? c->iv[3] : c->iv[1] == 3 ? 10 : 9);
@@ -1316,6 +1324,13 @@ static void band(int32_t t0, int32_t dt)
                                             the step, the chord is there before the bass and the lead play on it */
         int32_t c = (t1 - 1) % fl_prog_ticks(pr, FL.meter), end;
         int s = fl_prog_step(pr, FL.meter, c, &end);
+        {
+            fl_chord nx;
+            const fl_pstep *ps = &pr->s[(s + 1) % pr->n];
+            fl_chord_build(&nx, FL.key, FL.scale, ps->deg, ps->mods);
+            band_next = nx.root;
+            band_left = end - c;
+        }
         if (s != prog_playing || FL.prog != prog_was) {
             prog_playing = (int8_t)s;
             prog_was = FL.prog;
@@ -1323,6 +1338,7 @@ static void band(int32_t t0, int32_t dt)
             chord_begin(2, pr->s[s].deg, 0, pr->s[s].mods, end - c, 96);
         }
     } else if (prog_was) {
+        band_next = -1;
         prog_was = 0;
         prog_playing = -1;
         FL.prog_step = -1;

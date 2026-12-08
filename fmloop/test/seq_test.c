@@ -989,7 +989,7 @@ static void t_meter(void)
     turn(FL_E_ALGO, n);
     is("ALGORITHM chose", fl_prog_get(FL.prog)->name, "HIDEOUT");
     style_to(FL_BASS, "CLIMB");
-    ok(FL.tr[FL_BASS].style == fl_nline() - 1, "CLIMB is the last bass line", FL.tr[FL_BASS].style, fl_nline() - 1);
+    ok(FL.tr[FL_BASS].style == 9, "CLIMB keeps its place, 9 (songs keep a bass line by its place)", FL.tr[FL_BASS].style, 9);
     nhd = 0;
     tap(FL_B_PLAY);
     run_to(4 * 3360 + 600);
@@ -2002,20 +2002,22 @@ static void t_styles(void)
 static void t_wander(void)
 {
     const harm_style ST[2] = {HARM_GENTLE, HARM_STRANGE};
-    int w, nw = fl_nprog();
+    int w, nw = 0, wi = 0;
     printf("WANDER: progressions that walk from home and back, a new way each time round\n");
-    is("the last but one progression", fl_prog_get(nw - 2)->name, "WANDER");
-    is("the last", fl_prog_get(nw - 1)->name, "WANDER FAR");
-    ok(fl_prog_wander(nw - 2) == 1 && fl_prog_wander(nw - 1) == 2 && !fl_prog_wander(nw - 3), "which they are", fl_prog_wander(nw - 1), 2);
+    while (wi < fl_nprog() - 1 && strcmp(fl_prog_get(wi)->name, "WANDER"))
+        wi++;
+    nw = wi + 2;                         /* (the written ones of experimental come after the two walks) */
+    is("the walk", fl_prog_get(nw - 2)->name, "WANDER");
+    is("the walk after it", fl_prog_get(nw - 1)->name, "WANDER FAR");
+    ok(fl_prog_wander(nw - 2) == 1 && fl_prog_wander(nw - 1) == 2 && !fl_prog_wander(nw - 3) && !fl_prog_wander(nw),
+       "which they are", fl_prog_wander(nw - 1), 2);
     for (w = 0; w < 2; w++) {
         static int ids[NPASS][8];
         int k, b, moves = 0, bad = 0, inkey = 0, all = 0, differ = 0;
         fresh();
         FL.tempo = 240;
-        turn(FL_E_ALGO, nw);
-        if (!w)
-            turn(FL_E_ALGO, -1);
-        ok(FL.prog == nw - 2 + w, "ALGORITHM to the end", FL.prog, nw - 2 + w);
+        turn(FL_E_ALGO, nw - 2 + w);
+        ok(FL.prog == nw - 2 + w, "ALGORITHM to the walk", FL.prog, nw - 2 + w);
         tap(FL_B_PLAY);
         for (k = 0; k < 12; k++)
             for (b = 0; b < 8; b++) {
@@ -2056,6 +2058,92 @@ static void t_wander(void)
     }
 }
 
+/* experimental: the ten new scales, the pedal, the progressions and bass lines from the Mega Man 2 and Gravity Man
+ * devices (the design doc's section 2) */
+static int prog_named(const char *name)
+{
+    int n;
+    for (n = 0; n < fl_nprog(); n++)
+        if (!strcmp(fl_prog_get(n)->name, name))
+            return n;
+    return -1;
+}
+static void t_exp_harmony(void)
+{
+    static const char *const WALK[6] = {"C/E", "Bb/D", "Am/C", "Ab/C", "Bb", "C"};
+    static const int APP[4] = {6, 8, 4, 11};     /* POP FOUR, C G Am F: F# before G, G# before Am, E before F, B before C */
+    fl_chord c;
+    uint8_t v[FL_CHORD_MAX];
+    int s, k, w, bad = 0, n, bar, i;
+    printf("experimental: the new scales, the pedal, the new progressions and bass lines\n");
+    is("scale 8", fl_scale_name(8), "MIN PENTA");
+    is("scale 16, the last", fl_scale_name(FL_NSCALE - 1), "IN SEN");
+    ok(fl_scale_pcs(9, 8) == (1u << 9 | 1u << 0 | 1u << 2 | 1u << 4 | 1u << 7), "A MIN PENTA: A C D E G", fl_scale_pcs(9, 8),
+       1u << 9 | 1u << 0 | 1u << 2 | 1u << 4 | 1u << 7);
+    ok(fl_scale7_pcs(9, 8) == fl_scale_pcs(9, 1), "its chords: A minor's seven notes", fl_scale7_pcs(9, 8), fl_scale_pcs(9, 1));
+    for (s = 0; s < FL_NSCALE; s++)      /* IN KEY: every white key of every key of every scale on a note the scale keeps */
+        for (k = 0; k < 12; k++)
+            for (w = 48; w < 84; w++) {
+                if ((0xAB5u >> (w % 12) & 1u) == 0)
+                    continue;
+                n = fl_map_note(w, k, s, 1);
+                bad += !(fl_scale_pcs(k, s) >> (n % 12) & 1u);
+            }
+    ok(bad == 0, "IN KEY: the white keys keep to the scale's notes (five in a pentatonic)", bad, 0);
+    for (k = 0, bad = 0; k < 7; k++) {   /* and run upwards: a key never plays below the key to its left */
+        int a = fl_map_note(60 + "\0\2\4\5\7\11\13"[k], 9, 8, 1), b = fl_map_note(60 + "\2\4\5\7\11\13\14"[k], 9, 8, 1);
+        bad += b < a;
+    }
+    ok(bad == 0, "A MIN PENTA's white keys never go down", bad, 0);
+    fl_chord_build(&c, 9, 8, 0, 0);
+    is("A MIN PENTA's first chord", c.name, "Am");
+    fl_chord_build(&c, 0, 10, 0, 0);
+    is("C LOCRIAN's own chord", c.name, "Cdim");
+    fl_chord_build(&c, 0, 12, 0, 0);
+    is("C PHRYG DOM's own chord", c.name, "C");
+    fl_chord_build(&c, 0, 0, 3, FL_M_FLIP | FL_M_13TH | FL_M_PED);
+    is("the minor iv over the pedal", c.name, "Fm6/C");
+    n = fl_chord_voice(&c, 62, v);
+    ok(v[0] % 12 == 0 && n == 5, "its bass a C, then F Ab C D", v[0] % 12, 0);
+    n = prog_named("SLASH WALK");
+    ok(n > 0 && fl_prog_get(n)->n == 6, "SLASH WALK: six chords", n > 0 ? fl_prog_get(n)->n : -1, 6);
+    for (i = 0; n > 0 && i < 6; i++) {
+        fl_chord_build(&c, 0, 0, fl_prog_get(n)->s[i].deg, fl_prog_get(n)->s[i].mods);
+        is("SLASH WALK's chord", c.name, WALK[i]);
+    }
+    ok(prog_named("MINOR FOUR") > 0 && prog_named("PEDAL RISE") > 0 && prog_named("GRAVITY") > 0, "MINOR FOUR, PEDAL RISE, GRAVITY", 1, 1);
+    ok(prog_named("WANDER FAR") == prog_named("WANDER") + 1 && prog_named("WANDER") < prog_named("MINOR FOUR"),
+       "the walks keep their places, the new ones come after", prog_named("WANDER"), prog_named("MINOR FOUR") - 2);
+
+    fresh();                             /* PEDAL under PEDAL RISE: C in eighths under D, E, F, G */
+    fl_eng_heard = hear_note;
+    turn(FL_E_ALGO, prog_named("PEDAL RISE"));
+    style_to(FL_BASS, "PEDAL");
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(4 * FL_BAR + 600);
+    ok(count_heard(0, FL_BASS, 0, 4 * FL_BAR) == 32, "PEDAL: eight notes a bar", count_heard(0, FL_BASS, 0, 4 * FL_BAR), 32);
+    for (i = 0, bad = 0; i < 32; i++)
+        bad += (heard(0, FL_BASS, 0, i)->a & 255) % 12 != 0;
+    ok(bad == 0, "every one a C", bad, 0);
+    tap(FL_B_PLAY);
+
+    fresh();                             /* APPROACH under POP FOUR: the last eighth a half step under the next root */
+    fl_eng_heard = hear_note;
+    turn(FL_E_ALGO, prog_named("POP FOUR"));
+    style_to(FL_BASS, "APPROACH");
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(4 * FL_BAR + 600);
+    for (bar = 0; bar < 4; bar++) {
+        int t0 = bar * FL_BAR, root = "\0\7\11\5"[bar];
+        ok((heard(0, FL_BASS, t0, 0)->a & 255) % 12 == root, "APPROACH: the bar begins on its root", (heard(0, FL_BASS, t0, 0)->a & 255) % 12, root);
+        ok((heard(0, FL_BASS, t0, 7)->a & 255) % 12 == APP[bar], "and its last eighth a half step under the next root",
+           (heard(0, FL_BASS, t0, 7)->a & 255) % 12, APP[bar]);
+    }
+    tap(FL_B_PLAY);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -2076,6 +2164,7 @@ int main(void)
     t_monkey();
     t_dice();
     t_wander();
+    t_exp_harmony();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

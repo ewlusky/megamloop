@@ -2,6 +2,10 @@
 #include "fl_music.h"
 #include "db_harm.h"
 
+/* The seven notes each scale's chords are built from. A five- or six-note scale has no chord on every step, so its
+ * chords are its parent mode's (MAJOR PENTA: MAJOR's; MINOR PENTA and HIRAJOSHI: MINOR's; BLUES: DORIAN's, the i and
+ * the major IV of the blues; IN SEN: PHRYGIAN's), and MEL below says which of the notes a melody keeps to. (A song
+ * keeps its scale by its place in the list: new ones go at the end.) */
 static const uint8_t SCALES[FL_NSCALE][7] = {
     {0, 2, 4, 5, 7, 9, 11},             /* MAJOR */
     {0, 2, 3, 5, 7, 8, 10},             /* MINOR */
@@ -10,10 +14,30 @@ static const uint8_t SCALES[FL_NSCALE][7] = {
     {0, 2, 4, 6, 7, 9, 11},             /* LYDIAN */
     {0, 2, 4, 5, 7, 9, 10},             /* MIXOLYDIAN */
     {0, 2, 3, 5, 7, 8, 11},             /* HARMONIC (minor with the raised seventh) */
+    {0, 2, 4, 5, 7, 9, 11},             /* MAJ PENTA (MAJOR's chords) */
+    {0, 2, 3, 5, 7, 8, 10},             /* MIN PENTA (MINOR's chords) */
+    {0, 2, 3, 5, 7, 9, 10},             /* BLUES (DORIAN's chords) */
+    {0, 1, 3, 5, 6, 8, 10},             /* LOCRIAN: its own chord is diminished */
+    {0, 2, 3, 5, 7, 9, 11},             /* MELODIC (minor, the sixth and seventh raised) */
+    {0, 1, 4, 5, 7, 8, 10},             /* PHRYG DOM (Phrygian with a major third: the Spanish scale) */
+    {0, 2, 3, 6, 7, 8, 11},             /* HUNGARIAN (harmonic minor with a raised fourth) */
+    {0, 1, 4, 5, 7, 8, 11},             /* DOUBLE HARM (two augmented seconds) */
+    {0, 2, 3, 5, 7, 8, 10},             /* HIRAJOSHI (MINOR's chords) */
+    {0, 1, 3, 5, 7, 8, 10},             /* IN SEN (PHRYGIAN's chords) */
 };
-static const char *const SCALE_NAME[FL_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "HARMONIC"};
+/* the notes a melody keeps to, as twelve bits from the scale's first note */
+#define B5(a, b, c, d, e) (1u << (a) | 1u << (b) | 1u << (c) | 1u << (d) | 1u << (e))
+static const uint16_t MEL[FL_NSCALE] = {
+    0, 0, 0, 0, 0, 0, 0,                /* (0: the seven of SCALES) */
+    B5(0, 2, 4, 7, 9), B5(0, 3, 5, 7, 10), B5(0, 3, 5, 7, 10) | 1u << 6,
+    0, 0, 0, 0, 0,
+    B5(0, 2, 3, 7, 8), B5(0, 1, 5, 7, 10),
+};
+static const char *const SCALE_NAME[FL_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "HARMONIC",
+                                                  "MAJ PENTA", "MIN PENTA", "BLUES", "LOCRIAN", "MELODIC", "PHRYG DOM",
+                                                  "HUNGARIAN", "DOUBLE HARM", "HIRAJOSHI", "IN SEN"};
 /* from a scale's first note up to the major scale with the same notes (which decides sharps or flats in the names) */
-static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3};
+static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3, 0, 3, 10, 1, 3, 8, 3, 8, 3, 8};
 static const char *const SHARP[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const FLAT[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
 static const char *const KEYN[12] = {"C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -28,13 +52,25 @@ const char *fl_key_name(int k) { return KEYN[((k % 12) + 12) % 12]; }
 const char *fl_mod_name(int b) { return MODN[b < 0 || b >= FL_NMOD ? 0 : b]; }
 unsigned fl_black_mod(int k) { return k < 0 || k >= 11 ? 0u : BLACKMOD[k]; }
 
-uint16_t fl_scale_pcs(int key, int scale)
+uint16_t fl_scale7_pcs(int key, int scale)
 {
     uint16_t m = 0;
     int i;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    key = ((key % 12) + 12) % 12;
     for (i = 0; i < 7; i++)
         m |= (uint16_t)(1u << ((key + SCALES[scale][i]) % 12));
     return m;
+}
+uint16_t fl_scale_pcs(int key, int scale)
+{
+    unsigned r;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    if (!MEL[scale])
+        return fl_scale7_pcs(key, scale);
+    key = ((key % 12) + 12) % 12;
+    r = (unsigned)MEL[scale] << key;
+    return (uint16_t)((r | r >> 12) & 0xFFFu);
 }
 
 static char *put(char *d, const char *s)
@@ -98,6 +134,7 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
     if (c->inv == 3 && !(mods & FL_M_7TH))   /* no seventh to put at the bottom: the fifth */
         c->inv = 2;
     c->wide = (uint8_t)((mods & FL_M_WIDE) != 0);
+    c->bass = (uint8_t)((mods & FL_M_PED) ? key : (root + c->iv[c->inv == 3 ? 3 : c->inv]) % 12);
     c->pcs = 0;
     for (i = 0; i < c->n; i++)
         c->pcs |= (uint16_t)(1u << ((root + c->iv[i]) % 12));
@@ -124,8 +161,8 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
             q = sus ? "sus" : sus2 ? "sus2" : dim ? "dim" : minor ? "m" : aug ? "aug" : "";
         nm = put(nm, q);
     }
-    if (c->inv) {                        /* a slash chord: the note at the bottom, named as the chord's own */
-        int b = (root + c->iv[c->inv == 3 ? 3 : c->inv]) % 12;
+    if (c->bass != root) {               /* a slash chord: the note at the bottom, named as the chord's own */
+        int b = c->bass;
         nm = put(nm, "/");
         put(nm, (sharp && !(mods & FL_M_FLAT)) ? SHARP[b] : FLAT[b]);
     }
@@ -137,7 +174,7 @@ int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes)
     /* the bass: the root (or, inverted, the note the inversion puts at the bottom) in the octave that starts a
      * twelfth and a half below the centre; WIDE: an octave lower still */
     b = centre - 19 - (c->wide ? 12 : 0);
-    b += ((c->root + bass_iv - b) % 12 + 12) % 12;
+    b += ((c->bass - b) % 12 + 12) % 12;
     notes[n++] = (uint8_t)(b < 0 ? 0 : b > 127 ? 127 : b);
     /* the hands: closed around the centre, the ninth and the sixth on top; inverted, the bottom note of the hands is
      * the inversion's, and everything else is above it */
@@ -198,7 +235,17 @@ int fl_map_note(int note, int key, int scale, int in_key)
         pc--;
         up = 1;
     }
-    out = oct * 12 + key + SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale][WHITE[pc]] + up;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    out = oct * 12 + key + SCALES[scale][WHITE[pc]] + up;
+    if (MEL[scale] && !up && !(fl_scale_pcs(key, scale) >> ((out % 12 + 12) % 12) & 1u)) {             /* a white key on a step a pentatonic leaves out: the nearest note it keeps
+                                            (the one above when two are as near) */
+        uint16_t m = fl_scale_pcs(key, scale);
+        int d;
+        for (d = 1; d < 3; d++) {
+            if (m >> (((out + d) % 12 + 12) % 12) & 1u) { out += d; break; }
+            if (m >> (((out - d) % 12 + 12) % 12) & 1u) { out -= d; break; }
+        }
+    }
     return out < 0 ? 0 : out > 127 ? 127 : out;
 }
 
@@ -220,6 +267,7 @@ int fl_map_note(int note, int key, int scale, int in_key)
 #define N1 FL_M_INV1
 #define N2 FL_M_INV2
 #define S2 FL_M_SUS2
+#define PD FL_M_PED
 /* (a song keeps its progression by its place in this list: new ones go at the end) */
 static const fl_prog PROGS[] = {
     {"FREE", 0, {{0, 0, 0}}},
@@ -277,11 +325,26 @@ static const fl_prog PROGS[] = {
 #define W8 {{I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}}
 static fl_prog WANDER[2] = {{"WANDER", 8, W8}, {"WANDER FAR", 8, W8}};
 
-int fl_nprog(void) { return NFIXED + 2; }
+/* After the walks (a song keeps its progression by its place: these come after WANDER FAR so that songs that use it
+ * keep it). The devices of the Mega Man 2 title and of a Gravity Man style verse, each made into a loop */
+static const fl_prog PROGS2[] = {
+    /* the minor iv over the tonic: Cadd9, then F minor with the D kept (now its sixth) over a C that stays */
+    {"MINOR FOUR", 4, {{I_, A9, 4}, {IV, FL | TH | PD, 4}, {I_, A9, 4}, {IV, FL | TH | PD, 4}}},
+    /* D, E, F, G major over a C pedal, the last with its fourth: the chords climb, the floor holds */
+    {"PEDAL RISE", 4, {{II, FL | PD, 4}, {III, FL | PD, 4}, {IV, PD, 4}, {V_, SU | PD, 4}}},
+    /* the bass walks down E, D, C under C/E, Bb/D, Am/C, Ab/C, then Bb and home: bVI, bVII, I */
+    {"SLASH WALK", 6, {{I_, N1, 4}, {VII, FT | N1, 4}, {VI, N1, 4}, {VI, FT | N1, 4}, {VII, FT, 4}, {I_, 0, 4}}},
+    /* i and VI twice, then VI, VII, i (Am F Am F, F G Am Am in C) */
+    {"GRAVITY", 8, {{VI, 0, 4}, {IV, 0, 4}, {VI, 0, 4}, {IV, 0, 4}, {IV, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {VI, 0, 4}}},
+};
+#define NNEW ((int)(sizeof PROGS2 / sizeof PROGS2[0]))
+int fl_nprog(void) { return NFIXED + 2 + NNEW; }
 const fl_prog *fl_prog_get(int i)
 {
     if (i >= NFIXED && i < NFIXED + 2)
         return &WANDER[i - NFIXED];
+    if (i >= NFIXED + 2 && i < NFIXED + 2 + NNEW)
+        return &PROGS2[i - NFIXED - 2];
     return &PROGS[i < 0 || i >= NFIXED ? 0 : i];
 }
 int fl_prog_wander(int i) { return i >= NFIXED && i < NFIXED + 2 ? i - NFIXED + 1 : 0; }
@@ -307,7 +370,7 @@ static int triad_step(int key, int scale, int t, fl_pstep *st)
 }
 void fl_prog_walk(int key, int scale, uint32_t lane, uint32_t var)
 {
-    static const uint8_t MINOR[FL_NSCALE] = {0, 1, 1, 1, 0, 0, 1};      /* the key's own chord: minor or major */
+    static const uint8_t MINOR[FL_NSCALE] = {0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1};     /* the key's own chord: minor or major */
     const harm_style st[2] = {HARM_GENTLE, HARM_STRANGE};
     uint8_t w[8];
     int i, j, home;
@@ -401,6 +464,10 @@ static const fl_line LINES[] = {
     /* up through the chord and past its octave in eighths, three and two and two: root, fifth, seventh; ninth, tenth;
      * eleventh, seventh. In 7/8 the rest falls away and the figure fills the bar */
     {"CLIMB", 440, "R.F.7...9.t.e.v."},
+    /* the key's first note in eighths whatever the chord: a pedal under it */
+    {"PEDAL", 380, "P.P.P.P.P.P.P.P."},
+    /* roots in eighths, and on the last eighth before a chord changes, the note a half step under the next root */
+    {"APPROACH", 380, "A.A.A.A.A.A.A.A."},
 };
 int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
 const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }

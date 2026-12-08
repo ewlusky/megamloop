@@ -18,9 +18,10 @@
 #define FL_M_INV1 256u                  /* the third in the bass and at the bottom of the hands: the first inversion */
 #define FL_M_INV2 512u                  /* the fifth there: the second inversion (with INV 1: the seventh, the third) */
 #define FL_M_WIDE 1024u                 /* an open voicing: the bass an octave down, the hands spread over two octaves */
+#define FL_M_PED 2048u                  /* the key's first note in the bass, whatever the chord: a pedal (progressions only) */
 #define FL_NMOD 11
 
-#define FL_NSCALE 7
+#define FL_NSCALE 17                    /* the seven modes, then the pentatonics, the blues and the far ones */
 #define FL_CHORD_MAX 6                  /* a bass note and up to five above it */
 
 typedef struct {
@@ -31,6 +32,7 @@ typedef struct {
                                            not (where an eleventh would rub against a major third: the fifth above it) */
     uint16_t pcs;                       /* its notes as twelve bits, C = bit 0 */
     uint8_t inv;                        /* which note is at the bottom: 0 the root, 1 the third, 2 the fifth, 3 the seventh */
+    uint8_t bass;                       /* the note at the bottom, 0..11: the root, the inversion's, or the pedal */
     uint8_t wide;                       /* spread over two octaves */
     char name[12];                      /* "C", "Am7", "Bbmaj7", "C/E" */
 } fl_chord;
@@ -39,7 +41,9 @@ const char *fl_scale_name(int scale);
 const char *fl_key_name(int key);
 const char *fl_mod_name(int bit);       /* 0..10: FLIP 7TH SUS4 ADD9 FLAT 6TH SUS2 DIM INV 1 INV 2 WIDE */
 unsigned fl_black_mod(int black);       /* black key 0..10 of the FM-1's (F#3 .. F#5): the FL_M_* bit it holds */
+/* the notes a melody keeps to (five in a pentatonic), and the seven the chords are built from (a pentatonic's parent) */
 uint16_t fl_scale_pcs(int key, int scale);
+uint16_t fl_scale7_pcs(int key, int scale);
 /* the chord on a step of the scale (degree 0 = the first), changed by FL_M_* */
 void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods);
 /* its notes for the chord part around `centre` (a MIDI note): the bass note first, then the rest going up; the count */
@@ -99,7 +103,9 @@ typedef struct {
     uint16_t gate;                      /* how long a note is held, ticks */
     char steps[17];                     /* sixteen steps: R root, O the octave, F fifth, T third, S seventh or sixth;
                                            7 the seventh, 9 the ninth, t the tenth, e the eleventh, v the seventh an
-                                           octave up (the wide figures); . nothing */
+                                           octave up (the wide figures); P the key's first note (a pedal);
+                                           A the root, or a half step under the next chord's root on the last eighth
+                                           before it comes; . nothing. R and O follow a slash chord's bass */
 } fl_line;
 int fl_nline(void);                     /* 0 is OFF */
 const fl_line *fl_line_get(int i);
