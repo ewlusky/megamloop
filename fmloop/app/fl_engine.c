@@ -19,6 +19,9 @@ void *memset(void *, int, size_t);
 #define CTL_RATE (SRF / CHF)             /* chunks a second: 1378 */
 #define NV 19                            /* synth voices: 3 bass, 10 chords, 6 lead */
 #define ND 6                             /* drum voices */
+#define BUSY 14                          /* this many synth voices sounding, and a let-go FM voice ends sooner (at
+                                            -48 dB as heard, under a band that hides it): the worst chunk's cost */
+static int voices_busy;
 
 /* ------------------------------------------------------------------ maths --- */
 static float sin_tab[1025];
@@ -1949,7 +1952,7 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 {
     const uint8_t *pt = v->opn;
     int alg = pt[0] & 7, car = OPN_CAR[alg], k, i, alive = 0;
-    float cn = 0.0f, cd = 0.0f;
+    float cn = 0.0f, cd = 0.0f, fl = v->on == 2 && voices_busy >= BUSY ? 0.004f : 0.0005f;
     int kc = opn_kc(v->target);
     float lv0[4], dl[4], d[4], len = pp->len * v->vl > 0.05f ? pp->len * v->vl : 0.05f, ilen = 1.0f / len;
     float fb = pp->fb, m1 = v->ofb1, m2 = v->ofb2;
@@ -2013,8 +2016,9 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             cn += lvl;                   /* (how far down its envelope the tone is: what WEIGHT, BREATH and GRIT
                                             follow, so they die with it) */
             cd += opn_lvl((float)o[O_TL] * 8.0f);
-            if (lvl * v->p->level > 0.00025f || v->ost[k] == 0)
-                alive = 1;               /* (gone under about -72 dB as heard, it is let go: a quick fade) */
+            if (v->ost[k] == 0 || (lvl > 0.0002f && lvl * v->p->level > fl))
+                alive = 1;               /* (gone under -74 dB as made, or -66 dB as heard, or with many voices
+                                            sounding -48 dB as heard once let go: it is done) */
             lvl *= 1.0f - 0.5f * pp->wam;  /* (and half as much on the carriers: a tremolo, at the top a growl) */
         } else                           /* a modulator's full level bends its carrier four whole cycles; WOBBLE's
                                             level swing works here, on the tone (the chip's AMS on a modulator) */
@@ -2216,8 +2220,9 @@ static void voice_run(fl_voice *v)
     /* the oscillators */
     if (p->wa == W_OPN) {
         if (!opn_run(v, pp, da, a)) {
-            v->stage = 2;                /* every carrier has died away: a quick fade, and done */
-            v->fast = 1;
+            v->stage = 2;                /* every carrier has died away: done (WEIGHT, BREATH and GRIT died with
+                                            them; what is left goes in this chunk) */
+            v->env = 0.0f;
         }
     } else if (p->wa == W_FM) {
         float idx = p->fm * 0.159155f * v->fmenv * pp->fm * v->vb * (p->fm_env ? 0.25f + 0.75f * v->env : 1.0f);
@@ -3277,6 +3282,9 @@ static void chunk(float *l, float *r)
             else
                 drum_run(&DV[i]);
         }
+    voices_busy = 0;
+    for (i = 0; i < NV; i++)
+        voices_busy += V[i].on != 0;
     for (i = 0; i < NV; i++)
         if (V[i].on)
             voice_run(&V[i]);
