@@ -1544,6 +1544,27 @@ void fl_eng_release(int part, int src)   /* what one player holds, let go as a k
         if (V[i].on == 1 && V[i].src == src && (part < 0 || V[i].part == part))
             voice_release(&V[i], 0);
 }
+/* (VIBE 2.5.0) what sounds, for MIDI out: a voice held (a key down or its gate open) and its note, and how many times
+ * each drum has been struck */
+static uint8_t dhits[FL_NDRUM];
+static float dhvel[FL_NDRUM];
+int fl_eng_nvoice(void) { return NV; }
+int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel)
+{
+    const fl_voice *v = &V[i];
+    if (i < 0 || i >= NV || v->on != 1 || v->part >= FL_NPART)
+        return 0;
+    *part = v->part;
+    *note = v->note;
+    *id = v->serial;
+    *vel = v->vel;
+    return 1;
+}
+unsigned fl_eng_drum_hits(int drum, float *vel)
+{
+    *vel = dhvel[drum & 15];
+    return dhits[drum & 15];
+}
 void fl_eng_drum(int drum, float vel)
 {
     const fl_drum *d;
@@ -1552,6 +1573,8 @@ void fl_eng_drum(int drum, float vel)
     uint32_t oldest = 0xFFFFFFFFu;
     HEARD(1, drum, 0);
     drum &= 15;
+    dhits[drum]++;
+    dhvel[drum] = vel;
     d = &KITS[P[FL_DRUMS].patch].d[drum];
     for (i = 0; i < ND; i++) {
         if (DV[i].on && d->choke && DV[i].choke == d->choke)

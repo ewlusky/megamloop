@@ -3477,6 +3477,22 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
         break;
     }
 }
+static void mute_flip(int p)            /* a part asleep, or awake again (its button again; the DAW's mute) */
+{
+    fl_track *T = &FL.tr[p];
+    own();
+    T->mute ^= 1;
+    if (T->mute) {
+        if (p == FL_CHORDS) {
+            chord_end(1);
+            chord_end(2);
+        }
+        fl_eng_release(p, 1);            /* asleep: its long notes do not sing on */
+        fl_eng_release(p, 2);
+    }
+    if (p == FL.part)                    /* (the message tells of the chosen part; the DAW may mute another) */
+        say(FL_MSG_MUTE);
+}
 static void btn_up(int b, uint32_t ms, int32_t heard)
 {
     int fired = (int)(bfired >> b & 1u);
@@ -3511,20 +3527,8 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
             sec_press &= ~(1u << b);
             break;
         }
-        if (!fired && !(sel_new >> b & 1u)) {    /* the chosen part's button again: asleep, awake */
-            own();
-            T = &FL.tr[b - FL_B_SEL];
-            T->mute ^= 1;
-            if (T->mute) {
-                if (b - FL_B_SEL == FL_CHORDS) {
-                    chord_end(1);
-                    chord_end(2);
-                }
-                fl_eng_release(b - FL_B_SEL, 1);         /* asleep: its long notes do not sing on */
-                fl_eng_release(b - FL_B_SEL, 2);
-            }
-            say(FL_MSG_MUTE);
-        }
+        if (!fired && !(sel_new >> b & 1u))      /* the chosen part's button again: asleep, awake */
+            mute_flip(b - FL_B_SEL);
         break;
     case FL_B_REC:
         if (!fired) {
@@ -5015,4 +5019,27 @@ void fl_seq_init(void)
     memset(drum_t, 0, sizeof drum_t);
     tempo_apply();
     fl_eng_click_level(0.6f);
+}
+
+/* (VIBE 2.5.0) the DAW's parameters: a value set from outside, as its knob or button would have set it */
+void fl_seq_set_level(int p, int v)
+{
+    FL.level[p] = (uint8_t)clampi(v, 0, 32);
+    fl_eng_level(p, (float)FL.level[p] * (1.0f / 32.0f));
+}
+void fl_seq_set_mute(int p, int on)
+{
+    if (!FL.tr[p].mute != !on)
+        mute_flip(p);
+}
+void fl_seq_set_space(int k, int v)
+{
+    if (k < 0 || k >= FL_NSPV)
+        return;
+    FL.space[k] = (uint8_t)clampi(v, 0, fl_seq_space_n(k) - 1);
+    if (k < FL_NSPACE) {
+        fl_eng_space(k, FL.space[k]);
+        space_named();
+    } else
+        send_apply((k - FL_NSPACE) % FL_NPART);
 }

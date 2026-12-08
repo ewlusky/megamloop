@@ -29,7 +29,9 @@ scales, four more progressions, two more bass lines; KEYS = CHORD with eleven bl
 time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
 and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, eight new drum kits
 (TABLA, METAL, and SONIC, RAGE, GUNSTAR, SHINOBI, NINJA and MOTAVIA, which play the Mega Drive games' own drum
-samples), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a DAW
+samples), nine new beats with their own turns. In a DAW, 47 parameters to automate and map on eleven Editor cards (each
+part's level and mute, the section, each part's sound and knobs, the SPACE page), and the band as MIDI out, a channel
+each part, with the clock (see "In a DAW"). Unlike the FM-1, the VIBE edition opens the song it had: a DAW
 project expects to come back as it was saved. See [the SPACE
 page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
 styles](../README.md#the-band-and-the-styles-arp).
@@ -111,6 +113,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **HOME** | the controls on the screen |
 | **Pedal** (switch) | REC: tap to loop, hold to take back |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
+| **MIDI out** | the band as it is heard: drums on channel 10 (General MIDI notes), bass on 2, chords on 3, the lead on 4; the clock, START and STOP while FMLOOP keeps the time |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
 | **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
 
@@ -151,6 +154,26 @@ When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock in
 
 Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
 millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
+
+**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; eleven cards on three tabs):
+
+- **MIX**: each part's level (as the MIX bars of the setup page) and mute, the part the knobs play (`mix_select`) and
+  the section, A, B or C (it changes at the bar line, as **F1** to **F3** would). The ids are the SDK's mixer ones
+  (`mix_1_level` … `mix_4_mute`), so a mixer controller works the four parts. MIDI out on or off.
+- **SOUNDS**: each part's sound (the drum kit, the bass, the chords, the lead) and its four knobs, which do what the
+  sound's own knobs do (their names change with the sound, so the Editor calls them knob 1 to 4).
+- **SPACE**: the SPACE page's sixteen values: echo time, repeats, tone, wobble and duck; room size, shimmer and tone;
+  each part's ECHO and ROOM send (ROOM 11: ROOM ONLY).
+
+A value FMLOOP changes itself (a knob, a song loaded, a sound picked) goes back to the DAW, so automation can be
+recorded from the VIBE's own knobs.
+
+**MIDI out** is what the band plays as it is heard, whoever plays it (a loop, a style, a progression, the keys): drums
+on channel 10 as General MIDI notes (KICK 36, SNARE 38, HAT 42, OPEN HAT 46, the toms 45, 47 and 50, CRASH 49 and so
+on), bass on channel 2, chords on 3, the lead on 4. A note goes out on the sample its sound comes out on (measured in
+the SDK's wasmtest: the first kick's note within a tenth of a millisecond of its sound) and lets go when its voice
+does, so nothing hangs. While FMLOOP keeps the time (no DAW or MIDI clock leading) it also sends the MIDI clock at its
+tempo and START and STOP with its PLAY. The **MIDI out** parameter turns the notes off.
 
 ## The screen
 

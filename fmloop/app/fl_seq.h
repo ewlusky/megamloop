@@ -228,6 +228,11 @@ int fl_seq_style_step(int part, int i, int *n);    /* the page's picture: step i
 int fl_seq_style_row(int part);         /* the row of knobs the page shows: FL_ROW_* (VALUES for a style not of the
                                            arpeggio's kin) */
 const uint8_t *fl_seq_row_vals(int part, int row);  /* the FEEL or ECHO row the part's style plays (a kept arp's own) */
+/* (VIBE 2.5.0) the DAW's parameters, set as the knobs or buttons would: a part's level 0..32, asleep or awake, a SPACE
+ * value (0..FL_NSPV-1, as the SPACE page numbers them) */
+void fl_seq_set_level(int p, int v);
+void fl_seq_set_mute(int p, int on);
+void fl_seq_set_space(int k, int v);
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
