@@ -803,6 +803,126 @@ int main(int argc, char **argv)
 #undef SLIDE_AT
     }
 
+    /* ---- the echo's TIME as it is heard: a short lead note into the echo alone, one repeat, where it lands. Each
+     * time the line can hold (1.48 s) lands on its beat; a longer one is never shorter than the time before it ---- */
+    {
+        static const int TEMPO[4] = {40, 60, 120, 240};
+        static const double BEATS[6] = {0.25, 1.0 / 3.0, 0.5, 0.75, 1.0, 1.5};
+        static double ref[2048];         /* the note itself, from its start */
+        int ti, v, bad = 0, off = 0;
+        double late = 0, worst = 0;
+        for (v = -1; v < 6 * 4; v++) {
+            int at = 0, tv = v < 0 ? 0 : v % 6, lag, n = 0;
+            double best = 0, want;
+            ti = v < 0 ? 3 : v / 6;
+            fl_eng_init();
+            fl_eng_tempo((float)TEMPO[ti]);
+            fl_eng_space(FL_SP_TIME, tv);
+            fl_eng_space(FL_SP_REPEATS, 0);
+            fl_eng_send(FL_LEAD, 0, v < 0 ? 0.0f : 2.0f);
+            fl_eng_send(FL_LEAD, 1, 0.0f);
+            fl_eng_dry(FL_LEAD, v < 0 ? 1.0f : 0.0f);      /* (v -1: the note itself) */
+            render(buf, FL_SR);             /* (a second for its time to settle) */
+            fl_eng_note_on(FL_LEAD, 84, 1.0f, 1, 300);
+            render(buf, FL_SR * 5 / 2);
+            for (i = 0; i < FL_SR * 5 / 2; i++)
+                if (fabs((double)buf[2 * i]) > best) {
+                    best = fabs((double)buf[2 * i]);
+                    at = i;
+                }
+            if (v < 0) {
+                for (i = 0; i < 2048; i++)
+                    ref[i] = buf[2 * i] / 8388608.0;
+                off = at;
+                continue;
+            }
+            best = -1e30;                /* where the repeat matches the note best (its loudest sample alone can be
+                                            any cycle of it) */
+            for (lag = at - off - 441; lag <= at - off + 441; lag++) {
+                double c = 0;
+                if (lag < 0 || lag + 2048 > FL_SR * 5 / 2)
+                    continue;
+                for (i = 0; i < 2048; i++)
+                    c += ref[i] * (buf[2 * (lag + i)] / 8388608.0);
+                if (c > best) {
+                    best = c;
+                    n = lag;
+                }
+            }
+            want = BEATS[tv] * 60.0 / TEMPO[ti] * FL_SR;
+            if (want < FL_SR * 1.48 && fabs(n - want) > FL_SR * 0.002)    /* (a cycle of the note either way) */
+                bad++;
+            if (fabs(n - want) > fabs(worst) && want < FL_SR * 1.48)
+                worst = n - want;
+            if (tv && n < late - FL_SR / 1000)
+                bad++;
+            late = n;
+        }
+        printf("echo: every TIME the line holds lands on its beat (worst %+.2f ms), and none is shorter than the one before\n",
+               worst * 1000.0 / FL_SR);
+        check(!bad, "TIMEs off their beat, or shorter than the one before", "echo", bad, 0);
+    }
+
+    /* ---- the room always dies away: every part played loud into it (level and room send at the top) for ten
+     * seconds, then nothing. SIZE 0 to 10 with SHIMMER 10, every ROOM TONE, SHIMMER 9 (it used to ring a minute),
+     * and WASH locked at its biggest (a room bigger than SIZE 10) at each of its TONEs ---- */
+    {
+        static const int CHD[4][3] = {{60, 64, 67}, {57, 60, 64}, {65, 69, 72}, {67, 71, 74}};
+        double worst = 0, worst_space = 0, plain = 0;
+        int c;
+        for (c = 0; c < 18; c++) {
+            int size = c < 11 ? c : 10, shim = c == 13 ? 9 : c == 17 ? 0 : 10, rt = c == 11 ? 0 : c == 12 || c >= 14 ? 5 : 10;
+            int wash = c >= 14 && c < 17 ? 1 + (c - 14) * 16 : c == 17 ? 17 : 0, t, p;   /* (c 17: WASH without SHIMMER) */
+            double last = 0;
+            fl_eng_init();
+            fl_eng_tempo(120.0f);
+            fl_eng_space(FL_SP_SIZE, size);
+            fl_eng_space(FL_SP_SHIMMER, shim);
+            fl_eng_space(FL_SP_RTONE, rt);
+            for (p = 0; p < FL_NPART; p++) {
+                fl_eng_level(p, 1.0f);
+                fl_eng_send(p, 1, 2.0f);
+            }
+            if (wash) {
+                fl_eng_fx_par(FL_FX_WASH, 0, 32);
+                fl_eng_fx_par(FL_FX_WASH, 1, 32);
+                fl_eng_fx_par(FL_FX_WASH, 2, wash - 1);
+                fl_eng_fx(FL_FX_WASH, 1);
+            }
+            for (t = 0; t < 40; t++) {
+                const int *ch = CHD[(t / 4) & 3];
+                for (k = 0; k < 3; k++)
+                    fl_eng_note_on(FL_CHORDS, ch[k], 1.0f, 1, FL_SR / 5);
+                fl_eng_note_on(FL_LEAD, ch[t % 3] + 12 + (t & 4 ? 7 : 0), 1.0f, 1, FL_SR / 6);
+                fl_eng_note_on(FL_BASS, ch[0] - 24, 1.0f, 1, FL_SR / 6);
+                fl_eng_drum(t & 1 ? 2 : 0, 1.0f);
+                fl_eng_drum(4 + (t & 1), 1.0f);
+                render(buf, FL_SR / 4);
+            }
+            fl_eng_all_off(-1);
+            for (t = 0; t < 70; t++) {   /* 35 s after: the end of the last half second above -60 dBFS */
+                double pk = 0;
+                render(buf, FL_SR / 2);
+                for (i = 0; i < FL_SR; i++)
+                    if (fabs(buf[i] / 8388608.0) > pk)
+                        pk = fabs(buf[i] / 8388608.0);
+                if (db(pk) > -60.0)
+                    last = 0.5 * (t + 1);
+            }
+            if (c == 17)
+                plain = last;
+            else if (last > worst)
+                worst = last;
+            if (!wash && last > worst_space)
+                worst_space = last;
+            check(last <= 30.0, "seconds until it is under -60 dBFS after loud playing", wash ? "the room, WASH locked" : "the room",
+                  last, 30.0);
+        }
+        printf("the room after ten seconds played as loud as it goes: under -60 dBFS within %.1f s at any SIZE and SHIMMER, "
+               "%.1f s with WASH locked at its biggest (%.1f s without SHIMMER)\n", worst_space, worst, plain);
+        check(worst_space <= 10.0, "seconds until SPACE's biggest room with SHIMMER is under -60 dBFS", "the room", worst_space, 10.0);
+    }
+
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
     {
         clock_t t0;

@@ -719,13 +719,16 @@ static float pres_lp1, pres_lp2, pres_env, pres_hx, pres_hy, pres_lp3;   /* the 
 static float dpk_f, dpk_s, crn_hold, crn_acc;                          /* the drums' PUNCH and CRUNCH */
 static float out_l[CH], out_r[CH];      /* the chunk being given out, and how much of it is left */
 static uint32_t out_have, out_at;
+static float out_loud;                  /* the loudest of what was given out lately (fl_eng_loud) */
 static float dc_l, dc_r;
 
-/* the echo: a mono line of 16-bit samples, read at 3/16 of a bar, fed back through a low-pass */
+/* the echo: a mono line of 16-bit samples at half the rate (1.48 s), read at 3/16 of a bar, fed back through a
+ * low-pass */
 #define ECHO_N 32768u
 static int16_t echo_buf[ECHO_N];
 static uint32_t echo_w;
 static float echo_len, echo_len_to, echo_lp, echo_throw;
+static float echo_x, echo_x2, echo_d;   /* the last two samples in, the last out (the line takes and gives two a time) */
 /* the reverb: two all-pass diffusers into four delay lines that feed each other */
 #define RV0 1117u
 #define RV1 1423u
@@ -742,16 +745,18 @@ static float rvd0, rvd1, rvd2, rvd3;
  * The room's size and tone, and SHIMMER: an octave up (two read heads on a 40 ms line, crossfading, the classic
  * pitch shifter) fed back into the room, so its tail climbs. Only what goes into the room shimmers */
 static struct {
-    float beats, fb, c, rfb, rdamp, shim, wob, duck;
+    float fb, c, rfb, rdamp, shim, wob, duck;
+    int time;                            /* TIME: its place in B_ECHOT */
 } space;
 #define SH_N 2048u
 #define SH_D 1764.0f                     /* 40 ms: the heads' sweep */
 #ifndef SHK
-#define SHK 3.0f                         /* (measured: the tail grows from 5; at 3 it climbs two octaves and dies away) */
+#define SHK 0.8f                         /* SHIMMER 10: this much of the most the room can take (chunk()) */
 #endif
 static int16_t sh_buf[SH_N];
 static uint32_t sh_w;
 static float sh_ph, sh_lp, sh_hp, sh_out, sh_now;
+static float sh_pk, sh_env, sh_fg;      /* the limiter on what goes into the shifter: the chunk's loudest, held, the gain */
 static float wob_c, wob_s, wob_c2, wob_s2, wob_now, duck_env, duck_g;
 /* the chords' chorus */
 #define CHO_N 2048u
@@ -806,7 +811,8 @@ static struct {
     float drv, dlp[2];
     float gate, pump, rob, rob_ph;
     /* those that work earlier in the chain */
-    float echo_fb, echo_c, echo_beats;   /* the echo's feedback and tone now; the time ECHO last gave it */
+    float echo_fb, echo_c;               /* the echo's feedback and tone now */
+    int echo_t;                          /* the time ECHO last gave it (its place in B_ECHOT) */
     int32_t echo_keep;                   /* chunks that time is kept after ECHO is let go (its tail rings in it) */
     float wash, rv_fb, rv_damp;
     float solo[FL_NPART];
@@ -1293,11 +1299,12 @@ void fl_eng_init(void)
     memset(ap0, 0, sizeof ap0); memset(ap1, 0, sizeof ap1);
     memset(cho_buf, 0, sizeof cho_buf);
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
-    echo_lp = echo_throw = 0.0f;
+    echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
     drum_lp = 0.0f;
     pres_lp1 = pres_lp2 = pres_env = pres_hx = pres_hy = pres_lp3 = 0.0f;
     dpk_f = dpk_s = crn_hold = crn_acc = 0.0f;
     out_have = out_at = 0;
+    out_loud = 0.0f;
     dc_l = dc_r = 0.0f;
     echo_w = cho_w = 0;
     cho_ph = 0.0f;
@@ -1315,12 +1322,14 @@ void fl_eng_init(void)
     sh_w = 0;
     sh_ph = SH_D;
     sh_lp = sh_hp = sh_out = sh_now = 0.0f;
+    sh_pk = sh_env = 0.0f;
+    sh_fg = 0.35f;
     wob_c = wob_c2 = 1.0f;
     wob_s = wob_s2 = wob_now = duck_env = 0.0f;
     duck_g = 1.0f;
     fx.echo_fb = space.fb;
     fx.echo_c = space.c;
-    fx.echo_beats = space.beats;
+    fx.echo_t = space.time;
     fx.rv_fb = space.rfb;
     fx.rv_damp = space.rdamp;
     beat_no = 0;
@@ -1612,7 +1621,7 @@ void fl_eng_space(int k, int v)
     static const float TONE[11] = {0.06f, 0.09f, 0.13f, 0.18f, 0.25f, 0.35f, 0.45f, 0.56f, 0.68f, 0.82f, 0.98f};
     v = v < 0 ? 0 : v >= fl_eng_space_n(k) ? fl_eng_space_n(k) - 1 : v;
     switch (k) {
-    case FL_SP_TIME: space.beats = B_ECHOT[v]; break;
+    case FL_SP_TIME: space.time = v; break;
     case FL_SP_REPEATS: space.fb = 0.10f + 0.07f * (float)v; break;
     case FL_SP_SIZE: space.rfb = 0.74f + 0.02f * (float)v; break;
     case FL_SP_SHIMMER: space.shim = 0.1f * (float)v; break;      /* (of the most the room can take: chunk()) */
@@ -3451,26 +3460,32 @@ static void chunk(float *l, float *r)
 #endif
 
     /* the echo. ECHO throws the whole music into it, with a TIME, a FEEDBACK and a TONE of its own; let go, the
-     * echo keeps that time for three seconds (the tail rings in it), then it is the lead's three sixteenths again */
+     * echo keeps that time for three seconds (the tail rings in it), then it is the lead's three sixteenths again.
+     * The line runs at half the rate, so it reaches 1.48 s: what goes in is low-passed a little and one sample of two
+     * kept, and what comes out is filled in halfway between */
     {
         const uint8_t *ep = fx.par[FL_FX_ECHO];
-        int on = (int)(fx.mask >> FL_FX_ECHO & 1u);
-        float throw_to = on ? 1.0f : 0.0f, want, fb, ec, wob_to, duck_to;
+        int on = (int)(fx.mask >> FL_FX_ECHO & 1u), t;
+        float throw_to = on ? 1.0f : 0.0f, spb = 30.0f * SRF / tempo_bpm, fb, ec, wob_to, duck_to;
         if (on)
-            fx.echo_beats = B_ECHOT[ep[0]];
+            fx.echo_t = ep[0];
         else if (fx.echo_keep > 0) {
             if (!--fx.echo_keep)
-                fx.echo_beats = space.beats;
+                fx.echo_t = space.time;
         } else
-            fx.echo_beats = space.beats;
-        want = fx.echo_beats * 60.0f * SRF / tempo_bpm;
-        while (want > (float)(ECHO_N - 64u))
-            want *= 0.5f;
-        echo_len_to = want;
+            fx.echo_t = space.time;
+        echo_len_to = 0.0f;              /* (a time longer than the line is halved, but never below the time before it) */
+        for (t = 0; t <= fx.echo_t; t++) {
+            float w = B_ECHOT[t] * spb;
+            while (w > (float)(ECHO_N - 128u))   /* (room for WOBBLE's drift) */
+                w *= 0.5f;
+            if (w > echo_len_to)
+                echo_len_to = w;
+        }
         fx.echo_fb += ((on ? 0.3f + (float)ep[1] * (0.68f / 32.0f) : space.fb) - fx.echo_fb) * 0.05f;
         fx.echo_c += ((on ? 0.08f + (float)ep[2] * (0.9f / 32.0f) : space.c) - fx.echo_c) * 0.05f;
         fb = fx.echo_fb;
-        ec = fx.echo_c;
+        ec = fx.echo_c * (2.0f - fx.echo_c);    /* (the same TONE at half the rate: 1 - (1 - c)^2) */
         {                                /* WOBBLE's two sines (0.5 Hz and 0.13 Hz) a chunk on; DUCK's follower */
             float c1 = wob_c * 0.9999974f - wob_s * 0.0022796f, c2 = wob_c2 * 0.9999998f - wob_s2 * 0.0005927f, pk;
             wob_s = wob_s * 0.9999974f + wob_c * 0.0022796f;
@@ -3481,21 +3496,21 @@ static void chunk(float *l, float *r)
                 float m = 1.5f - 0.5f * (wob_c * wob_c + wob_s * wob_s), m2 = 1.5f - 0.5f * (wob_c2 * wob_c2 + wob_s2 * wob_s2);
                 wob_c *= m; wob_s *= m; wob_c2 *= m2; wob_s2 *= m2;
             }
-            wob_to = space.wob * (0.7f * wob_s + 0.3f * wob_s2);
+            wob_to = space.wob * (0.35f * wob_s + 0.15f * wob_s2);   /* (in the line's samples: half) */
             pk = P[FL_LEAD].peak;
             duck_env = pk > duck_env ? duck_env + (pk - duck_env) * 0.3f : duck_env * 0.9971f;
             duck_to = 1.0f - space.duck * (duck_env * 4.0f > 1.0f ? 1.0f : duck_env * 4.0f);
         }
-        for (i = 0; i < CH; i++) {
-            float rp, f, d, in;
+        for (i = 0; i < CH; i += 2) {
+            float rp, f, d, in, x0, x1;
             int32_t k;
-            echo_len += (echo_len_to - echo_len) * 0.0004f;
-            wob_now += (wob_to - wob_now) * (1.0f / CHF);
-            duck_g += (duck_to - duck_g) * 0.02f;
-            echo_throw += (throw_to - echo_throw) * 0.01f;
+            echo_len += (echo_len_to - echo_len) * 0.0008f;
+            wob_now += (wob_to - wob_now) * (2.0f / CHF);
+            duck_g += (duck_to - duck_g) * 0.04f;
+            echo_throw += (throw_to - echo_throw) * 0.02f;
             if (echo_throw < 0.0001f)
                 echo_throw = 0.0f;
-            rp = (float)echo_w - echo_len - wob_now;
+            rp = (float)echo_w - echo_len - wob_now + 0.75f;     /* (the filters in and out are 1.5 samples late) */
             if (rp < 0.0f)
                 rp += (float)ECHO_N;
             k = (int32_t)rp;
@@ -3503,13 +3518,23 @@ static void chunk(float *l, float *r)
             k &= (int32_t)(ECHO_N - 1u);
             d = ((float)echo_buf[k] + f * (float)(echo_buf[(k + 1) & (ECHO_N - 1u)] - echo_buf[k])) * (1.0f / 16384.0f);
             echo_lp += ec * (d - echo_lp);
-            in = echo_in[i] + echo_throw * 0.5f * (l[i] + r[i]) + echo_lp * fb;
+            x0 = echo_in[i] + echo_throw * 0.5f * (l[i] + r[i]);
+            x1 = echo_in[i + 1] + echo_throw * 0.5f * (l[i + 1] + r[i + 1]);
+            in = 0.125f * (echo_x2 + 3.0f * (echo_x + x0) + x1) + echo_lp * fb;  /* (1 3 3 1: most of what the half
+                                                                                rate cannot hold, away) */
+            echo_x2 = x0;
+            echo_x = x1;
             echo_buf[echo_w] = to16(in);
             echo_w = (echo_w + 1u) & (ECHO_N - 1u);
             d *= duck_g;                 /* (the repeats go round as they were: only what is heard dips) */
-            l[i] += d;
-            r[i] += d;
-            verb_in[i] += d * 0.15f;
+            x0 = 0.5f * (echo_d + d);
+            echo_d = d;
+            l[i] += x0;
+            r[i] += x0;
+            verb_in[i] += x0 * 0.15f;
+            l[i + 1] += d;
+            r[i + 1] += d;
+            verb_in[i + 1] += d * 0.15f;
         }
         if (fl_abs(echo_lp) < 1e-12f)
             echo_lp = 0.0f;
@@ -3523,17 +3548,22 @@ static void chunk(float *l, float *r)
         float c = on ? 0.05f : 0.0006f, f2;
         fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : space.rfb) - fx.rv_fb) * c;
         fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : space.rdamp) - fx.rv_damp) * c;
-        /* the most the room can take back before its tail would grow (measured: 0.4 at SIZE 0, 0.29 at 6, 0.18 at
-         * 10, about 0.78 times the root of what the room loses each pass), kept to 85 % of it */
+        /* the most the room can take back before its tail stops falling: ten times what it loses each pass, and
+         * 1.7 at most (measured after loud playing, every ROOM TONE, WASH's rooms too: 0.15 at its biggest, 0.65 at
+         * SIZE 10, 1.4 at 6, 1.7 at 2 and 0), kept to 80 % of it */
         {
-            float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f), q = 0.3f;
-            q = 0.5f * (q + x / q);      /* (its root, three of Newton's steps: near enough from 0.01 to 0.26) */
-            q = 0.5f * (q + x / q);
-            q = 0.5f * (q + x / q);
-            sh_now += (space.shim * SHK * q - sh_now) * 0.05f;
+            float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f);
+            x *= 10.0f * SHK;
+            sh_now += (space.shim * (x < 1.7f * SHK ? x : 1.7f * SHK) - sh_now) * 0.05f;
         }
         if (sh_now < 0.0005f)
             sh_now = 0.0f;
+        /* and a gentle limiter on what goes into the shifter (the loudest of the chunk before, let go over a tenth
+         * of a second): above 0.4 it is turned down to 0.4, so a room fed hard never clips round the loop (as made,
+         * played loud, it reaches 0.2) */
+        sh_env = sh_pk > sh_env ? sh_pk : sh_env * 0.99f;
+        sh_pk = 0.0f;
+        sh_fg = 0.35f * sh_env > 0.4f ? 0.4f / sh_env : 0.35f;
         f2 = (1.0f - fx.rv_fb * fx.rv_fb) * (1.0f / 0.2604f);     /* (a bigger room is fed less: it gives as much back) */
         fx.wash += ((on ? (float)wp[1] * (0.8f / 32.0f) * (f2 > 0.5f ? 0.5f + 0.5f * f2 : f2 + 0.25f) : 0.0f) - fx.wash) * 0.05f;
         if (fx.wash < 0.0005f)
@@ -3567,11 +3597,13 @@ static void chunk(float *l, float *r)
         l[i] += 0.7f * (a + c);
         r[i] += 0.7f * (b2 + d2);
         if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
-            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2;
+            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
             int32_t k1, k2;
             if (dd >= SH_D)
                 dd -= SH_D;
-            sh_buf[sh_w] = to16(0.35f * (a + b2 + c + d2));
+            if (fl_abs(q) > sh_pk)
+                sh_pk = fl_abs(q);
+            sh_buf[sh_w] = to16(sh_fg * q);
             p1 = (float)sh_w - d1;
             p2 = (float)sh_w - dd;
             if (p1 < 0.0f) p1 += (float)SH_N;
@@ -3622,7 +3654,7 @@ static void chunk(float *l, float *r)
 void fl_eng_render(int32_t *lr, uint32_t n, float gain)
 {
     uint32_t k = 0;
-    float g = gain * 8388000.0f;        /* (a hair under full scale: the limit's 1.0 may round a bit up) */
+    float g = gain * 8388000.0f, pk = 0.0f;     /* (a hair under full scale: the limit's 1.0 may round a bit up) */
     while (k < n) {
         if (!out_have) {
             chunk(out_l, out_r);
@@ -3637,9 +3669,14 @@ void fl_eng_render(int32_t *lr, uint32_t n, float gain)
             b = soft(out_r[out_at] - dc_r);
             lr[2u * k] = (int32_t)(a * g);
             lr[2u * k + 1u] = (int32_t)(b * g);
+            a = fl_abs(a) > fl_abs(b) ? fl_abs(a) : fl_abs(b);
+            if (a > pk)
+                pk = a;
             out_at++;
             out_have--;
             k++;
         }
     }
+    out_loud = pk > out_loud * 0.7f ? pk : out_loud * 0.7f;
 }
+float fl_eng_loud(void) { return out_loud; }

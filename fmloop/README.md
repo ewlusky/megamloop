@@ -975,10 +975,16 @@ with ROOM ONLY kept 1.8 % of its energy in the first 0.2 s and all of its tail.
 A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
 the space it came from. PRESETS leaves the sends as they are. **HOME held two seconds** gives AS MADE, sends and all. A new song starts AS MADE; the song keeps its space,
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
-after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
+after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
 How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
-Valhalla Shimmer), high-passed and scaled so the tail never grows however long the room; WOBBLE moves the echo's time
+Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
+times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
+so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the
+room, it is under -60 dBFS within 5 s at any SIZE and SHIMMER, and within 22 s even with WASH locked at its biggest
+room (20 s there without SHIMMER). The echo's line runs at half the rate, so it holds 1.48 s and every TIME is the
+time it says; at the slowest tempos a time longer than that plays as the longest one under it that fits (below 61
+BPM 1/4. plays as 1/4; at 40 BPM 1/4 and 1/4. play as 1/8.). WOBBLE moves the echo's time
 with two slow oscillators that do not repeat together (wow and flutter); DUCK follows the lead's level and lowers the
 echo's return while it plays (as a dub engineer rides the send); the repeats go round as they were, only what is
 heard dips.
@@ -998,14 +1004,17 @@ heard dips.
 ## The song is kept
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
-levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
-switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
-memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
+levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. The FM-1 is
+switched on with a new song, whose first PLAY plays the band; the kept song is a HOME hold away (the screen says HOME
+HELD: YOUR LAST SONG, and LAST SONG BACK when it is), and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
+and the echo's repeats and the room's tail under -60 dBFS for half a second; it waits for them), because writing to
+this memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
 it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
 sounds other than those playing are as they were made.
 
-**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
+**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them. On a
+song with no loops in any section (a new one), it brings the last song back instead; held again, a new song.
 
 The song's place in the memory is FMLOOP's own choice, and another firmware may use the same place. After another
 firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP then starts a new one.
@@ -1015,8 +1024,10 @@ firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP th
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, a held effect key's
-value, its lock and the effect put on it, a change of section, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
-which only that page shows. While no reader listens nothing is sent.
+value, its lock and the effect put on it, a change of section, the setup page's row; on the SPACE page the space
+PRESETS chose and the row SELECT chose, with its four values. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+which only that page shows; on the SPACE page it says the space and the row the knobs turn first, as a reader is sent
+240 characters at a time. While no reader listens nothing is sent.
 
 ## MIDI
 
@@ -1126,7 +1137,7 @@ game-music forms", and his playtest of 1.8.
 
 - **The SPACE page** (GLO a third time): a tempo echo and a room (four delay lines and two all-passes) that the four
   parts share. Row 1 ECHO TIME, REPEATS, ROOM SIZE, SHIMMER (an octave-up voice fed back into the room); row 2 ECHO
-  TONE, WOBBLE, DUCK (the echo bows out while the band plays), ROOM TONE; rows 3 and 4 each part's echo and room
+  TONE, WOBBLE, DUCK (the echo bows out while the lead plays), ROOM TONE; rows 3 and 4 each part's echo and room
   send, as the sound made it at 5, ROOM ONLY at the top. PRESETS turns through eight spaces, AS MADE to CLEAR ARPS.
   The ECHO and WASH effect keys throw into the same echo and room.
 - **DICE page, HOME held**: every die back to 0 at once, the arp styles' DICE and SPICE and both MUTATEs too.

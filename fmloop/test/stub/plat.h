@@ -94,8 +94,17 @@ extern struct st_later_s { char t[241]; int set; uint32_t at, first, quiet; } st
 static inline int ann_on(void) { return st_ann_on; }
 static inline void st_ann_out(const char *a, const char *b)
 {
-    size_t n = strlen(st_said);
-    snprintf(st_said + n, sizeof st_said - n, "%s%s%s\n", a, b && *b ? " " : "", b && *b ? b : "");
+    char w[512];
+    size_t n = strlen(st_said), k;
+    snprintf(w, sizeof w, "%s%s%s", a, b && *b ? " " : "", b && *b ? b : "");
+    if ((k = strlen(w)) > 240u) {        /* (as announce.c sends a SAY: 240 characters at most, cut at a word) */
+        for (k = 240u; k && w[k - 1] != ' '; k--)
+            ;
+        while (k && w[k - 1] == ' ')
+            k--;
+        w[k] = 0;
+    }
+    snprintf(st_said + n, sizeof st_said - n, "%s\n", w);
     st_said_n++;
 }
 static inline void ann_say(const char *a, const char *b, uint32_t flags)
@@ -109,10 +118,13 @@ static inline void ann_say(const char *a, const char *b, uint32_t flags)
 }
 static inline void ann_later(const char *s, uint32_t flags, uint32_t quiet_ms, uint32_t now)
 {
+    size_t i;
     (void)flags;
     if (!st_ann_on)
         return;
-    snprintf(st_later.t, sizeof st_later.t, "%s", s);
+    for (i = 0; s[i] && i < sizeof st_later.t - 1u; i++)     /* (as announce.c keeps it: 240 characters at most) */
+        st_later.t[i] = s[i];
+    st_later.t[i] = 0;
     if (!st_later.set)
         st_later.first = now;
     st_later.set = 1;
