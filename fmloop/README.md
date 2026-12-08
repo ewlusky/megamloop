@@ -965,10 +965,16 @@ with ROOM ONLY kept 1.8 % of its energy in the first 0.2 s and all of its tail.
 A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
 the space it came from. PRESETS leaves the sends as they are. **HOME held two seconds** gives AS MADE, sends and all. A new song starts AS MADE; the song keeps its space,
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
-after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
+after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
 How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
-Valhalla Shimmer), high-passed and scaled so the tail never grows however long the room; WOBBLE moves the echo's time
+Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
+times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
+so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the
+room, it is under -60 dBFS within 5 s at any SIZE and SHIMMER, and within 22 s even with WASH locked at its biggest
+room (20 s there without SHIMMER). The echo's line runs at half the rate, so it holds 1.48 s and every TIME is the
+time it says; at the slowest tempos a time longer than that plays as the longest one under it that fits (below 61
+BPM 1/4. plays as 1/4; at 40 BPM 1/4 and 1/4. play as 1/8.). WOBBLE moves the echo's time
 with two slow oscillators that do not repeat together (wow and flutter); DUCK follows the lead's level and lowers the
 echo's return while it plays (as a dub engineer rides the send); the repeats go round as they were, only what is
 heard dips.
@@ -989,8 +995,9 @@ heard dips.
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
 levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
-switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
-memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
+switched on again, and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
+and the echo's repeats and the room's tail under -60 dBFS for half a second; it waits for them), because writing to
+this memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
 it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
 sounds other than those playing are as they were made.

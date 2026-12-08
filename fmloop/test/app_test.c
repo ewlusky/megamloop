@@ -272,6 +272,74 @@ int main(void)
         ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used && !fl_bank[1].used, "the newer damaged: the older counts", fa_bk.cur, FA_BANK_A);
     }
 
+    printf("written only when all is quiet: not while the echo rings on, nor while a latched arp plays\n");
+    {
+        long e0;
+        int t, hush = 0, hush_at = -1;
+        restart();
+        run(50);
+        make_loop();
+        st_btn |= 1u << B_FX;            /* the ECHO key (the fourteenth white key) locked, its FEEDBACK at the top */
+        run(60);
+        st_keys |= 1u << 23;
+        run(60);
+        st_enc[EN_K2] = 40;
+        run(30);
+        st_enc[EN_K4] = 1;
+        run(30);
+        st_keys = st_btn = 0;
+        run(2000);
+        ok(FL.fx_latch == 1u << 13, "the ECHO key locked", FL.fx_latch, 1 << 13);
+        tap(B_PLAY);
+        e0 = st_erases;
+        run(15000);
+        ok(st_erases == e0 && fa_sv.saves == 0, "stopped, no voice, but its repeats ring: not written", st_erases - e0, 0);
+        ok(fl_eng_voices() == 0 && fl_eng_loud() > 0.001f, "(no voice, and they still ring)", (long)(fl_eng_loud() * 1e6), 1000);
+        tap(B_HOME);                     /* every lock let go: the echo is the song's again, and dies away */
+        for (t = 0; t < 30000 && st_erases == e0; t++) {
+            st_peak = 0;
+            ms1();
+            hush = st_peak < 0.001f ? hush + 1 : 0;
+            hush_at = hush;
+        }
+        ok(st_erases > e0, "then written", st_erases - e0, 1);
+        ok(hush_at >= 400, "under -60 dBFS for half a second before the erase (ms)", hush_at, 400);
+
+        e0 = st_erases;
+        while (FL.part != FL_LEAD)       /* the lead's ARP at its slowest, the shortest GATE, three keys latched */
+            tap(B_EDIT);
+        st_btn |= 1u << B_ARP;
+        run(400);
+        st_enc[EN_SELECT] = 1;
+        run(30);
+        st_enc[EN_K2] = -20;
+        run(30);
+        st_enc[EN_PRESET] = 1;
+        run(30);
+        st_enc[EN_K1] = -20;
+        run(30);
+        st_btn = 0;
+        run(100);
+        st_keys = 1u << 0 | 1u << 4 | 1u << 7;
+        run(200);
+        tap(B_ARP);
+        st_keys = 0;
+        run(200);
+        ok(FL.latch == 1 && FL.run == 0, "latched, the song stopped", FL.latch, 1);
+        run(15000);
+        ok(st_erases == e0, "the arp plays on by itself: nothing written in its gaps", st_erases - e0, 0);
+        tap(B_HOME);                     /* HOME: what was latched goes */
+        hush = hush_at = 0;
+        for (t = 0; t < 30000 && st_erases == e0; t++) {
+            st_peak = 0;
+            ms1();
+            hush = st_peak < 0.001f ? hush + 1 : 0;
+            hush_at = hush;
+        }
+        ok(FL.latch == 0 && st_erases > e0, "let go: then written", st_erases - e0, 1);
+        ok(hush_at >= 400, "quiet for half a second before it (ms)", hush_at, 400);
+    }
+
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)
         printf("app: %d of %d checks FAILED\n", fails, checks);

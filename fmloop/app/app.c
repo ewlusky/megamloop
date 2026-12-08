@@ -142,6 +142,17 @@ static struct {
     uint32_t saves, fails;
 } fa_sv;
 
+/* Quiet, for a write: no voice, no latched arp waiting for its next note, and all that is given out (the echo's repeats
+ * and the room's tail too) under -60 dBFS for half a second. Asked every frame */
+#define FA_HUSH_MS 500u
+static uint32_t fa_heard;                /* when something was last heard */
+static int fa_hushed(uint32_t now)
+{
+    if (fl_eng_voices() || FL.latch || fl_eng_loud() > 0.001f)
+        fa_heard = now;
+    return now - fa_heard >= FA_HUSH_MS;
+}
+
 static uint32_t fa_crc(const uint8_t *p, uint32_t n)
 {
     uint32_t c = 0xFFFFFFFFu, k;
@@ -201,7 +212,7 @@ static void fa_song_load(void)           /* the kept song in place of the one th
     if (ok)
         fl_seq_say(FL_MSG_LASTBACK);
 }
-static void fa_song_step(uint32_t now, uint32_t held)
+static void fa_song_step(uint32_t now, uint32_t held, int hushed)
 {
     fa_head h;
     uint32_t n;
@@ -214,8 +225,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
         return;
     }
     switch (fa_sv.state) {
-    case SV_IDLE:
-        if (fa_sv.checked || now - fa_sv.touched < FA_QUIET_MS || fl_eng_voices())
+    case SV_IDLE:                        /* (still sounding: the next frame asks again) */
+        if (fa_sv.checked || now - fa_sv.touched < FA_QUIET_MS || !hushed)
             return;
         fa_sv.checked = 1;
         n = (uint32_t)fl_seq_save(fa_song, (int)sizeof fa_song);
@@ -322,10 +333,10 @@ static void fa_bank_find(void)           /* the newest whole bank, into the play
     fa_bk.cur = base;
     fa_bk.seq = best.seq;
 }
-static void fa_bank_step(uint32_t now, uint32_t held)
+static void fa_bank_step(uint32_t now, uint32_t held, int hushed)
 {
     fa_head h;
-    if (held || FL.run || FL.keys_down || fa_sv.state != SV_IDLE || now - fa_sv.touched < FA_QUIET_MS || fl_eng_voices()) {
+    if (held || FL.run || FL.keys_down || fa_sv.state != SV_IDLE || now - fa_sv.touched < FA_QUIET_MS || !hushed) {
         fa_bk.state = SV_IDLE;           /* (the song first; then quiet, as for it) */
         return;
     }
@@ -789,7 +800,7 @@ void app_input_only(void) {}             /* (the keys and the buttons are the ti
 void app_frame(void)
 {
     uint32_t now = plat_ms(), held = plat_keys() | plat_buttons(), b;
-    int e;
+    int e, hushed;
     for (e = 0; e < NE; e++) {
         int32_t d = plat_enc(e);
         if (d) {
@@ -820,8 +831,9 @@ void app_frame(void)
         fa_song_load();
         FL.last_song = fa_sv.have;
     }
-    fa_song_step(now, held);
-    fa_bank_step(now, held);
+    hushed = fa_hushed(now);
+    fa_song_step(now, held, hushed);
+    fa_bank_step(now, held, hushed);
 }
 
 /* ------------------------------------------------------- the host's checks --- */
@@ -829,6 +841,7 @@ void app_frame(void)
 void app_host_reboot(void)               /* the script's "reboot": what was in RAM is forgotten */
 {
     fa_ready = 0;
+    fa_heard = 0;
     memset(&fa_sv, 0, sizeof fa_sv);
     memset(&fa_bk, 0, sizeof fa_bk);
     memset(fl_bank, 0, sizeof fl_bank);
