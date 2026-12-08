@@ -2332,6 +2332,220 @@ static void t_exp_arps(void)
     fl_eng_heard = 0;
 }
 
+/* ---------------------------------------------------------------- KEYS = CHORD --- */
+static fl_chord mk_chord(int root, int a, int b, int c4)     /* a chord by hand: its root and up to three notes above */
+{
+    fl_chord c;
+    int iv[4], i;
+    iv[0] = 0; iv[1] = a; iv[2] = b; iv[3] = c4;
+    memset(&c, 0, sizeof c);
+    c.root = (uint8_t)root;
+    for (i = 0; i < 4 && (i == 0 || iv[i]); i++) {
+        c.iv[c.n++] = (uint8_t)iv[i];
+        c.pcs |= (uint16_t)(1u << ((root + iv[i]) % 12));
+    }
+    return c;
+}
+#define ALL_T (-0x7FFFFFFF), 0x7FFFFFFF
+static int lead_all(int *nt) { int32_t tk[256]; return notes_in(FL_LEAD, ALL_T, tk, nt, 256); }
+/* a white key played on the LEAD with a black key (a move) held, the song stopped: what was heard, in order */
+static int with_move(int mk, int wk, double ms, double after, int *nt)
+{
+    if (mk >= 0)
+        key_now(mk, 1);
+    run_ms(20);
+    nhd = 0;
+    key_now(wk, 1);
+    run_ms(ms);
+    key_now(wk, 0);
+    run_ms(after);
+    if (mk >= 0)
+        key_now(mk, 0);
+    run_ms(20);
+    return lead_all(nt);
+}
+static int prog_named(const char *name);
+static void t_exp_keys(void)
+{
+    enum { K_CS5 = 20, K_DS5 = 22, K_FS5 = 25 };
+    static uint8_t song[FL_SONG_MAX];
+    fl_chord c;
+    int32_t tk[256];
+    int nt[256], i, n, s, k, w, bad, len;
+    char buf[24];
+    printf("experimental: KEYS = CHORD: the white keys spell the chord, the black keys are moves\n");
+
+    /* the spelling, a letter name a note */
+    c = mk_chord(4, 4, 7, 0);
+    ok(fl_chord_alter(&c, 0, 0, 67) == 68, "C major, an E chord: G plays G#", fl_chord_alter(&c, 0, 0, 67), 68);
+    ok(fl_chord_alter(&c, 0, 0, 69) == 69, "C major, an E chord: A stays A", fl_chord_alter(&c, 0, 0, 69), 69);
+    ok(fl_chord_alter(&c, 9, 1, 67) == 68, "A minor, an E chord: G plays G#", fl_chord_alter(&c, 9, 1, 67), 68);
+    c = mk_chord(10, 4, 7, 0);
+    ok(fl_chord_alter(&c, 0, 0, 71) == 70, "C major, a Bb chord: B plays Bb", fl_chord_alter(&c, 0, 0, 71), 70);
+    ok(fl_chord_alter(&c, 0, 0, 69) == 69, "C major, a Bb chord: A stays A", fl_chord_alter(&c, 0, 0, 69), 69);
+    c = mk_chord(5, 3, 7, 0);
+    ok(fl_chord_alter(&c, 0, 0, 69) == 68, "C major, an Fm chord: A plays Ab", fl_chord_alter(&c, 0, 0, 69), 68);
+    c = mk_chord(2, 4, 7, 10);
+    ok(fl_chord_alter(&c, 0, 0, 65) == 66, "C major, a D7 chord: F plays F#", fl_chord_alter(&c, 0, 0, 65), 66);
+    ok(fl_chord_alter(&c, 0, 0, 60) == 60, "C major, a D7 chord: C stays C", fl_chord_alter(&c, 0, 0, 60), 60);
+    c = mk_chord(8, 4, 7, 0);
+    ok(fl_chord_alter(&c, 0, 0, 69) == 68 && fl_chord_alter(&c, 0, 0, 64) == 63,
+       "C major, an Ab chord: A plays Ab, E plays Eb", fl_chord_alter(&c, 0, 0, 64), 63);
+    ok(fl_chord_alter(0, 0, 0, 67) == 67, "no chord: the note as it was", fl_chord_alter(0, 0, 0, 67), 67);
+    for (s = 0, bad = 0; s < FL_NSCALE; s++)      /* a scale's own chords change none of its notes */
+        for (k = 0; k < 12; k++)
+            for (i = 0; i < 7; i++) {
+                fl_chord_build(&c, k, s, i, 0);
+                for (w = 48; w < 84; w++)
+                    if ((fl_scale7_pcs(k, s) >> (w % 12) & 1u) && fl_chord_alter(&c, k, s, w) != w)
+                        bad++;
+            }
+    ok(!bad, "every scale's own chords, in every key: no note changed", bad, 0);
+
+    /* KEYS: IN KEY, CHORD, PIANO from the left */
+    fresh();
+    fl_eng_heard = hear_note;
+    is("KEYS as a song starts", fl_seq_set_value(FL_SET_KEYS, buf), "IN KEY");
+    setup_row(FL_SET_KEYS, 1);
+    is("KEYS a step right", fl_seq_set_value(FL_SET_KEYS, buf), "CHORD");
+    setup_row(FL_SET_KEYS, 1);
+    is("KEYS two steps right", fl_seq_set_value(FL_SET_KEYS, buf), "PIANO");
+    setup_row(FL_SET_KEYS, -1);
+    setup_row(FL_SET_KEYS, -1);
+    setup_row(FL_SET_KEYS, -1);
+    is("KEYS all the way left", fl_seq_set_value(FL_SET_KEYS, buf), "IN KEY");
+    setup_row(FL_SET_KEYS, 1);
+    while (FL.part != FL_LEAD)
+        tap(FL_B_EDIT);
+    FL.chord = mk_chord(4, 4, 7, 0);     /* an E chord has sounded */
+    FL.chord_on = 1;
+    n = with_move(-1, K_G3, 60, 40, nt);
+    ok(n == 1 && nt[0] == 68, "the LEAD under an E chord: its G key plays G#", nt[0], 68);
+    n = with_move(-1, K_A3, 60, 40, nt);
+    ok(n == 1 && nt[0] == 69, "its A key plays A", nt[0], 69);
+    run_ms(40);
+    ok((FL.led_key_mid >> K_G3 & 1u) && (FL.led_key >> K_E4 & 1u), "lit: G (G#, the chord's) and E (its root)",
+       (long)(FL.led_key_mid >> K_G3 & 1u), 1);
+    ok((FL.led_key_dim >> K_FS4 & 1u) && !(FL.led_key >> K_FS4 & 1u), "a black key (a move, off): dim",
+       (long)(FL.led_key_dim >> K_FS4 & 1u), 1);
+
+    /* the eleven moves, each on its own (C chord: the keys as the scale has them) */
+    FL.chord = mk_chord(0, 4, 7, 0);
+    n = with_move(K_FS3, K_C4, 100, 40, nt);
+    ok(n == 2 && nt[0] == 71 && nt[1] == 72, "GRACE: B, then the C played", n * 1000 + nt[0], 2071);
+    with_move(-1, K_E4, 60, 40, nt);
+    n = with_move(K_GS3, K_C4, 200, 40, nt);
+    ok(n == 5 && nt[0] == 76 && nt[4] == 72, "SLIDE: from the E before down to the C, a half step at a time",
+       n * 1000 + nt[4], 5072);
+    n = with_move(K_AS3, K_C4, 60, 40, nt);
+    ok(n == 2 && nt[0] == 72 && nt[1] == 76, "3RD: C and E", n * 1000 + nt[1], 2076);
+    n = with_move(K_CS4, K_C4, 60, 40, nt);
+    ok(n == 2 && nt[1] == 81, "6TH: C and A", n * 1000 + nt[1], 2081);
+    n = with_move(K_DS4, K_C4, 60, 40, nt);
+    ok(n == 2 && nt[1] == 84, "OCTAVE: C and the C above", n * 1000 + nt[1], 2084);
+    n = with_move(K_FS4, K_C4, 1000, 40, nt);   /* two beats at 120 */
+    ok(n >= 4 && n <= 5 && nt[1] == 84 && nt[2] == 72 && nt[3] == 84, "HOP: C, its octave, each eighth", n, 4);
+    n = with_move(K_GS4, K_C4, 500, 40, nt);    /* a beat */
+    ok(n >= 7 && n <= 10 && nt[1] == 74 && nt[2] == 72, "TRILL: C and D, each 32nd", n, 8);
+    n = with_move(K_AS4, K_C4, 100, 300, nt);
+    ok(n == 6 && nt[5] == 67, "FALL: let go, down five half steps", n * 1000 + nt[n > 0 ? n - 1 : 0], 6067);
+    n = with_move(K_CS5, K_C4, 60, 1300, nt);
+    ok(n == 4 && nt[1] == 72 && nt[3] == 72, "ECHO: three more of it", n, 4);
+    n = with_move(K_DS5, K_C4, 500, 40, nt);
+    ok(n >= 4 && n <= 5 && nt[1] == 60 && nt[2] == 72, "PEDAL: C and the key's C under it, each sixteenth", n, 4);
+    n = with_move(K_FS5, K_E4, 60, 40, nt);
+    ok(n == 1 && nt[0] == 75, "FLAT: the E key plays Eb", nt[0], 75);
+    n = with_move(K_FS4, K_C4, 100, 40, nt);
+    ok(FL.moves_held == 0 && FL.moves_latch == 0, "the moves let go with their keys", FL.moves_held, 0);
+
+    /* tapped twice, a move stays on; HOME lets it go */
+    run_ms(400);
+    key_now(K_FS4, 1); run_ms(30); key_now(K_FS4, 0); run_ms(60); key_now(K_FS4, 1); run_ms(30); key_now(K_FS4, 0);
+    run_ms(60);
+    ok(FL.moves_latch == 1u << FL_MV_HOP, "HOP tapped twice: it stays on", FL.moves_latch, 1u << FL_MV_HOP);
+    ok((FL.led_key >> K_FS4 & 1u) != 0, "its key bright", (long)(FL.led_key >> K_FS4 & 1u), 1);
+    n = with_move(-1, K_C4, 600, 40, nt);
+    ok(n >= 2 && nt[1] == 84, "and the keys hop on their own", n, 3);
+    tap(FL_B_HOME);
+    ok(FL.moves_latch == 0, "HOME: off", FL.moves_latch, 0);
+    setup_row(FL_SET_KEYS, 1);
+    ok(FL.in_key == 0 && fl_seq_set_value(FL_SET_KEYS, buf)[0] == 'P', "PIANO", FL.in_key, 0);
+    n = with_move(-1, K_FS4, 60, 40, nt);
+    ok(n == 1 && nt[0] == 78, "PIANO: a black key a note again", nt[0], 78);
+
+    /* kept with the note: played with 3RD and FLAT on, in the loop, saved and loaded */
+    setup_row(FL_SET_KEYS, -1);
+    FL.moves_latch = (uint16_t)(1u << FL_MV_3RD | 1u << FL_MV_FLAT);
+    tap(FL_B_REC);
+    key_at(0, K_E4, 400);
+    tap_at(FL_BAR + 100, FL_B_REC);
+    run_to(FL_BAR + 600);
+    run_ms(50);
+    ok(fl_seq_notes(FL_LEAD) == 1 && (ev(FL_LEAD, 0)->flags & 63) == 1 && (ev(FL_LEAD, 0)->note & 0x80),
+       "in the loop: the E key, FLAT, 3RD", ev(FL_LEAD, 0)->flags & 63, 1);
+    nhd = 0;
+    run_to(2 * FL_BAR + 600);
+    n = notes_in(FL_LEAD, FL_BAR * 2 - 10, FL_BAR * 2 + 500, tk, nt, 256);
+    ok(n == 2 && nt[0] == 75 && nt[1] == 79, "round again: Eb and the third above it, G", n * 1000 + nt[n > 1], 2079);
+    tap(FL_B_PLAY);
+    run_ms(60);
+    len = fl_seq_save(song, (int)sizeof song);
+    fresh();
+    ok(fl_seq_load(song, len) > 0 && FL.in_key == 2 && (ev(FL_LEAD, 0)->flags & 63) == 1 && (ev(FL_LEAD, 0)->note & 0x80),
+       "saved and loaded: KEYS CHORD, the note's moves", FL.in_key, 2);
+
+    /* the chord before the note on the same tick: a BASS loop's G each bar under PEDAL RISE (D, E, F, Gsus4) */
+    fresh();
+    fl_eng_heard = hear_note;
+    setup_row(FL_SET_KEYS, 1);
+    FL.prog = (uint8_t)prog_named("PEDAL RISE");
+    {
+        static const uint8_t G4[4] = {31, 31, 31, 31};
+        put_loop(FL_BASS, G4, 4, FL_BAR, 4);
+    }
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(4 * FL_BAR - 100);
+    n = notes_in(FL_BASS, 0, 4 * FL_BAR, tk, nt, 256);
+    for (i = 0, bad = 0, w = 0; i < n; i++)
+        if ((tk[i] + 30) % FL_BAR < 90 && (nt[i] == 31 || nt[i] == 32)) {
+            bad += nt[i] != ((tk[i] + 30) / FL_BAR == 1 ? 32 : 31);
+            w++;
+        }
+    ok(w == 4 && !bad, "the BASS loop's G: G# under the E bar only, the chord there first", w * 10 + bad, 40);
+
+    /* a held key follows the chord as it changes: G held from the D bar into the E bar */
+    while (FL.part != FL_LEAD)
+        tap(FL_B_EDIT);
+    run_to(4 * FL_BAR + FL_BAR / 2);
+    nhd = 0;
+    key_now(K_G3, 1);
+    run_to(5 * FL_BAR + FL_BAR / 2);
+    key_now(K_G3, 0);
+    run_ms(40);
+    n = notes_in(FL_LEAD, ALL_T, tk, nt, 256);
+    ok(n == 2 && nt[0] == 67 && nt[1] == 68 && labs((long)(tk[1] - 5 * FL_BAR)) < 30,
+       "G held: it moves to G# as the E chord comes", n * 1000 + nt[n > 1], 2068);
+    tap(FL_B_PLAY);
+
+    /* a loop's note keeps its moves whatever KEYS is: a HOP over most of a bar */
+    fresh();
+    fl_eng_heard = hear_note;
+    {
+        static const uint8_t C1[1] = {72};
+        put_loop(FL_LEAD, C1, 1, FL_BAR, 1);
+        FL.tr[FL_LEAD].ev[0].flags = 1u << 4;
+    }
+    nhd = 0;
+    tap(FL_B_PLAY);
+    run_to(FL_BAR - 100);
+    n = notes_in(FL_LEAD, 0, FL_BAR, tk, nt, 256);
+    ok(n == 6 && nt[1] == 84 && labs((long)(tk[1] - 480)) < 20, "IN KEY, the loop's HOP: six eighths of C and its octave",
+       n * 1000 + (n > 1 ? tk[1] : 0), 6480);
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+}
+
 static void t_wander(void)
 {
     const harm_style ST[2] = {HARM_GENTLE, HARM_STRANGE};
@@ -2499,6 +2713,7 @@ int main(void)
     t_wander();
     t_exp_harmony();
     t_exp_arps();
+    t_exp_keys();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

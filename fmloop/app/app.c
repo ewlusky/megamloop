@@ -160,7 +160,10 @@ static int fa_song_at(uint32_t base, fa_head *h)     /* 1: a whole song is there
     memcpy(h, p, sizeof *h);
     return h->magic == FA_SONG_MAGIC && h->len >= 16u && h->len <= FL_SONG_MAX && fa_crc(p + sizeof *h, h->len) == h->crc;
 }
-static void fa_song_load(void)
+/* The FM-1 starts with a new song (what was played last, by whoever, is not sprung on the player); the newest song in
+ * the flash is kept and comes back with HOME held while the song has no loops (FL.want_last). A song with no loops is
+ * never written, so the kept one stays until something new is played */
+static void fa_song_find(void)
 {
     static const uint32_t AT[3] = {FA_SONG_A, FA_SONG_B, FA_SONG_OLD_B};
     fa_head h, best = {0, 0, 0, 0};
@@ -173,16 +176,30 @@ static void fa_song_load(void)
         }
     if (!base)
         return;
-    if (fl_seq_load(plat_data(base) + sizeof h, (int)best.len) <= 0) {    /* not a song this version reads: a new one */
-        fl_eng_init();
-        fl_seq_init();
-        fl_seq_latency(FA_LATENCY_MS);
-        return;
-    }
-    fa_sv.have = 1;
+    fa_sv.have = 1;                      /* (the next write goes beside it, numbered after it) */
     fa_sv.cur = base;
     fa_sv.seq = best.seq;
     fa_sv.crc_saved = best.crc;
+}
+static void fa_song_load(void)           /* the kept song in place of the one that plays (HOME held, nothing in it) */
+{
+    fa_head h;
+    uint32_t f;
+    int ok;
+    if (!fa_sv.have || !fa_song_at(fa_sv.cur, &h))
+        return;
+    f = plat_lock();                     /* (the audio interrupt plays the song) */
+    fl_eng_all_off(-1);
+    fl_seq_init();
+    fl_seq_latency(FA_LATENCY_MS);
+    ok = fl_seq_load(plat_data(fa_sv.cur) + sizeof h, (int)h.len) > 0;
+    if (!ok) {                           /* not a song this version reads: a new one */
+        fl_seq_init();
+        fl_seq_latency(FA_LATENCY_MS);
+    }
+    plat_unlock(f);
+    if (ok)
+        fl_seq_say(FL_MSG_LASTBACK);
 }
 static void fa_song_step(uint32_t now, uint32_t held)
 {
@@ -208,8 +225,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
         fa_sv.crc = fa_crc(fa_song, n);
         if (fa_sv.have && fa_sv.crc == fa_sv.crc_saved)
             return;                      /* the flash has this song already */
-        if (!fa_sv.have && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars)
-            return;                      /* (a first song with no loop yet: nothing worth a write) */
+        if (!fl_seq_has_loops())
+            return;                      /* (a song with no loops: nothing worth a write, and the kept one stays) */
         /* never the copy that counts, nor over it: a song at A can reach as far as the old second copy */
         fa_sv.dst = fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A;
         fa_sv.at = 0;
@@ -268,7 +285,7 @@ void app_init(void)
     fl_eng_init();
     fl_seq_init();
     fl_seq_latency(FA_LATENCY_MS);
-    fa_song_load();                      /* the song as it was left, or a new one */
+    fa_song_find();                      /* a new song; the one left kept, to be brought back */
     fa_keys_was = fa_btn_was = 0;
     fa_ready = 1;
 }
@@ -682,6 +699,12 @@ void app_frame(void)
             lcd_blit(0, FL_BANDS[b].y, FL_VIEW_W, FL_BANDS[b].h, fa_px);
         }
     fa_speak(now);
+    FL.last_song = fa_sv.have;
+    if (FL.want_last) {
+        FL.want_last = 0;
+        fa_song_load();
+        FL.last_song = fa_sv.have;
+    }
     fa_song_step(now, held);
 }
 

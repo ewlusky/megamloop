@@ -29,6 +29,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
 #define HINT_STYLE "A: STYLE    RETURN: OFF"
 #define HINT_ROW "B: FEEL AND ECHO KNOBS"
+#define HINT_LAST "RETURN HELD: YOUR LAST SONG"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
 #define HINT_BACK "GLO: DICE   HOME: BACK"
@@ -41,6 +42,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
 #define HINT_STYLE "SELECT: STYLE    HOME: OFF"
 #define HINT_ROW "PRESETS: FEEL AND ECHO KNOBS"
+#define HINT_LAST "HOME HELD: YOUR LAST SONG"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -1002,21 +1004,30 @@ static void draw_stage(void)
         const char *m = msg_live() ? fl_seq_msg_text(buf) : 0;
         int nx = 5, ly = 5;
         int more = m && FL.msg == FL_MSG_STYLE && !FL.style_page && FL_SE_ARPLIKE(fl_seq_style_engine(FL.msg_part));
+        /* a few words under it: a style's page is there to be found; what a move does */
+        const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx) : 0;
         if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it) */
             pill(3, 2, text_w(m, 1) + 8, 13, FL_COL_GOLD);
             text(7, 5, m, FL_COL_INK, 1);
             ly = 19;
-            if (more) {                  /* (a style's page is there to be found: it says so) */
-                text(7, ly, "HOLD ARP FOR MORE", FL_COL_DIM, 1);
+            if (sub) {
+                text(7, ly, sub, FL_COL_DIM, 1);
                 ly += 11;
             }
         } else if (m)
-            ly = more ? 40 : 30;
+            ly = sub ? 40 : 30;
         /* what stays on until HOME is pressed, named: the chord changes, then the effects */
         if (FL.mods_latch) {
             for (i = 0; i < FL_NMOD; i++)
                 if (FL.mods_latch >> i & 1)
                     nx = text(nx, ly, fl_mod_name(i), FL_COL_GOLD, 1) + 5;
+            ly += 11;
+            nx = 5;
+        }
+        if (FL.moves_latch) {            /* (and KEYS = CHORD's moves) */
+            for (i = 0; i < FL_NMOVE; i++)
+                if (FL.moves_latch >> i & 1)
+                    nx = text(nx, ly, fl_move_name(i), FL_COL_GOLD, 1) + 5;
             ly += 11;
             nx = 5;
         }
@@ -1059,11 +1070,13 @@ static void draw_stage(void)
             int sc = text_w(m, 2) < 220 ? 2 : 1, w = text_w(m, sc) + 14;
             pill(120 - w / 2, 3, w, 7 * sc + 8, FL_COL_GOLD);
             text_mid(120, 7, m, FL_COL_INK, sc);
-            if (more)
-                text_mid(120, 28, "HOLD ARP FOR MORE", FL_COL_DIM, 1);
+            if (sub)
+                text_mid(120, 28, sub, FL_COL_DIM, 1);
         } else if (!FL.run && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars) {
             text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
             text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+            if (FL.last_song)            /* (a new song at power-on: the last one is a press away) */
+                text_mid(120, 30, HINT_LAST, FL_COL_GOLD, 1);
         }
     }
 }
@@ -1296,8 +1309,8 @@ static void draw_lanes(void)
             if (p == FL_BASS || p == FL_LEAD) {
                 for (i = 0; i < T->n; i++)
                     if (!(T->ev[i].flags & FL_EV_HIDE)) {
-                        if (T->ev[i].note < lo) lo = T->ev[i].note;
-                        if (T->ev[i].note > hi) hi = T->ev[i].note;
+                        if ((T->ev[i].note & 127) < lo) lo = T->ev[i].note & 127;
+                        if ((T->ev[i].note & 127) > hi) hi = T->ev[i].note & 127;
                     }
                 if (hi - lo < 11)
                     hi = lo + 11;
@@ -1315,7 +1328,7 @@ static void draw_lanes(void)
                 if (w < 2) w = 2;
                 if (x + w > 238) w = 238 - x;
                 y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] :
-                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
+                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - ((e->note & 127) - lo) * 11 / (hi - lo);
                 fill(x, y, w, 2, T->rec && e->take == T->take && !T->fresh ? FL_COL_WHITE : col);
             }
             if (FL.edit && sel && FL.edit_i >= 0 && FL.edit_i < T->n) {     /* the note being edited, marked */
@@ -1325,7 +1338,7 @@ static void draw_lanes(void)
                 if (w < 3) w = 3;
                 if (x + w > 238) w = 238 - x;
                 y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] :
-                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - (e->note - lo) * 11 / (hi - lo);
+                    p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - ((e->note & 127) - lo) * 11 / (hi - lo);
                 fill(x, y0 + 1, 1, 15, FL_COL_GOLD);
                 fill(x, y - 1, w, 4, FL_COL_GOLD);
             }
@@ -1556,7 +1569,21 @@ static void draw_knobs(void)
             *d++ = '+';
         putn(d, o);
         text(6, 43, buf, o ? FL_COL_TEXT : FL_COL_DIM, 1);
-        text_right(W - 6, 43, FL.in_key ? "LIT KEYS FIT THE CHORD" : "PIANO KEYS", FL_COL_LINE, 1);
+        if (FL.in_key == 2 && (FL.moves_held | FL.moves_latch)) {    /* the moves on (held: white, stay on: gold), from the
+                                                                    right, as many as fit */
+            int x = W - 4;
+            for (i = FL_NMOVE - 1; i >= 0; i--) {
+                int w = text_w(fl_move_name(i), 1) + 6;
+                if (!((FL.moves_held | FL.moves_latch) >> i & 1) || x - w < 70)
+                    continue;
+                x -= w;
+                pill(x, 41, w, 11, FL.moves_latch >> i & 1 ? FL_COL_GOLD : FL_COL_TEXT);
+                text(x + 3, 43, fl_move_name(i), FL_COL_INK, 1);
+                x -= 4;
+            }
+        } else
+            text_right(W - 6, 43, FL.in_key == 2 ? "BLACK KEYS ARE MOVES" : FL.in_key ? "LIT KEYS FIT THE CHORD" :
+                       "PIANO KEYS", FL_COL_LINE, 1);
     }
 }
 
@@ -1594,7 +1621,7 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.rec && FL.run == 1 ? now >> 7 : 0);
         h = mix(h, (uint32_t)fl_seq_countin()); h = mix(h, beat_glow); h = mix(h, beat_glow ? beats : 0);
         h = mix(h, FL.chord_on); h = mix(h, pop < 4 ? pop : 4); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
-        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page);
+        h = mix(h, FL.mods_latch); h = mix(h, FL.moves_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page); h = mix(h, FL.last_song);
         for (i = 0; i < 10 && FL.chord.name[i]; i++)
             h = mix(h, (uint8_t)FL.chord.name[i]);
         if (msg_live()) {
@@ -1698,6 +1725,7 @@ static uint32_t sum_of(int band)
         }
         h = mix(h, FL.tr[FL.part].style); h = mix(h, (uint32_t)FL.tr[FL.part].oct); h = mix(h, FL.mods_held);
         h = mix(h, FL.mods_latch); h = mix(h, FL.last_drum); h = mix(h, FL.in_key);
+        h = mix(h, FL.moves_held); h = mix(h, FL.moves_latch);
         for (i = 0; i < 4; i++) {
             h = mix(h, (uint32_t)(fl_eng_knob_now(FL.part, i) * 48.0f + 0.5f));
             h = mix(h, FL.level[i]);
