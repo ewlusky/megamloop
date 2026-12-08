@@ -19,4 +19,5 @@ extern tape_t TP;
 
 void tape_init(float host_sr, double step, double c0, int pass);
 void tape_input(const float *in, int frames);   /* the audio flow, first in each block: IN 1 (0 when off) */
-void tape_cmd(int cmd);                          /* the audio flow (from the queue) */
+void tape_cmd(int cmd, int held_ms);             /* the audio flow (from the queue); held_ms: how long K3 was down
+                                                    before the tap (a tap pressed before a bar line counts there) */
