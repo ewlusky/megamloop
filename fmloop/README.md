@@ -68,6 +68,10 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
 
 ## The first minute
 
+0. **PLAY** first, on a machine just switched on: the band plays at once (CHIP RUN on the drums, OCTAVES on the bass,
+   the chords strummed over FORTRESS, Am G F G), and the keys play the LEAD over it. **REC** loops what you play over
+   it. Each part's style goes with **ARP** held and **HOME** on that part; **HOME** held gives your last song back,
+   or a new, silent one. Press **REC** first instead and nothing plays but the count and what you play, as below.
 1. **SEL** chooses the DRUMS. The white keys are sixteen drums.
 2. **REC**. The metronome counts one bar: 4, 3, 2, 1 on the screen, PLAY blinking red. Play a beat on "one".
 3. **REC** again when the beat has come round. It does not have to be on time: the loop closes on the nearest bar
@@ -1120,6 +1124,9 @@ game-music forms", and his playtest of 1.8.
 
 - **The FM-1 starts with a new song**, so nothing plays that you did not put there. The last song is kept: HOME held
   brings it back until you record something new.
+- **PLAY first plays the band.** On a machine just switched on (on the VIBE FM, a first open), the first PLAY brings
+  in the drums, the bass and the chords on a progression, and the screen says PLAY: THE BAND before it. REC first, a
+  style or a progression chosen first, or HOME held: no band, as before.
 
 **The sounds, the basses, the kits**
 

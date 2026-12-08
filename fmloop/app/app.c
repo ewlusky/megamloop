@@ -386,6 +386,7 @@ void app_init(void)
     fl_eng_init();
     fl_seq_init();
     fl_seq_latency(FA_LATENCY_MS);
+    fl_seq_band_offer();                 /* its first PLAY: the band */
     fa_song_find();                      /* a new song; the one left kept, to be brought back */
     fa_bank_find();                      /* the user arps */
     fa_keys_was = fa_btn_was = 0;
