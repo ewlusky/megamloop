@@ -232,6 +232,46 @@ int main(void)
         for (bn_long = 0; bn_long < bn_n; bn_long++)
             printf("    %s\n", bn_lines[bn_long]);
 
+    printf("the user arps: kept with ARP held and SAVE, written when quiet, back after a restart, the older if damaged\n");
+    {
+        fa_head h;
+        uint32_t e0;
+        restart();
+        run(50);
+        ok(!fa_bk.have && !fl_bank[0].used, "none yet", fa_bk.have, 0);
+        while (FL.part != FL_LEAD)
+            tap(B_EDIT);
+        st_btn |= 1u << B_ARP;
+        run(400);
+        st_enc[EN_SELECT] = 1;           /* the lead's ARP */
+        run(30);
+        tap(B_SAVE);
+        st_btn |= 1u << B_ARP;           /* (tap let ARP go too) */
+        run(30);
+        st_btn = 0;
+        run(60);
+        ok(fl_bank[0].used && FL.msg == FL_MSG_ARPKEPT, "U1 kept", fl_bank[0].used, 1);
+        e0 = (uint32_t)st_erases;
+        run(1000);
+        ok(fa_bk.saves == 0, "not written while the panel was just touched", fa_bk.saves, 0);
+        run(6000);
+        ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_A && st_erases == (long)e0 + 1, "then written, one sector", st_erases, (long)e0 + 1);
+        run(6000);
+        ok(fa_bk.saves == 1, "and not again", fa_bk.saves, 1);
+        ok(fa_song_at(FA_SONG_A, &h) || fa_song_at(FA_SONG_B, &h), "the song's copies untouched", 0, 0);
+        restart();
+        run(50);
+        ok(fa_bk.have && fl_bank[0].used && fl_bank[0].base == FL_LS_ARP, "after a restart: U1 is there", fl_bank[0].base, FL_LS_ARP);
+        fl_bank[1] = fl_bank[0];         /* (a second slot, as ARP held and SAVE would) */
+        fl_bank_gen++;
+        run(6000);
+        ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_B, "a change: written to the other copy", fa_bk.cur, FA_BANK_B);
+        st_flash[FA_BANK_B + 30] ^= 0x55;
+        restart();
+        run(50);
+        ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used && !fl_bank[1].used, "the newer damaged: the older counts", fa_bk.cur, FA_BANK_A);
+    }
+
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)
         printf("app: %d of %d checks FAILED\n", fails, checks);
