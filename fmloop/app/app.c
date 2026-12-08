@@ -142,6 +142,17 @@ static struct {
     uint32_t saves, fails;
 } fa_sv;
 
+/* Quiet, for a write: no voice, no latched arp waiting for its next note, and all that is given out (the echo's repeats
+ * and the room's tail too) under -60 dBFS for half a second. Asked every frame */
+#define FA_HUSH_MS 500u
+static uint32_t fa_heard;                /* when something was last heard */
+static int fa_hushed(uint32_t now)
+{
+    if (fl_eng_voices() || FL.latch || fl_eng_loud() > 0.001f)
+        fa_heard = now;
+    return now - fa_heard >= FA_HUSH_MS;
+}
+
 static uint32_t fa_crc(const uint8_t *p, uint32_t n)
 {
     uint32_t c = 0xFFFFFFFFu, k;
@@ -160,7 +171,10 @@ static int fa_song_at(uint32_t base, fa_head *h)     /* 1: a whole song is there
     memcpy(h, p, sizeof *h);
     return h->magic == FA_SONG_MAGIC && h->len >= 16u && h->len <= FL_SONG_MAX && fa_crc(p + sizeof *h, h->len) == h->crc;
 }
-static void fa_song_load(void)
+/* The FM-1 starts with a new song (what was played last, by whoever, is not sprung on the player); the newest song in
+ * the flash is kept and comes back with HOME held while the song has no loops (FL.want_last). A song with no loops is
+ * never written, so the kept one stays until something new is played */
+static void fa_song_find(void)
 {
     static const uint32_t AT[3] = {FA_SONG_A, FA_SONG_B, FA_SONG_OLD_B};
     fa_head h, best = {0, 0, 0, 0};
@@ -173,18 +187,34 @@ static void fa_song_load(void)
         }
     if (!base)
         return;
-    if (fl_seq_load(plat_data(base) + sizeof h, (int)best.len) <= 0) {    /* not a song this version reads: a new one */
-        fl_eng_init();
-        fl_seq_init();
-        fl_seq_latency(FA_LATENCY_MS);
-        return;
-    }
-    fa_sv.have = 1;
+    fa_sv.have = 1;                      /* (the next write goes beside it, numbered after it) */
     fa_sv.cur = base;
     fa_sv.seq = best.seq;
     fa_sv.crc_saved = best.crc;
 }
-static void fa_song_step(uint32_t now, uint32_t held)
+static void fa_song_load(void)           /* the kept song in place of the one that plays (HOME held, nothing in it) */
+{
+    fa_head h;
+    uint32_t f, now = FL.now_ms;
+    int ok;
+    if (!fa_sv.have || !fa_song_at(fa_sv.cur, &h))
+        return;
+    f = plat_lock();                     /* (the audio interrupt plays the song) */
+    fl_eng_all_off(-1);
+    fl_seq_init();
+    fl_seq_latency(FA_LATENCY_MS);
+    ok = fl_seq_load(plat_data(fa_sv.cur) + sizeof h, (int)h.len) > 0;
+    if (!ok) {                           /* not a song this version reads: a new one */
+        fl_seq_init();
+        fl_seq_latency(FA_LATENCY_MS);
+    }
+    FL.now_ms = now;                     /* (the clock goes on: LAST SONG BACK is stamped now, not at 0, so the
+                                            screen shows it and the reader says it) */
+    plat_unlock(f);
+    if (ok)
+        fl_seq_say(FL_MSG_LASTBACK);
+}
+static void fa_song_step(uint32_t now, uint32_t held, int hushed)
 {
     fa_head h;
     uint32_t n;
@@ -197,8 +227,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
         return;
     }
     switch (fa_sv.state) {
-    case SV_IDLE:
-        if (fa_sv.checked || now - fa_sv.touched < FA_QUIET_MS || fl_eng_voices())
+    case SV_IDLE:                        /* (still sounding: the next frame asks again) */
+        if (fa_sv.checked || now - fa_sv.touched < FA_QUIET_MS || !hushed)
             return;
         fa_sv.checked = 1;
         n = (uint32_t)fl_seq_save(fa_song, (int)sizeof fa_song);
@@ -208,8 +238,8 @@ static void fa_song_step(uint32_t now, uint32_t held)
         fa_sv.crc = fa_crc(fa_song, n);
         if (fa_sv.have && fa_sv.crc == fa_sv.crc_saved)
             return;                      /* the flash has this song already */
-        if (!fa_sv.have && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars)
-            return;                      /* (a first song with no loop yet: nothing worth a write) */
+        if (!fl_seq_has_loops())
+            return;                      /* (a song with no loops: nothing worth a write, and the kept one stays) */
         /* never the copy that counts, nor over it: a song at A can reach as far as the old second copy */
         fa_sv.dst = fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A;
         fa_sv.at = 0;
@@ -261,6 +291,109 @@ static void fa_song_step(uint32_t now, uint32_t held)
     }
 }
 
+/* ------------------------------------------------------------- the user arps --- */
+/* U1..U8 (ARP held, SAVE: fl_seq.h) are the machine's, shared by every song: beside the song, two copies of a sector
+ * each, the newer whole one counting. Written as the song is: when all has been quiet a while (an erase stops the
+ * sound), only when they changed, a step a frame, given up when the panel is touched */
+#define FA_BANK_A 0xB1000u
+#define FA_BANK_B 0xB2000u
+#define FA_BANK_MAGIC 0x31424C46u        /* "FLB1" */
+_Static_assert(FA_BANK_A == FA_SONG_B + FA_SONG_SECTORS * 4096u && FA_BANK_B + 4096u <= 0xDC000u,
+               "the user arps beside the song, below the store");
+_Static_assert(FL_BANK_MAX + sizeof(fa_head) <= 4096u, "the user arps fit a sector");
+static uint8_t fa_bank[FL_BANK_MAX];
+static struct {
+    uint8_t state, have;
+    uint32_t cur, seq, gen, wgen;        /* the copy that counts; the bank's count of changes it holds, and the one
+                                            being written */
+    uint32_t dst, len, crc;
+    uint32_t saves, fails;
+} fa_bk;
+static int fa_bank_at(uint32_t base, fa_head *h)
+{
+    const uint8_t *p = plat_data(base);
+    if (!p)
+        return 0;
+    memcpy(h, p, sizeof *h);
+    return h->magic == FA_BANK_MAGIC && h->len >= 4u && h->len <= FL_BANK_MAX && fa_crc(p + sizeof *h, h->len) == h->crc;
+}
+static void fa_bank_find(void)           /* the newest whole bank, into the player's (none: empty slots) */
+{
+    static const uint32_t AT[2] = {FA_BANK_A, FA_BANK_B};
+    fa_head h, best = {0, 0, 0, 0};
+    uint32_t base = 0;
+    int i;
+    fa_bk.gen = fl_bank_gen;
+    for (i = 0; i < 2; i++)
+        if (fa_bank_at(AT[i], &h) && (!base || (int32_t)(h.seq - best.seq) > 0)) {
+            base = AT[i];
+            best = h;
+        }
+    if (!base)
+        return;
+    fa_bk.have = 1;                      /* (the next write goes beside it, numbered after it, even when this version
+                                            cannot read it: numbered below it, it would count again after a restart) */
+    fa_bk.cur = base;
+    fa_bk.seq = best.seq;
+    fl_seq_bank_load(plat_data(base) + sizeof h, (int)best.len);
+}
+static void fa_bank_step(uint32_t now, uint32_t held, int hushed)
+{
+    fa_head h;
+    if (held || FL.run || FL.keys_down || fa_sv.state != SV_IDLE || now - fa_sv.touched < FA_QUIET_MS || !hushed) {
+        fa_bk.state = SV_IDLE;           /* (the song first; then quiet, as for it) */
+        return;
+    }
+    switch (fa_bk.state) {
+    case SV_IDLE:
+        if (fa_bk.gen == fl_bank_gen)
+            return;
+        fa_bk.wgen = fl_bank_gen;        /* (what is written: the bank as it is now) */
+        fa_bk.len = (uint32_t)fl_seq_bank_save(fa_bank, (int)sizeof fa_bank);
+        if (!fa_bk.len)
+            return;
+        fa_bk.crc = fa_crc(fa_bank, fa_bk.len);
+        fa_bk.dst = fa_bk.have && fa_bk.cur == FA_BANK_A ? FA_BANK_B : FA_BANK_A;
+        fa_bk.state = SV_ERASE;
+        return;
+    case SV_ERASE:
+        lcd_sync();
+        if (plat_data_erase(fa_bk.dst)) {
+            fa_bk.state = SV_IDLE;
+            fa_bk.fails++;
+            return;
+        }
+        fa_bk.state = SV_WRITE;
+        return;
+    case SV_WRITE:
+        lcd_sync();
+        if (plat_data_write(fa_bk.dst + sizeof h, fa_bank, fa_bk.len)) {
+            fa_bk.state = SV_IDLE;
+            fa_bk.fails++;
+            return;
+        }
+        fa_bk.state = SV_HEAD;
+        return;
+    default:
+        h.magic = FA_BANK_MAGIC;
+        h.seq = fa_bk.seq + 1u;
+        h.len = fa_bk.len;
+        h.crc = fa_bk.crc;
+        fa_bk.state = SV_IDLE;
+        lcd_sync();
+        if (plat_data_write(fa_bk.dst, &h, sizeof h) || !fa_bank_at(fa_bk.dst, &h)) {
+            fa_bk.fails++;
+            return;
+        }
+        fa_bk.have = 1;
+        fa_bk.cur = fa_bk.dst;
+        fa_bk.seq = h.seq;
+        fa_bk.gen = fa_bk.wgen;
+        fa_bk.saves++;
+        return;
+    }
+}
+
 /* ------------------------------------------------------------------ the start --- */
 void app_init(void)
 {
@@ -268,7 +401,9 @@ void app_init(void)
     fl_eng_init();
     fl_seq_init();
     fl_seq_latency(FA_LATENCY_MS);
-    fa_song_load();                      /* the song as it was left, or a new one */
+    fl_seq_band_offer();                 /* its first PLAY: the band */
+    fa_song_find();                      /* a new song; the one left kept, to be brought back */
+    fa_bank_find();                      /* the user arps */
     fa_keys_was = fa_btn_was = 0;
     fa_ready = 1;
 }
@@ -289,7 +424,8 @@ void app_ui_init(void)
  * when a reader starts to listen or asks. Nothing is built while no reader listens. */
 static const char *const FA_PART[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
 typedef struct {
-    char t[200];
+    char t[242];                         /* (a SAY is 240 characters at most, fm1-base's ANN_MAX: one more, and a text
+                                            too long is cut there at a word) */
     uint32_t n;
 } fa_txt;
 static void fa_ts(fa_txt *t, const char *s)
@@ -325,6 +461,7 @@ static uint32_t fa_text_sum(const char *s)
 static struct {
     uint8_t known, part, run, rec, setup, row, knob[4], level[FL_NPART], imp[FL_NPART];
     uint8_t fx_focus, fx_type, fx_v[FL_NFXP];    /* the effect key held, what it holds, its three values */
+    uint8_t space_row, space_pre, space[FL_NSPV];   /* SPACE: the row, the space, the values, as said */
     uint16_t fx;
     uint32_t msg_ms, set_sum, chord_sum;
     uint32_t ed_sum[4];                 /* the note editor's four values, as said */
@@ -344,11 +481,37 @@ static void fa_speak_row(fa_txt *t)                  /* "SCALE MINOR" (on the DI
     fa_ts(t, " ");
     fa_ts(t, fl_seq_set_value(fl_seq_row(), buf));
 }
+static void fa_speak_sprow(fa_txt *t, int r)         /* "TONE AND MOTION: ECHO TONE 5, WOBBLE 0, DUCK 0, ROOM TONE 5" */
+{
+    static const char *const ROW[4] = {"ECHO AND ROOM", "TONE AND MOTION", "ECHO SENDS", "ROOM SENDS"};   /* (as on
+                                                                                                    the screen) */
+    char buf[16];
+    int i;
+    fa_ts(t, ROW[r & 3]);
+    for (i = 0; i < 4; i++) {
+        fa_ts(t, i ? ", " : ": ");
+        fa_ts(t, fl_seq_set_name(FL_NSET + FL_NDICE + (r & 3) * 4 + i));
+        fa_ts(t, " ");
+        fa_ts(t, fl_seq_set_value(FL_NSET + FL_NDICE + (r & 3) * 4 + i, buf));
+    }
+}
 static void fa_speak_all(fa_txt *t)                  /* where everything stands */
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup == 2) {                 /* DICE: the row, and how far each part improvises */
+    if (FL.setup == 3) {                 /* SPACE: the space, the row the knobs turn, the rest of its eight settings
+                                            (all of it is more than a SAY holds: what this page is for, first) */
+        fa_ts(t, "SPACE ");
+        fa_ts(t, fl_seq_space_pre(FL.space_pre));
+        fa_ts(t, ". ");
+        fa_speak_sprow(t, FL.space_row);
+        fa_ts(t, ". ");
+        for (p = 0; p < FL_NSPACE / 4; p++)
+            if (p != FL.space_row) {
+                fa_speak_sprow(t, p);
+                fa_ts(t, ". ");
+            }
+    } else if (FL.setup == 2) {          /* DICE: the row, and how far each part improvises */
         fa_ts(t, "DICE. ");
         fa_speak_row(t);
         fa_ts(t, ". IMPROVISE");
@@ -479,7 +642,12 @@ static void fa_speak(uint32_t now)
             said = 1;
         }
         if (FL.setup != fa_sp.setup && !said) {
-            if (FL.setup) {
+            if (FL.setup == 3) {
+                fa_ts(&t, "SPACE ");
+                fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+                fa_ts(&t, ". ");
+                fa_speak_sprow(&t, FL.space_row);
+            } else if (FL.setup) {
                 fa_ts(&t, FL.setup == 2 ? "DICE. " : "SETUP. ");
                 fa_speak_row(&t);
             } else
@@ -487,7 +655,28 @@ static void fa_speak(uint32_t now)
             ann_say(t.t, 0, ANN_NOW);
             said = 1;
         }
-        if (FL.setup && !said) {
+        if (FL.setup == 3 && !said) {    /* SPACE: SELECT a row, PRESETS a space, a knob its value */
+            int n = 0;
+            for (i = 0; i < FL_NSPV; i++)
+                n += FL.space[i] != fa_sp.space[i];
+            if (FL.space_row != fa_sp.space_row)
+                fa_speak_sprow(&t, FL.space_row);
+            else if (n == 1 && FL.space[FL.space_k] != fa_sp.space[FL.space_k]) {
+                fa_speak_row(&t);
+                if (FL.space_pre != fa_sp.space_pre && FL.space_pre < FL_NSPPRE) {  /* (turned back to a space) */
+                    fa_ts(&t, ", SPACE ");
+                    fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+                }
+            } else if (n || FL.space_pre != fa_sp.space_pre) {
+                fa_ts(&t, "SPACE ");
+                fa_ts(&t, fl_seq_space_pre(FL.space_pre));
+            }
+            if (t.n) {
+                ann_later(t.t, ANN_NOW, 200u, now);
+                said = 1;
+            }
+        }
+        if (FL.setup && FL.setup != 3 && !said) {
             sum = fa_text_sum(fl_seq_set_value(fl_seq_row(), buf));
             if (fl_seq_row() != fa_sp.row || sum != fa_sp.set_sum) {
                 fa_speak_row(&t);
@@ -564,6 +753,9 @@ static void fa_speak(uint32_t now)
     fa_sp.setup = FL.setup;
     fa_sp.row = (uint8_t)fl_seq_row();
     fa_sp.set_sum = FL.setup ? fa_text_sum(fl_seq_set_value(fl_seq_row(), buf)) : 0u;
+    fa_sp.space_row = FL.space_row;
+    fa_sp.space_pre = FL.space_pre;
+    memcpy(fa_sp.space, FL.space, sizeof fa_sp.space);
     fa_sp.msg_ms = FL.msg_ms;
     fa_sp.fx = fx;
     fa_sp.fx_focus = FL.fx_focus;
@@ -657,7 +849,7 @@ void app_input_only(void) {}             /* (the keys and the buttons are the ti
 void app_frame(void)
 {
     uint32_t now = plat_ms(), held = plat_keys() | plat_buttons(), b;
-    int e;
+    int e, hushed;
     for (e = 0; e < NE; e++) {
         int32_t d = plat_enc(e);
         if (d) {
@@ -682,7 +874,15 @@ void app_frame(void)
             lcd_blit(0, FL_BANDS[b].y, FL_VIEW_W, FL_BANDS[b].h, fa_px);
         }
     fa_speak(now);
-    fa_song_step(now, held);
+    FL.last_song = fa_sv.have;
+    if (FL.want_last) {
+        FL.want_last = 0;
+        fa_song_load();
+        FL.last_song = fa_sv.have;
+    }
+    hushed = fa_hushed(now);
+    fa_song_step(now, held, hushed);
+    fa_bank_step(now, held, hushed);
 }
 
 /* ------------------------------------------------------- the host's checks --- */
@@ -690,7 +890,10 @@ void app_frame(void)
 void app_host_reboot(void)               /* the script's "reboot": what was in RAM is forgotten */
 {
     fa_ready = 0;
+    fa_heard = 0;
     memset(&fa_sv, 0, sizeof fa_sv);
+    memset(&fa_bk, 0, sizeof fa_bk);
+    memset(fl_bank, 0, sizeof fl_bank);
     memset(&fa_sp, 0, sizeof fa_sp);
     fa_over_n = 0;
     memset(&fa_bn, 0, sizeof fa_bn);

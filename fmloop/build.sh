@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=0a31f39f6cf4d263e34debda6ebf03375c799ffb
 BSP_PIN=7a9d4da25e966b7635b6282f6da87025a4568e7e
-VERSION="${FMLOOP_FM1_VERSION:-1.8}"
+VERSION="${FMLOOP_FM1_VERSION:-1.9}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -55,6 +55,9 @@ check)
     echo "== the package's description fits (fm1-base takes 600 characters at most)"
     "${PYTHON:-python3}" -c 'import re,sys; d=re.search(r"^description\s*=\s*\"(.*)\"\s*$", open("app/fm1.toml").read(), re.M).group(1); sys.exit(0 if len(d) <= 600 and "\"description\": \"" + d + "\"" in open("firmware.json").read() else 1)' ||
         { echo "fmloop/build.sh: the description in app/fm1.toml is over 600 characters, or firmware.json's differs" >&2; exit 1; }
+    echo "== every hint on the screen fits it (letters 6 px apart, 240 px across), in both editions"
+    "${PYTHON:-python3}" -c 'import re,sys; b=[n for n, t in re.findall(r"#define (HINT_\w+) \"([^\"]*)\"", open("app/fl_view.c").read()) if len(t) * 6 - 1 > 240]; sys.exit(", ".join(b) or 0)' ||
+        { echo "fmloop/build.sh: a hint in app/fl_view.c is wider than the screen" >&2; exit 1; }
     echo "== dicebox (app/db_*.h) is the library as it is: copies from ewlusky/fingerpaint dicebox/, never edited here"
     sh app/dicebox-check.sh
     echo "== the generated files are current"
@@ -76,6 +79,9 @@ check)
     "$T/eng_test" sounds > "$T/sounds.md"
     "${PYTHON:-python3}" -c 'import sys; sys.exit(0 if open(sys.argv[1]).read().strip() in open("README.md").read() else 1)' "$T/sounds.md" ||
         { echo "fmloop/build.sh: README.md's table of the sounds' knobs is not what the engine says: paste the output of eng_test sounds" >&2; exit 1; }
+    echo "== every sound ends cleanly, every knob anywhere; a voice taken while it sounds does not click"
+    $CC $W -DFL_DEBUG -O2 -o "$T/tail_check" test/tail_check.c app/fl_engine.c -lm
+    "$T/tail_check"
     echo "== the player"
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/seq_test" test/seq_test.c $SRC -lm
     "$T/seq_test"

@@ -63,7 +63,41 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
-       FL_MSG_ASPLAYED, FL_MSG_SVAL };
+       FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
+       FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND };
+/* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
+ * sound was made; ROOM 11: ROOM ONLY, the part's own sound gone, heard through the room at twice its send and the echo
+ * as its ECHO send says). Four rows of four (SELECT) */
+#define FL_NSPV (FL_NSPACE + 2 * FL_NPART)
+#define FL_SP_SEND_HOME 5
+#define FL_SP_ROOMONLY 11
+/* The user arps: ARP held and SAVE keeps the part's style, its four values, its FEEL and ECHO rows, PATTERN's run and
+ * MUTATE's figure as they play now, in U1..U8. The eight are the machine's, shared by every song (the app keeps them
+ * in the flash beside the song); a song that picks one keeps its own copy, so it plays the same if the slot changes */
+#define FL_NUSER 8
+#define FL_USTYLE 16                    /* a track's style number for U1 (U8: FL_USTYLE + 7) */
+typedef struct {
+    uint8_t base;                       /* the style it plays, of the part it is on (0: none, not one a song kept) */
+    uint8_t len;                        /* PATTERN: the LENGTH its run was kept at (another LENGTH: a new run) */
+    uint8_t v[4];
+    uint32_t lane;                      /* PATTERN: the dice its run came from (0: none kept) */
+    uint8_t row[2][4];                  /* its own FEEL and ECHO rows (the part's other styles share theirs) */
+    int8_t semi[16];                    /* MUTATE's figure as it was kept: where its drift starts from */
+    uint8_t from[16];
+} fl_ucopy;
+typedef struct {
+    uint8_t used, chords;               /* kept from CHORDS (1) or LEAD (0) */
+    uint8_t base, len, v[4], row[2][4];
+    uint32_t lane;
+    int8_t semi[16];
+    uint8_t from[16];
+} fl_uslot;
+extern fl_uslot fl_bank[FL_NUSER];
+extern uint32_t fl_bank_gen;            /* counts each change: the app writes the bank when it differs */
+#define FL_BANK_MAX (4 + FL_NUSER * 52)
+int fl_seq_bank_save(uint8_t *buf, int max);    /* the bank as bytes (the count), and back (1: it was one) */
+int fl_seq_bank_load(const uint8_t *buf, int n);
+
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
@@ -83,7 +117,8 @@ typedef struct {
     uint16_t tempo;                     /* beats a minute, 40..240 */
     uint8_t key, scale;                 /* 0..11, 0..FL_NSCALE-1 */
     uint8_t meter;                      /* 0..FL_NMETER-1: 4/4, 3/4, 5/4, 7/8. It can change only while there are no loops */
-    uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
+    uint8_t in_key;                     /* KEYS: 0 PIANO, 1 IN KEY (the white keys of BASS and LEAD follow the song's
+                                           key), 2 CHORD (and the chord's notes; the black keys are moves) */
     uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
     uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
     uint8_t loop_len;                   /* FL_LOOP_*: a first take closes by itself after that many bars (AUTO: when REC
@@ -109,6 +144,11 @@ typedef struct {
     uint8_t ret;                        /* RETURN: the loop as played comes back every 2nd, 4th or 8th variation, or
                                            never (0..3) */
     uint8_t sval[2][FL_NSTYLE_MAX][4];  /* each style's four values (the LEAD's [0], the CHORDS' [1]): ARP held, K1..K4 */
+    uint8_t arow[2][2][4];              /* the FEEL and ECHO rows the machine's arpeggio styles of a part share (LEAD
+                                           [0], CHORDS [1]): ARP held, PRESET to the row, K1..K4 (a kept arp has its
+                                           own) */
+    fl_ucopy ust[2][FL_NUSER];          /* the user arps (U1..U8) as this song has them, LEAD [0], CHORDS [1]: a track
+                                           whose style is FL_USTYLE + k plays ust[part][k], with its rows and figure */
     /* ---- now ---- */
     uint8_t part;                       /* the chosen part */
     uint8_t run;                        /* 0 stopped, 1 counting in, 2 playing */
@@ -127,18 +167,27 @@ typedef struct {
     uint8_t chord_deg, chord_live;
     uint16_t chord_mods;
     uint16_t mods_held, mods_latch;
+    uint16_t moves_held, moves_latch;   /* KEYS = CHORD: the moves (FL_MV_*) held on black keys, and those that stay on */
     int8_t prog_step;                   /* the progression's step that plays, -1 none */
     /* effects: the keys held, the keys locked; the key whose effect the knobs turn (1..16, 0: none is held) */
     uint16_t fx_held, fx_latch;
     uint8_t fx_focus;
     /* the page */
-    uint8_t setup;                      /* a page is open: 1 SETUP, 2 DICE (GLO goes round them, HOME back) */
+    uint8_t setup;                      /* a page is open: 1 SETUP, 2 DICE, 3 SPACE (GLO goes round them, HOME back) */
     uint8_t setup_row;
+    /* SPACE: the shared echo and room as the song has them (fl_engine.h FL_SP_*), the row of four the knobs turn
+     * (SELECT), the one turned last, and the space PRESETS chose last (FL_NSPPRE: the player's own) */
+    uint8_t space[FL_NSPV], space_row, space_k, space_pre;
     uint8_t dice_row;
     uint8_t edit;                       /* the note editor is open (KEEP held): the knobs move the chosen note */
     int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
     uint8_t fx_layer;                   /* FX is held */
     uint8_t style_page;                 /* ARP is held: SELECT the part's style, K1..K4 its values, HOME off */
+    uint8_t style_row;                  /* and which row of knobs: FL_ROW_VALUES, FEEL or ECHO (PRESET) */
+    uint8_t latch;                      /* the lead's keys play on after they are let go (ARP tapped while they are held) */
+    uint8_t last_song;                  /* the app keeps a song from before (the FM-1 starts with a new one): HOME held
+                                           on a song with no loops asks for it back (want_last), and the app loads it */
+    uint8_t want_last;
     uint8_t msg, msg_part, msg_fx;      /* a word to show for a moment (about which part, which effect key or section), and when */
     uint32_t msg_ms;
     uint32_t now_ms;
@@ -163,6 +212,10 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
 
 /* for the picture and the tests */
 int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */
+void fl_seq_band_offer(void);           /* a song as the machine starts it: its first PLAY brings in the band (drums, bass,
+                                           chords on a progression); REC first, HOME held, a style or a loop: no band */
+int fl_seq_band_offered(void);          /* (the offer stands: the first hint says PLAY: THE BAND) */
+int fl_seq_has_loops(void);             /* any section has a loop, or one being recorded (a song worth keeping) */
 int fl_seq_notes(int part);             /* notes that sound */
 int fl_seq_countin(void);               /* beats left of the count-in, 0 when not counting */
 int fl_seq_pulse(void);                 /* the counted beat of the bar the song is in, 0 the first; -1 when stopped */
@@ -171,10 +224,23 @@ const char *fl_seq_style_name(int part);
 /* the chosen part's style page (ARP held): the engine that plays its style (FL_SE_*), and its values */
 int fl_seq_style_engine(int part);
 const uint8_t *fl_seq_style_vals(int part);
+int fl_seq_style_step(int part, int i, int *n);    /* the page's picture: step i of the figure (-1 a rest) */
+int fl_seq_style_row(int part);         /* the row of knobs the page shows: FL_ROW_* (VALUES for a style not of the
+                                           arpeggio's kin) */
+const uint8_t *fl_seq_row_vals(int part, int row);  /* the FEEL or ECHO row the part's style plays (a kept arp's own) */
+/* (VIBE 2.5.0) the DAW's parameters, set as the knobs or buttons would: a part's level 0..32, asleep or awake, a SPACE
+ * value (0..FL_NSPV-1, as the SPACE page numbers them) */
+void fl_seq_set_level(int p, int v);
+void fl_seq_set_mute(int p, int on);
+void fl_seq_set_space(int k, int v);
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
-/* the rows of the setup page (0..FL_NSET-1) and then of the DICE page (FL_NSET + FL_DICE_*) */
+/* the rows of the setup page (0..FL_NSET-1), then of the DICE page (FL_NSET + FL_DICE_*), then SPACE's settings
+ * (FL_NSET + FL_NDICE + FL_SP_*) */
+#define FL_NSPPRE 8
+int fl_seq_space_n(int k);              /* how many values SPACE value k has */                     /* the spaces PRESETS turns through on the SPACE page */
+const char *fl_seq_space_pre(int i);    /* a space's name; FL_NSPPRE: "OWN" */
 const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);
 int fl_seq_row(void);                   /* the row chosen on the page that is open, numbered as above */
@@ -198,4 +264,5 @@ const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15
 int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
-                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE))
+                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16 + 3 + FL_NSPV + \
+                     3 + 2 * FL_NUSER * 10 + 2 * 32 + 3 + 2 * FL_NUSER * 41)

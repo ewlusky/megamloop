@@ -2,6 +2,10 @@
 #include "fl_music.h"
 #include "db_harm.h"
 
+/* The seven notes each scale's chords are built from. A five- or six-note scale has no chord on every step, so its
+ * chords are its parent mode's (MAJOR PENTA: MAJOR's; MINOR PENTA and HIRAJOSHI: MINOR's; BLUES: DORIAN's, the i and
+ * the major IV of the blues; IN SEN: PHRYGIAN's), and MEL below says which of the notes a melody keeps to. (A song
+ * keeps its scale by its place in the list: new ones go at the end.) */
 static const uint8_t SCALES[FL_NSCALE][7] = {
     {0, 2, 4, 5, 7, 9, 11},             /* MAJOR */
     {0, 2, 3, 5, 7, 8, 10},             /* MINOR */
@@ -10,10 +14,30 @@ static const uint8_t SCALES[FL_NSCALE][7] = {
     {0, 2, 4, 6, 7, 9, 11},             /* LYDIAN */
     {0, 2, 4, 5, 7, 9, 10},             /* MIXOLYDIAN */
     {0, 2, 3, 5, 7, 8, 11},             /* HARMONIC (minor with the raised seventh) */
+    {0, 2, 4, 5, 7, 9, 11},             /* MAJ PENTA (MAJOR's chords) */
+    {0, 2, 3, 5, 7, 8, 10},             /* MIN PENTA (MINOR's chords) */
+    {0, 2, 3, 5, 7, 9, 10},             /* BLUES (DORIAN's chords) */
+    {0, 1, 3, 5, 6, 8, 10},             /* LOCRIAN: its own chord is diminished */
+    {0, 2, 3, 5, 7, 9, 11},             /* MELODIC (minor, the sixth and seventh raised) */
+    {0, 1, 4, 5, 7, 8, 10},             /* PHRYG DOM (Phrygian with a major third: the Spanish scale) */
+    {0, 2, 3, 6, 7, 8, 11},             /* HUNGARIAN (harmonic minor with a raised fourth) */
+    {0, 1, 4, 5, 7, 8, 11},             /* DOUBLE HARM (two augmented seconds) */
+    {0, 2, 3, 5, 7, 8, 10},             /* HIRAJOSHI (MINOR's chords) */
+    {0, 1, 3, 5, 7, 8, 10},             /* IN SEN (PHRYGIAN's chords) */
 };
-static const char *const SCALE_NAME[FL_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "HARMONIC"};
+/* the notes a melody keeps to, as twelve bits from the scale's first note */
+#define B5(a, b, c, d, e) (1u << (a) | 1u << (b) | 1u << (c) | 1u << (d) | 1u << (e))
+static const uint16_t MEL[FL_NSCALE] = {
+    0, 0, 0, 0, 0, 0, 0,                /* (0: the seven of SCALES) */
+    B5(0, 2, 4, 7, 9), B5(0, 3, 5, 7, 10), B5(0, 3, 5, 7, 10) | 1u << 6,
+    0, 0, 0, 0, 0,
+    B5(0, 2, 3, 7, 8), B5(0, 1, 5, 7, 10),
+};
+static const char *const SCALE_NAME[FL_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "HARMONIC",
+                                                  "MAJ PENTA", "MIN PENTA", "BLUES", "LOCRIAN", "MELODIC", "PHRYG DOM",
+                                                  "HUNGARIAN", "DOUBLE HARM", "HIRAJOSHI", "IN SEN"};
 /* from a scale's first note up to the major scale with the same notes (which decides sharps or flats in the names) */
-static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3};
+static const uint8_t TO_MAJOR[FL_NSCALE] = {0, 3, 10, 8, 7, 5, 3, 0, 3, 10, 1, 3, 8, 3, 8, 3, 8};
 static const char *const SHARP[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const FLAT[12] = {"C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"};
 static const char *const KEYN[12] = {"C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -27,14 +51,35 @@ const char *fl_scale_name(int s) { return SCALE_NAME[s < 0 || s >= FL_NSCALE ? 0
 const char *fl_key_name(int k) { return KEYN[((k % 12) + 12) % 12]; }
 const char *fl_mod_name(int b) { return MODN[b < 0 || b >= FL_NMOD ? 0 : b]; }
 unsigned fl_black_mod(int k) { return k < 0 || k >= 11 ? 0u : BLACKMOD[k]; }
+static const char *const MOVEN[FL_NMOVE] = {"GRACE", "SLIDE", "3RD", "6TH", "OCTAVE", "HOP", "TRILL", "FALL", "ECHO",
+                                            "PEDAL", "FLAT"};
+static const char *const MOVEW[FL_NMOVE] = {"A QUICK NOTE UNDER IT FIRST", "SLIDES IN FROM THE LAST NOTE",
+                                            "A THIRD ABOVE WITH IT", "A SIXTH ABOVE WITH IT", "AN OCTAVE ABOVE WITH IT",
+                                            "HOPS AN OCTAVE EACH EIGHTH", "TRILLS WITH THE NOTE ABOVE",
+                                            "FALLS AWAY WHEN LET GO", "THREE ECHOES BEHIND IT",
+                                            "TAPS THE KEY NOTE UNDER IT", "A HALF STEP DOWN"};
+const char *fl_move_name(int m) { return MOVEN[m < 0 || m >= FL_NMOVE ? 0 : m]; }
+const char *fl_move_what(int m) { return MOVEW[m < 0 || m >= FL_NMOVE ? 0 : m]; }
 
-uint16_t fl_scale_pcs(int key, int scale)
+uint16_t fl_scale7_pcs(int key, int scale)
 {
     uint16_t m = 0;
     int i;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    key = ((key % 12) + 12) % 12;
     for (i = 0; i < 7; i++)
         m |= (uint16_t)(1u << ((key + SCALES[scale][i]) % 12));
     return m;
+}
+uint16_t fl_scale_pcs(int key, int scale)
+{
+    unsigned r;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    if (!MEL[scale])
+        return fl_scale7_pcs(key, scale);
+    key = ((key % 12) + 12) % 12;
+    r = (unsigned)MEL[scale] << key;
+    return (uint16_t)((r | r >> 12) & 0xFFFu);
 }
 
 static char *put(char *d, const char *s)
@@ -98,6 +143,7 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
     if (c->inv == 3 && !(mods & FL_M_7TH))   /* no seventh to put at the bottom: the fifth */
         c->inv = 2;
     c->wide = (uint8_t)((mods & FL_M_WIDE) != 0);
+    c->bass = (uint8_t)((mods & FL_M_PED) ? key : (root + c->iv[c->inv == 3 ? 3 : c->inv]) % 12);
     c->pcs = 0;
     for (i = 0; i < c->n; i++)
         c->pcs |= (uint16_t)(1u << ((root + c->iv[i]) % 12));
@@ -124,8 +170,8 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods)
             q = sus ? "sus" : sus2 ? "sus2" : dim ? "dim" : minor ? "m" : aug ? "aug" : "";
         nm = put(nm, q);
     }
-    if (c->inv) {                        /* a slash chord: the note at the bottom, named as the chord's own */
-        int b = (root + c->iv[c->inv == 3 ? 3 : c->inv]) % 12;
+    if (c->bass != root) {               /* a slash chord: the note at the bottom, named as the chord's own */
+        int b = c->bass;
         nm = put(nm, "/");
         put(nm, (sharp && !(mods & FL_M_FLAT)) ? SHARP[b] : FLAT[b]);
     }
@@ -137,7 +183,7 @@ int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes)
     /* the bass: the root (or, inverted, the note the inversion puts at the bottom) in the octave that starts a
      * twelfth and a half below the centre; WIDE: an octave lower still */
     b = centre - 19 - (c->wide ? 12 : 0);
-    b += ((c->root + bass_iv - b) % 12 + 12) % 12;
+    b += ((c->bass - b) % 12 + 12) % 12;
     notes[n++] = (uint8_t)(b < 0 ? 0 : b > 127 ? 127 : b);
     /* the hands: closed around the centre, the ninth and the sixth on top; inverted, the bottom note of the hands is
      * the inversion's, and everything else is above it */
@@ -183,6 +229,44 @@ void fl_guide(const fl_chord *c, int key, int scale, uint16_t *root, uint16_t *t
     *safe = (uint16_t)(sc & ~c->pcs & ~rub);
 }
 
+int fl_chord_alter(const fl_chord *c, int key, int scale, int note)
+{
+    static const int8_t STEP[12] = {0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6};  /* an interval's name: the root's step + this */
+    const uint8_t *s;
+    int i, d, rd = -1, r, pc;
+    if (!c || note < 0)
+        return note;
+    key = ((key % 12) + 12) % 12;
+    s = SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale];
+    r = (c->root - key + 12) % 12;
+    pc = ((note - key) % 12 + 12) % 12;
+    for (i = 0; i < 7 && rd < 0; i++)    /* the root's step: its own, the one it flattens, the one it sharpens */
+        if (s[i] == r)
+            rd = i;
+    for (i = 0; i < 7 && rd < 0; i++)
+        if (s[i] == (r + 1) % 12)
+            rd = i;
+    for (i = 0; i < 7 && rd < 0; i++)
+        if (s[i] == (r + 11) % 12)
+            rd = i;
+    if (rd < 0)
+        return note;
+    for (i = 0; i < c->n && i < 5; i++) {
+        int iv = c->iv[i] % 12, t = (rd + STEP[iv]) % 7, cn = (r + iv) % 12;
+        if (s[t] != pc)
+            continue;
+        for (d = 0; d < 7 && s[d] != cn; d++)
+            ;
+        if (d < 7)                       /* the chord's note is one of the scale's own: no accidental to take */
+            continue;
+        if (c->pcs >> ((key + s[t]) % 12) & 1u)  /* the scale's note is the chord's own too */
+            return note;
+        d = ((r + iv - s[t]) % 12 + 18) % 12 - 6;
+        return d >= -2 && d <= 2 ? note + d : note;
+    }
+    return note;
+}
+
 int fl_map_note(int note, int key, int scale, int in_key)
 {
     static const int8_t WHITE[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
@@ -198,7 +282,17 @@ int fl_map_note(int note, int key, int scale, int in_key)
         pc--;
         up = 1;
     }
-    out = oct * 12 + key + SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale][WHITE[pc]] + up;
+    scale = scale < 0 || scale >= FL_NSCALE ? 0 : scale;
+    out = oct * 12 + key + SCALES[scale][WHITE[pc]] + up;
+    if (MEL[scale] && !up && !(fl_scale_pcs(key, scale) >> ((out % 12 + 12) % 12) & 1u)) {             /* a white key on a step a pentatonic leaves out: the nearest note it keeps
+                                            (the one above when two are as near) */
+        uint16_t m = fl_scale_pcs(key, scale);
+        int d;
+        for (d = 1; d < 3; d++) {
+            if (m >> (((out + d) % 12 + 12) % 12) & 1u) { out += d; break; }
+            if (m >> (((out - d) % 12 + 12) % 12) & 1u) { out -= d; break; }
+        }
+    }
     return out < 0 ? 0 : out > 127 ? 127 : out;
 }
 
@@ -220,6 +314,7 @@ int fl_map_note(int note, int key, int scale, int in_key)
 #define N1 FL_M_INV1
 #define N2 FL_M_INV2
 #define S2 FL_M_SUS2
+#define PD FL_M_PED
 /* (a song keeps its progression by its place in this list: new ones go at the end) */
 static const fl_prog PROGS[] = {
     {"FREE", 0, {{0, 0, 0}}},
@@ -277,11 +372,26 @@ static const fl_prog PROGS[] = {
 #define W8 {{I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}, {I_, 0, 4}}
 static fl_prog WANDER[2] = {{"WANDER", 8, W8}, {"WANDER FAR", 8, W8}};
 
-int fl_nprog(void) { return NFIXED + 2; }
+/* After the walks (a song keeps its progression by its place: these come after WANDER FAR so that songs that use it
+ * keep it). The devices of the Mega Man 2 title and of a Gravity Man style verse, each made into a loop */
+static const fl_prog PROGS2[] = {
+    /* the minor iv over the tonic: Cadd9, then F minor with the D kept (now its sixth) over a C that stays */
+    {"MINOR FOUR", 4, {{I_, A9, 4}, {IV, FL | TH | PD, 4}, {I_, A9, 4}, {IV, FL | TH | PD, 4}}},
+    /* D, E, F, G major over a C pedal, the last with its fourth: the chords climb, the floor holds */
+    {"PEDAL RISE", 4, {{II, FL | PD, 4}, {III, FL | PD, 4}, {IV, PD, 4}, {V_, SU | PD, 4}}},
+    /* the bass walks down E, D, C under C/E, Bb/D, Am/C, Ab/C, then Bb and home: bVI, bVII, I */
+    {"SLASH WALK", 6, {{I_, N1, 4}, {VII, FT | N1, 4}, {VI, N1, 4}, {VI, FT | N1, 4}, {VII, FT, 4}, {I_, 0, 4}}},
+    /* i and VI twice, then VI, VII, i (Am F Am F, F G Am Am in C) */
+    {"GRAVITY", 8, {{VI, 0, 4}, {IV, 0, 4}, {VI, 0, 4}, {IV, 0, 4}, {IV, 0, 4}, {V_, 0, 4}, {VI, 0, 4}, {VI, 0, 4}}},
+};
+#define NNEW ((int)(sizeof PROGS2 / sizeof PROGS2[0]))
+int fl_nprog(void) { return NFIXED + 2 + NNEW; }
 const fl_prog *fl_prog_get(int i)
 {
     if (i >= NFIXED && i < NFIXED + 2)
         return &WANDER[i - NFIXED];
+    if (i >= NFIXED + 2 && i < NFIXED + 2 + NNEW)
+        return &PROGS2[i - NFIXED - 2];
     return &PROGS[i < 0 || i >= NFIXED ? 0 : i];
 }
 int fl_prog_wander(int i) { return i >= NFIXED && i < NFIXED + 2 ? i - NFIXED + 1 : 0; }
@@ -307,7 +417,7 @@ static int triad_step(int key, int scale, int t, fl_pstep *st)
 }
 void fl_prog_walk(int key, int scale, uint32_t lane, uint32_t var)
 {
-    static const uint8_t MINOR[FL_NSCALE] = {0, 1, 1, 1, 0, 0, 1};      /* the key's own chord: minor or major */
+    static const uint8_t MINOR[FL_NSCALE] = {0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1};     /* the key's own chord: minor or major */
     const harm_style st[2] = {HARM_GENTLE, HARM_STRANGE};
     uint8_t w[8];
     int i, j, home;
@@ -364,16 +474,42 @@ int fl_prog_step(const fl_prog *p, int meter, int32_t at, int32_t *end)
 /* drums by their place in the kit: 0 kick, 1 second kick, 2 snare, 3 clap, 4 rim, 5 hat, 6 open hat, 7 shaker,
  * 8..10 toms, 11 crash, 12 cowbell, 13 zap, 14 coin, 15 blast */
 static const fl_beat BEATS[] = {
-    {"OFF", 0, {{-1, 0}}},
-    {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}}},
-    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
-    {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
-    {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}}},
-    {"HALF TIME", 0, {{0, "X.........x....."}, {2, "........X......."}, {5, "x.x.x.x.x.x.xox."}, {-1, 0}}},
-    {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}}},
-    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}},
-    {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}}},
-    {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}}},
+    {"OFF", 0, {{-1, 0}}, {{0, 0}}, 0},
+    {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}},
+     {{3, ".xxX"}}, 0},
+    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}, {{0, 0}}, 0},
+    {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}},
+     {{0, "x..x"}, {2, "..x."}}, 6},
+    {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}},
+     {{2, "xoxX"}}, 0},
+    {"HALF TIME", 0, {{0, "X.........x....."}, {2, "........X......."}, {5, "x.x.x.x.x.x.xox."}, {-1, 0}},
+     {{10, "x..."}, {8, "..xX"}}, 0},
+    {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{2, "oxxX"}}, 0},
+    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}, {{0, 0}}, 0},
+    {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}},
+     {{10, "xx.."}, {8, "..xX"}}, 0},
+    {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}},
+     {{6, "x.x."}, {2, "..xX"}}, 0},
+    /* (1.9) nine more, each with its own turn into every fourth bar */
+    {"RUSH", 0, {{0, "X.x...x.X.x....."}, {2, "....X..x....X..."}, {5, "x.x.x.x.x.x.x.x."}, {3, "............x..."}, {-1, 0}},
+     {{2, "x.xx"}, {3, "...X"}}, 0},
+    {"GALLOP", 0, {{0, "X.xX....X.xX...."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "......x.......x."}, {-1, 0}},
+     {{10, "x.x."}, {8, "...X"}}, 0},
+    {"NEW JACK", 40, {{0, "X..x..X...X..x.."}, {2, "....X.......X..."}, {3, "....x.......x..."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{3, "..xx"}, {0, "x..."}}, 6},
+    {"MARCH", 0, {{0, "X.......X......."}, {2, "X.ooX.x.X.ooX.xo"}, {5, "....x.......x..."}, {-1, 0}},
+     {{2, "xxxX"}}, 11},
+    {"TAIKO", 0, {{8, "X...X.x.X...X.x."}, {4, "..x...x...x...x."}, {0, "X.......X......."}, {10, "......xx......xx"}, {-1, 0}},
+     {{9, "xx.."}, {8, "..xX"}}, -1},
+    {"BOSS FIGHT", 0, {{0, "X.X.X.X.X.X.X.X."}, {2, "....X.......X..."}, {5, "xoxoxoxoxoxoxoxo"}, {6, "..............x."}, {-1, 0}},
+     {{2, "xxxX"}}, 0},
+    {"BOSSA", 0, {{0, "X..xX..xX..xX..x"}, {4, "x..x..x...x..x.."}, {7, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
+     {{4, "x.xx"}}, -1},
+    {"ONE DROP", 20, {{0, "........X......."}, {4, "........X......."}, {5, "..x...x...x...x."}, {7, "o.o.o.o.o.o.o.o."}, {-1, 0}},
+     {{9, "x.x."}, {8, "..x."}}, -1},
+    {"THUNDER", 0, {{0, "XxXxXxXxXxXxXxXx"}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}},
+     {{10, "xx.."}, {8, "..xX"}}, 0},
 };
 int fl_nbeat(void) { return (int)(sizeof BEATS / sizeof BEATS[0]); }
 const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 : i]; }
@@ -381,9 +517,14 @@ const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 :
 /* fills: what the drums play to the end of the bar when one is asked for. Each is a whole bar that gets busier as it
  * goes, so that it is a fill from wherever in the bar it starts: the snare's roll, down the toms, stops */
 static const fl_beat FILLS[] = {
-    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}},
-    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}},
-    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}},
+    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}, {{0, 0}}, 0},
+    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}, {{0, 0}}, 0},
+    /* (1.9) four more: the hats open up; the drums drop out and come back in; claps; hits with the band */
+    {"LIFT", 0, {{0, "X...X...X...X..."}, {6, "..x...x...x...x."}, {2, "........o.x.xxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"GAP", 0, {{5, "x.x.x.x.x......."}, {0, "X.............xX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"CLAPS", 0, {{0, "X.......X......."}, {3, "....x...x.x.xxxX"}, {5, "x.x.x.x.x.x....."}, {-1, 0}}, {{0, 0}}, 0},
+    {"HITS", 0, {{0, "X..X..X...X.X..X"}, {11, "X..X..X........."}, {2, "..........x.x.xX"}, {-1, 0}}, {{0, 0}}, 0},
 };
 int fl_nfill(void) { return (int)(sizeof FILLS / sizeof FILLS[0]); }
 const fl_beat *fl_fill_get(int i) { return &FILLS[i < 0 || i >= fl_nfill() ? 0 : i]; }
@@ -401,14 +542,18 @@ static const fl_line LINES[] = {
     /* up through the chord and past its octave in eighths, three and two and two: root, fifth, seventh; ninth, tenth;
      * eleventh, seventh. In 7/8 the rest falls away and the figure fills the bar */
     {"CLIMB", 440, "R.F.7...9.t.e.v."},
+    /* the key's first note in eighths whatever the chord: a pedal under it */
+    {"PEDAL", 380, "P.P.P.P.P.P.P.P."},
+    /* roots in eighths, and on the last eighth before a chord changes, the note a half step under the next root */
+    {"APPROACH", 380, "A.A.A.A.A.A.A.A."},
 };
 int fl_nline(void) { return (int)(sizeof LINES / sizeof LINES[0]); }
 const fl_line *fl_line_get(int i) { return &LINES[i < 0 || i >= fl_nline() ? 0 : i]; }
 
 /* ---- the styles ---- */
-static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "PICK", "STAB", "ARP", "CHIP"};
+static const char *const CSTYLE[FL_NCSTYLE] = {"BLOCK", "STRUM", "PICK", "STAB", "ARP", "CHIP", "SHAPES", "EUCLID", "PATTERN"};
 const char *fl_cstyle_name(int i) { return CSTYLE[i < 0 || i >= FL_NCSTYLE ? 0 : i]; }
-static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "CHIP", "TWINKLE"};
+static const char *const LSTYLE[FL_NLSTYLE] = {"OFF", "ARP", "CHIP", "TWINKLE", "SHAPES", "EUCLID", "PATTERN"};
 const char *fl_lstyle_name(int i) { return LSTYLE[i < 0 || i >= FL_NLSTYLE ? 0 : i]; }
 /* each style's player and its four values as they come */
 static const struct { uint8_t eng, v[4]; } SDEF[2][FL_NSTYLE_MAX] = {
@@ -416,13 +561,19 @@ static const struct { uint8_t eng, v[4]; } SDEF[2][FL_NSTYLE_MAX] = {
         {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},       /* ARP: up, sixteenths, two octaves */
         {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}},       /* CHIP: up, every frame */
         {FL_SE_ARP, {FL_OR_RANDOM, 3, 1, 9}},   /* TWINKLE: anywhere in two octaves, sixteenths, many left out */
+        {FL_SE_SHAPE, {FL_SH_SHOUT, 3, 0, 0}},  /* SHAPES: SHOUT, sixteenths, a bar */
+        {FL_SE_EUCLID, {2, 6, 0, 3}},           /* EUCLID: three hits of eight (the tresillo), sixteenths */
+        {FL_SE_PATTERN, {6, 3, 1, 0}},          /* PATTERN: eight steps, sixteenths, two octaves */
         {FL_SE_NONE, {0, 0, 0, 0}}, {FL_SE_NONE, {0, 0, 0, 0}}},
     {   {FL_SE_NONE, {0, 0, 0, 0}},     /* BLOCK */
         {FL_SE_RHYTHM, {4, 4, 1, 0}},   /* STRUM: FOLK, 9 ms a string, HUMAN */
         {FL_SE_ARP, {FL_OR_TRAVIS, 1, 0, 0}},   /* PICK: a thumb and two fingers, eighths */
         {FL_SE_RHYTHM, {8, 0, 0, 0}},   /* STAB: PUSH, all at once, STRAIGHT */
         {FL_SE_ARP, {FL_OR_UP, 3, 1, 0}},
-        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}}},
+        {FL_SE_ARP, {FL_OR_UP, 7, 0, 0}},
+        {FL_SE_SHAPE, {FL_SH_PRELUDE, 3, 0, 0}},        /* SHAPES: the prelude figure, sixteenths, a bar */
+        {FL_SE_EUCLID, {4, 6, 0, 3}},                   /* EUCLID: five of eight (the cinquillo) */
+        {FL_SE_PATTERN, {6, 3, 1, 0}}},
 };
 int fl_style_engine(int chords, int style)
 {
@@ -464,7 +615,7 @@ static const fl_feel FEEL[FL_NFEEL] = {
 };
 const fl_feel *fl_feel_get(int i) { return &FEEL[i < 0 || i >= FL_NFEEL ? 0 : i]; }
 static const char *const ORDER[FL_NORDER] = {"UP", "DOWN", "UP DOWN", "DOWN UP", "INWARD", "OUTWARD", "THUMB",
-                                             "PINKY", "ALBERTI", "STAIRS", "TRAVIS", "RANDOM"};
+                                             "PINKY", "ALBERTI", "STAIRS", "TRAVIS", "RANDOM", "WALK"};
 const char *fl_order_name(int o) { return ORDER[o < 0 || o >= FL_NORDER ? 0 : o]; }
 int fl_order_pick(int o, int n, uint32_t i, uint32_t roll)
 {
@@ -510,20 +661,46 @@ static const int16_t RATE_T[FL_NRATE] = {960, 480, 320, 240, 160, 120, -2, -1};
 static const char *const RATE_N[FL_NRATE] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "CHIP 30", "CHIP 60"};
 int fl_rate_ticks(int r) { return RATE_T[r < 0 || r >= FL_NRATE ? 3 : r]; }
 const char *fl_rate_name(int r) { return RATE_N[r < 0 || r >= FL_NRATE ? 3 : r]; }
-static const char *const SKNOB[3][4] = {{"", "", "", ""}, {"RHYTHM", "STROKE", "FEEL", "DICE"},
-                                        {"ORDER", "RATE", "RANGE", "DICE"}};
-const char *fl_style_knob(int e, int k) { return SKNOB[e < 0 || e > 2 ? 0 : e][k & 3]; }
+static const char *const SKNOB[FL_NSE][4] = {{"", "", "", ""}, {"RHYTHM", "STROKE", "FEEL", "DICE"},
+                                           {"ORDER", "RATE", "RANGE", "DICE"}, {"SHAPE", "RATE", "LENGTH", "DICE"},
+                                           {"HITS", "STEPS", "TURN", "RATE"}, {"LENGTH", "RATE", "RANGE", "SPICE"}};
+const char *fl_style_knob(int e, int k) { return SKNOB[e < 0 || e >= FL_NSE ? 0 : e][k & 3]; }
 int fl_style_n(int e, int k)
 {
-    static const uint8_t N[3][4] = {{1, 1, 1, 1}, {0, 11, FL_NFEEL, FL_DICE_MAX + 1}, {FL_NORDER, FL_NRATE, 4, FL_DICE_MAX + 1}};
+    static const uint8_t N[FL_NSE][4] = {{1, 1, 1, 1}, {0, 11, FL_NFEEL, FL_DICE_MAX + 1},
+                                         {FL_NORDER, FL_NRATE, 4, FL_DICE_MAX + 1}, {FL_NSHAPE, FL_NRATE, 3, FL_DICE_MAX + 1},
+                                         {16, 15, 16, FL_NRATE}, {15, FL_NRATE, 4, FL_DICE_MAX + 1}};
     if (e == FL_SE_RHYTHM && k == 0)
         return fl_nrhythm();
-    return N[e < 0 || e > 2 ? 0 : e][k & 3];
+    return N[e < 0 || e >= FL_NSE ? 0 : e][k & 3];
+}
+int fl_style_rate(int e, const uint8_t *v)
+{
+    return e == FL_SE_ARP || e == FL_SE_SHAPE || e == FL_SE_PATTERN ? v[1] : e == FL_SE_EUCLID ? v[3] : -1;
+}
+static char *num(char *d, int v)         /* 0..999 */
+{
+    if (v >= 100)
+        *d++ = (char)('0' + v / 100 % 10);
+    if (v >= 10)
+        *d++ = (char)('0' + v / 10 % 10);
+    *d++ = (char)('0' + v % 10);
+    *d = 0;
+    return d;
 }
 const char *fl_style_word(int e, int k, int v, char *buf)
 {
+    static const char *const BARS[3] = {"1 BAR", "2 BARS", "4 BARS"};
     k &= 3;
-    if (k == 3 || e == FL_SE_NONE)
+    if (e == FL_SE_NONE)
+        return 0;
+    if (e == FL_SE_EUCLID) {             /* HITS, STEPS, TURN as numbers; RATE */
+        if (k == 3)
+            return fl_rate_name(v);
+        num(buf, k == 0 ? v + 1 : k == 1 ? v + 2 : v);
+        return buf;
+    }
+    if (k == 3)
         return 0;
     if (e == FL_SE_RHYTHM) {
         if (k == 0)
@@ -538,11 +715,234 @@ const char *fl_style_word(int e, int k, int v, char *buf)
         buf[2] = ' '; buf[3] = 'M'; buf[4] = 'S'; buf[5] = 0;
         return buf[0] == ' ' ? buf + 1 : buf;
     }
-    if (k == 0)
-        return fl_order_name(v);
     if (k == 1)
         return fl_rate_name(v);
+    if (e == FL_SE_SHAPE)
+        return k == 0 ? fl_shape_name(v) : BARS[v < 0 || v > 2 ? 0 : v];
+    if (e == FL_SE_PATTERN && k == 0) {
+        char *d = num(buf, v + 2);
+        d[0] = ' '; d[1] = 'S'; d[2] = 'T'; d[3] = 'E'; d[4] = 'P'; d[5] = 'S'; d[6] = 0;
+        return buf;
+    }
+    if (k == 0)
+        return fl_order_name(v);
     buf[0] = (char)('1' + (v & 3));
     buf[1] = ' '; buf[2] = 'O'; buf[3] = 'C'; buf[4] = 'T'; buf[5] = 0;
     return buf;
+}
+
+int fl_walk_step(int prev, int n, uint32_t roll)
+{
+    if (n <= 1)
+        return 0;
+    prev = prev < 0 || prev >= n ? 0 : prev;
+    switch (roll & 3u) {
+    case 2: return prev;                 /* a quarter: the same */
+    case 3: return (prev + n - 1) % n;   /* a quarter: the one before */
+    default: return (prev + 1) % n;      /* half: the next */
+    }
+}
+
+/* ---- SHAPES ---- */
+static const char *const SHAPE_N[FL_NSHAPE] = {"SHOUT", "HOP", "BUILD", "ARROW", "ARROW 2", "WAIT", "BUMP", "HORROR",
+                                               "PRELUDE", "PEDAL", "SEQUENCE"};
+const char *fl_shape_name(int s) { return SHAPE_N[s < 0 || s >= FL_NSHAPE ? 0 : s]; }
+int fl_shape_pick(int shape, int n, int32_t p, int32_t P, int *semi, int *twice)
+{
+    int32_t h, q, seg, rep, len;
+    int up, lo_n, k, top;
+    *semi = 0;
+    *twice = 0;
+    if (n <= 0)
+        return -1;
+    if (P < 2)
+        P = 2;
+    p %= P;
+    if (p < 0)
+        p += P;
+    up = n - n / 2;                      /* the upper half of the notes (the higher octave of two) */
+    lo_n = n / 2 > 0 ? n / 2 : 1;
+    switch (shape) {
+    case FL_SH_SHOUT:                    /* the first half climbs through the upper notes, the second falls through the
+                                            lower ones */
+        h = P / 2;
+        if (p < h)
+            return n - up + (int)(p % up);
+        return lo_n - 1 - (int)((p - h) % lo_n);
+    case FL_SH_HOP:                      /* one note (the fifth) again and again, and between, a melody an octave up */
+        if (!(p & 1))
+            return n > 2 ? 2 : 0;
+        return n - up + (int)((p / 2) % up);
+    case FL_SH_BUILD:                    /* four rising, again and again, each time from one note higher; the last
+                                            quarter of the phrase twice as fast */
+        top = n > 3 ? n - 3 : 1;
+        *twice = p >= P - P / 4;
+        k = (int)((p / 4) % top + p % 4);
+        return k < n ? k : n - 1;
+    case FL_SH_ARROW:                    /* up, down, up a little less, down a little less: an arrowhead */
+    case FL_SH_ARROW2: {
+        int idx = 0, dir = 1, lo = 0, hi = n - 1;
+        if (p == P - 1) {                /* its last note: the third (it settles), or the second (it stays open) */
+            if (shape == FL_SH_ARROW)
+                return n > 1 ? 1 : 0;
+            *semi = 2;
+            return 0;
+        }
+        for (q = 0; q < p && n > 1; q++) {
+            if (dir > 0) {
+                if (idx < hi)
+                    idx++;
+                else {
+                    dir = -1;
+                    hi--;
+                    lo++;
+                    idx--;
+                }
+            } else if (idx > lo)
+                idx--;
+            else {
+                dir = 1;
+                idx++;
+            }
+            if (hi - lo < 1) {           /* the head reached: from the bottom again */
+                idx = 0;
+                dir = 1;
+                lo = 0;
+                hi = n - 1;
+            }
+        }
+        return idx < 0 ? 0 : idx >= n ? n - 1 : idx;
+    }
+    case FL_SH_WAIT:                     /* the root all phrase long; only the last two steps move */
+        if (p == P - 2)
+            return n / 2 < n ? n / 2 : n - 1;
+        if (p == P - 1)
+            return n / 2 + 1 < n ? n / 2 + 1 : n - 1;
+        return 0;
+    case FL_SH_BUMP:                     /* the root, then a run; each quarter of the phrase the run comes sooner */
+        len = P / 4 > 0 ? P / 4 : 1;
+        seg = p / len;
+        if (seg > 3)
+            seg = 3;
+        q = p - seg * len;
+        rep = len * (3 - seg) / 4;
+        if (q < rep || n < 2)
+            return 0;
+        return 1 + (int)((q - rep) % (n - 1));
+    case FL_SH_HORROR:                   /* the fifth and the half step above it, again and again; the last two steps
+                                            resolve: the third, then the root above */
+        if (p == P - 2)
+            return n > 1 ? 1 : 0;
+        if (p == P - 1)
+            return n / 2;
+        *semi = (int)(p & 1);
+        return n > 2 ? 2 : 0;
+    case FL_SH_PRELUDE: {                /* the bass, then three upper notes rising, those three again: 1 3 5 8 10 5 8 10 */
+        static const uint8_t F[8] = {0, 1, 2, 3, 4, 2, 3, 4};
+        k = F[p & 7];
+        return k < n ? k : n - 1;
+    }
+    case FL_SH_PEDAL: {                  /* the lowest note between each: P a P b P c, the others up and back down */
+        int m = n - 1, c2;
+        if (!(p & 1) || m < 1)
+            return 0;
+        if (m == 1)
+            return 1;
+        c2 = 2 * m - 2;
+        k = (int)((p / 2) % c2);
+        return 1 + (k < m ? k : c2 - k);
+    }
+    case FL_SH_SEQUENCE: {               /* a falling cell of four, each beat from one note lower: the Baroque sequence */
+        static const uint8_t C[4] = {0, 1, 2, 1};
+        int span = n > 2 ? n - 2 : 1;
+        top = n - 1 - (int)((p / 4) % span);
+        k = top - C[p & 3];
+        return k < 0 ? 0 : k;
+    }
+    default:
+        return (int)(p % n);
+    }
+}
+
+int fl_euclid_hit(int hits, int steps, int turn, int32_t i)
+{
+    int32_t j;
+    if (steps < 1 || hits >= steps)
+        return 1;
+    if (hits <= 0)
+        return 0;
+    j = (i + turn) % steps;
+    if (j < 0)
+        j += steps;
+    return (int)(j * hits % steps) < hits;
+}
+
+/* ---- the rows every arpeggio style of a part shares ---- */
+static const char *const ROWN[FL_NROW] = {"VALUES", "FEEL", "ECHO"};
+static const char *const ROWK[FL_NROW][4] = {{"", "", "", ""}, {"GATE", "SWING", "MUTATE", "ACCENT"},
+                                            {"DELAY", "LEVEL", "PITCH", "REPEATS"}};
+const char *fl_row_name(int r) { return ROWN[r < 0 || r >= FL_NROW ? 0 : r]; }
+const char *fl_row_knob(int r, int k) { return ROWK[r < 0 || r >= FL_NROW ? 0 : r][k & 3]; }
+int fl_row_n(int r, int k)
+{
+    static const uint8_t N[FL_NROW][4] = {{1, 1, 1, 1}, {11, 11, 11, 11}, {7, 11, 4, 3}};
+    return N[r < 0 || r >= FL_NROW ? 0 : r][k & 3];
+}
+void fl_row_home(int r, uint8_t *v)
+{
+    static const uint8_t H[FL_NROW][4] = {{0, 0, 0, 0}, {6, 0, 0, 0}, {0, 6, 0, 0}};
+    int k;
+    for (k = 0; k < 4; k++)
+        v[k] = H[r < 0 || r >= FL_NROW ? 0 : r][k];
+}
+static const float ECHO_ST[7] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
+float fl_echo_steps(int v) { return ECHO_ST[v < 0 || v > 6 ? 0 : v]; }
+int fl_echo_level(int v) { return v < 0 ? 4 : v > 9 ? 100 : 4 + 10 * v; }    /* (at the top as loud as the note) */
+int fl_mutate_kind(uint32_t roll, int amount)
+{
+    static const uint8_t AT[6] = {5, 10, 15, 20, 23, 25};        /* (of the 25 in 100 that move, at MUTATE 10) */
+    uint32_t t = (uint32_t)(amount < 0 ? 0 : amount > 10 ? 10 : amount) * 16384u / 10u, x;
+    int i;
+    roll &= 0xFFFFu;
+    if (roll >= t)
+        return FL_MU_KEEP;
+    x = roll * 25u / t;                  /* where in the 25 it falls */
+    for (i = 0; i < 6 && x >= AT[i]; i++)
+        ;
+    return 1 + (i < 6 ? i : 5);
+}
+int fl_pattern_pick(uint32_t roll, int n)
+{
+    int k;
+    if (n <= 1)
+        return 0;
+    k = (int)(((roll & 0xFFFFu) * (uint32_t)(n + 1)) >> 16);    /* n + 1 shares: the lowest has two */
+    return k ? k - 1 : 0;
+}
+const char *fl_row_word(int r, int k, int v, char *buf)
+{
+    static const char *const DL[7] = {"OFF", "1/2 STEP", "1 STEP", "1.5 STEP", "2 STEPS", "3 STEPS", "4 STEPS"};
+    static const char *const PI[4] = {"SAME", "3RD UP", "OCT UP", "OCT DOWN"};
+    static const char *const RP[3] = {"1 TIME", "2 TIMES", "3 TIMES"};
+    char *d;
+    k &= 3;
+    if (r == FL_ROW_FEEL) {
+        if (k >= 2)
+            return 0;
+        d = num(buf, k == 0 ? 10 + 11 * v : 50 + (v * 5 + 1) / 3);   /* GATE: of the step; SWING: where the second falls */
+        d[0] = ' '; d[1] = '%'; d[2] = 0;
+        return buf;
+    }
+    if (r == FL_ROW_ECHO) {
+        if (k == 0)
+            return DL[v < 0 || v > 6 ? 0 : v];
+        if (k == 2)
+            return PI[v & 3];
+        if (k == 3)
+            return RP[v < 0 || v > 2 ? 0 : v];
+        d = num(buf, fl_echo_level(v));
+        d[0] = ' '; d[1] = '%'; d[2] = 0;
+        return buf;
+    }
+    return 0;
 }

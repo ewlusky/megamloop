@@ -33,6 +33,27 @@ static void restart(void)
     app_init();
     app_ui_init();
 }
+static void home_held(void)              /* HOME held two seconds: a new song, or, with no loops, the kept one back */
+{
+    st_btn |= 1u << B_HOME;
+    run(2300);
+    st_btn = 0;
+    run(100);
+}
+static long gold_hint(void)              /* the stage's third line of words in gold (FL_COL_GOLD): HOME HELD: YOUR LAST SONG */
+{
+    long n = 0;
+    int i;
+    for (i = 50 * 240; i < 62 * 240; i++)
+        n += st_screen[i] == 0xFE8Cu;
+    return n;
+}
+static void restart_back(void)           /* off and on, and the song left brought back */
+{
+    restart();
+    run(50);
+    home_held();
+}
 /* a two-bar drum loop: REC from a stop, one bar counted in, eight hits, REC again */
 static void make_loop(void)
 {
@@ -83,11 +104,21 @@ int main(void)
     run(20000);
     ok(fa_sv.saves == 1, "and not again while nothing changes", fa_sv.saves, 1);
 
-    printf("off and on again: the loop is back\n");
+    printf("off and on again: a new song; HOME held brings the loop back\n");
     seq0 = fa_sv.seq;
     restart();
+    run(50);
     ok(fa_sv.have && fa_sv.seq == seq0, "the song found", fa_sv.seq, seq0);
-    ok(FL.tr[0].bars == 2 && fl_seq_notes(0) == 8, "the loop as it was", fl_seq_notes(0), 8);
+    ok(FL.tr[0].bars == 0 && FL.part == FL_LEAD && FL.tempo == 120, "but a new song plays: nothing left on the parts",
+       FL.tr[0].bars, 0);
+    ok(FL.last_song == 1, "and the screen says HOME held brings the last one", FL.last_song, 1);
+    seq0 = (uint32_t)st_erases;
+    run(8000);
+    ok(st_erases == (long)seq0 && fa_sv.saves == 0, "the new song, with nothing in it, is not written over it", st_erases, (long)seq0);
+    seq0 = fa_sv.seq;
+    home_held();
+    ok(FL.tr[0].bars == 2 && fl_seq_notes(0) == 8, "HOME held: the loop as it was", fl_seq_notes(0), 8);
+    ok(FL.msg == FL_MSG_LASTBACK, "it says so", FL.msg, FL_MSG_LASTBACK);
     ok(FL.part == FL_DRUMS, "the chosen part too", FL.part, FL_DRUMS);
     run(10000);
     ok(fa_sv.saves == 0, "nothing to write: the flash has it", fa_sv.saves, 0);
@@ -108,12 +139,12 @@ int main(void)
     }
     run(12000);
     ok(fa_sv.saves == 1 && fa_sv.seq == seq0 + 1u, "then written", fa_sv.seq, seq0 + 1u);
-    restart();
+    restart_back();
     ok(FL.tempo == 130 && FL.tr[0].bars == 2, "the newer song after a restart", FL.tempo, 130);
 
     printf("the newer copy damaged: the older one counts\n");
     st_flash[fa_sv.cur + 40] ^= 0x55;
-    restart();
+    restart_back();
     ok(fa_sv.have && fa_sv.seq == seq0 && FL.tempo == 120, "the older song", FL.tempo, 120);
     ok(FL.tr[0].bars == 2, "with its loop", FL.tr[0].bars, 2);
 
@@ -124,15 +155,16 @@ int main(void)
     ok(fa_sv.fails == 1 && fa_sv.saves == 0, "one try", fa_sv.fails, 1);
     st_flash_fail = 0;
 
-    printf("a new song (HOME held): the empty song is written, and is there after a restart\n");
-    st_btn |= 1u << B_HOME;
-    run(2300);
-    st_btn = 0;
-    run(100);
+    printf("a new song (HOME held): not written; HOME held again brings the song back\n");
+    home_held();
     ok(FL.tr[0].bars == 0, "the loop is gone", FL.tr[0].bars, 0);
+    seq0 = fa_sv.saves;
     run(10000);
-    restart();
-    ok(fa_sv.have && FL.tr[0].bars == 0, "still gone after a restart", FL.tr[0].bars, 0);
+    ok(fa_sv.saves == seq0, "a song with no loops is not written", fa_sv.saves, seq0);
+    home_held();
+    ok(FL.tr[0].bars == 2, "HOME held again: the song kept, back", FL.tr[0].bars, 2);
+    home_held();
+    ok(FL.tr[0].bars == 0, "and once more: a new song", FL.tr[0].bars, 0);
 
     printf("a song that version 1.1 left in its second place: found, and not written over while it counts\n");
     {
@@ -151,7 +183,7 @@ int main(void)
         st_btn |= 1u << B_HOME;          /* (what is in RAM now is not what is found) */
         run(2300);
         st_btn = 0;
-        restart();
+        restart_back();
         ok(fa_sv.have && fa_sv.cur == FA_SONG_OLD_B, "found where 1.1 kept it", fa_sv.cur, FA_SONG_OLD_B);
         ok(FL.tr[0].bars == 2 && FL.sec == 0 && FL.sec_own == 1, "its loop, in section A", FL.tr[0].bars, 2);
         st_enc[EN_SELECT] = 3;
@@ -161,13 +193,9 @@ int main(void)
         st_enc[EN_SELECT] = 3;
         run(12000);
         ok(fa_sv.saves == 2 && fa_sv.cur == FA_SONG_A, "the one after that to the first place", fa_sv.cur, FA_SONG_A);
-        restart();
+        restart_back();
         ok(fa_sv.cur == FA_SONG_A && FL.tr[0].bars == 2, "the newest counts after a restart", fa_sv.cur, FA_SONG_A);
-        st_btn |= 1u << B_HOME;          /* (a new song again for what follows) */
-        run(2300);
-        st_btn = 0;
-        run(10000);
-        restart();
+        restart();                       /* (a new song again for what follows) */
     }
 
     printf("the screen reader: silent until one listens, then where things stand, then what changes\n");
@@ -211,6 +239,236 @@ int main(void)
     if (fails)
         for (bn_long = 0; bn_long < bn_n; bn_long++)
             printf("    %s\n", bn_lines[bn_long]);
+
+    printf("the user arps: kept with ARP held and SAVE, written when quiet, back after a restart, the older if damaged\n");
+    {
+        fa_head h;
+        uint32_t e0;
+        restart();
+        run(50);
+        ok(!fa_bk.have && !fl_bank[0].used, "none yet", fa_bk.have, 0);
+        while (FL.part != FL_LEAD)
+            tap(B_EDIT);
+        st_btn |= 1u << B_ARP;
+        run(400);
+        st_enc[EN_SELECT] = 1;           /* the lead's ARP */
+        run(30);
+        tap(B_SAVE);
+        st_btn |= 1u << B_ARP;           /* (tap let ARP go too) */
+        run(30);
+        st_btn = 0;
+        run(60);
+        ok(fl_bank[0].used && FL.msg == FL_MSG_ARPKEPT, "U1 kept", fl_bank[0].used, 1);
+        e0 = (uint32_t)st_erases;
+        run(1000);
+        ok(fa_bk.saves == 0, "not written while the panel was just touched", fa_bk.saves, 0);
+        run(6000);
+        ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_A && st_erases == (long)e0 + 1, "then written, one sector", st_erases, (long)e0 + 1);
+        run(6000);
+        ok(fa_bk.saves == 1, "and not again", fa_bk.saves, 1);
+        ok(fa_song_at(FA_SONG_A, &h) || fa_song_at(FA_SONG_B, &h), "the song's copies untouched", 0, 0);
+        restart();
+        run(50);
+        ok(fa_bk.have && fl_bank[0].used && fl_bank[0].base == FL_LS_ARP, "after a restart: U1 is there", fl_bank[0].base, FL_LS_ARP);
+        fl_bank[1] = fl_bank[0];         /* (a second slot, as ARP held and SAVE would) */
+        fl_bank_gen++;
+        run(6000);
+        ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_B, "a change: written to the other copy", fa_bk.cur, FA_BANK_B);
+        st_flash[FA_BANK_B + 30] ^= 0x55;
+        restart();
+        run(50);
+        ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used && !fl_bank[1].used, "the newer damaged: the older counts", fa_bk.cur, FA_BANK_A);
+        {                                /* a newer whole bank that a later version wrote: not read, but numbered after */
+            static uint8_t later[FL_BANK_MAX];
+            fl_uslot u1 = fl_bank[0];
+            uint32_t n = (uint32_t)fl_seq_bank_save(later, (int)sizeof later);
+            later[2] = 2;
+            h.magic = FA_BANK_MAGIC;
+            h.seq = fa_bk.seq + 5u;
+            h.len = n;
+            h.crc = fa_crc(later, n);
+            memcpy(st_flash + FA_BANK_B, &h, sizeof h);
+            memcpy(st_flash + FA_BANK_B + sizeof h, later, n);
+            restart();
+            run(50);
+            ok(fa_bk.cur == FA_BANK_B && !fl_bank[0].used, "a later version's bank, the newest: not read", fa_bk.cur, FA_BANK_B);
+            fl_bank[0] = u1;             /* (U1 kept again) */
+            fl_bank_gen++;
+            run(6000);
+            ok(fa_bk.saves == 1 && fa_bk.cur == FA_BANK_A && fa_bk.seq == h.seq + 1u, "written beside it, numbered after it",
+               (long)fa_bk.seq, (long)h.seq + 1);
+            restart();
+            run(50);
+            ok(fa_bk.cur == FA_BANK_A && fl_bank[0].used, "so it counts after a restart", fa_bk.cur, FA_BANK_A);
+        }
+    }
+
+    printf("written only when all is quiet: not while the echo rings on, nor while a latched arp plays\n");
+    {
+        long e0;
+        int t, hush = 0, hush_at = -1;
+        restart();
+        run(50);
+        make_loop();
+        st_btn |= 1u << B_FX;            /* the ECHO key (the fourteenth white key) locked, its FEEDBACK at the top */
+        run(60);
+        st_keys |= 1u << 23;
+        run(60);
+        st_enc[EN_K2] = 40;
+        run(30);
+        st_enc[EN_K4] = 1;
+        run(30);
+        st_keys = st_btn = 0;
+        run(2000);
+        ok(FL.fx_latch == 1u << 13, "the ECHO key locked", FL.fx_latch, 1 << 13);
+        tap(B_PLAY);
+        e0 = st_erases;
+        run(15000);
+        ok(st_erases == e0 && fa_sv.saves == 0, "stopped, no voice, but its repeats ring: not written", st_erases - e0, 0);
+        ok(fl_eng_voices() == 0 && fl_eng_loud() > 0.001f, "(no voice, and they still ring)", (long)(fl_eng_loud() * 1e6), 1000);
+        tap(B_HOME);                     /* every lock let go: the echo is the song's again, and dies away */
+        for (t = 0; t < 30000 && st_erases == e0; t++) {
+            st_peak = 0;
+            ms1();
+            hush = st_peak < 0.001f ? hush + 1 : 0;
+            hush_at = hush;
+        }
+        ok(st_erases > e0, "then written", st_erases - e0, 1);
+        ok(hush_at >= 400, "under -60 dBFS for half a second before the erase (ms)", hush_at, 400);
+
+        e0 = st_erases;
+        while (FL.part != FL_LEAD)       /* the lead's ARP at its slowest, the shortest GATE, three keys latched */
+            tap(B_EDIT);
+        st_btn |= 1u << B_ARP;
+        run(400);
+        st_enc[EN_SELECT] = 1;
+        run(30);
+        st_enc[EN_K2] = -20;
+        run(30);
+        st_enc[EN_PRESET] = 1;
+        run(30);
+        st_enc[EN_K1] = -20;
+        run(30);
+        st_btn = 0;
+        run(100);
+        st_keys = 1u << 0 | 1u << 4 | 1u << 7;
+        run(200);
+        tap(B_ARP);
+        st_keys = 0;
+        run(200);
+        ok(FL.latch == 1 && FL.run == 0, "latched, the song stopped", FL.latch, 1);
+        run(15000);
+        ok(st_erases == e0, "the arp plays on by itself: nothing written in its gaps", st_erases - e0, 0);
+        tap(B_HOME);                     /* HOME: what was latched goes */
+        hush = hush_at = 0;
+        for (t = 0; t < 30000 && st_erases == e0; t++) {
+            st_peak = 0;
+            ms1();
+            hush = st_peak < 0.001f ? hush + 1 : 0;
+            hush_at = hush;
+        }
+        ok(FL.latch == 0 && st_erases > e0, "let go: then written", st_erases - e0, 1);
+        ok(hush_at >= 400, "quiet for half a second before it (ms)", hush_at, 400);
+    }
+
+    printf("HOME held brings the last song back: the screen shows LAST SONG BACK and the reader says it\n");
+    restart();
+    run(50);
+    st_ann_on = 1;
+    run(100);
+    st_said[0] = 0;
+    home_held();
+    ok(FL.tr[0].bars > 0 && FL.msg == FL_MSG_LASTBACK, "the song back", FL.msg, FL_MSG_LASTBACK);
+    ok(FL.msg_ms != 0 && FL.now_ms - FL.msg_ms < 1100u, "its word stamped now, so the screen shows it", (long)(FL.now_ms - FL.msg_ms), 0);
+    ok(strstr(st_said, "LAST SONG BACK") != 0, "and the reader says it", st_said_n, 0);
+    st_ann_on = 0;
+    run(100);
+
+    printf("the sound that plays with its knobs turned: brought back with HOME held, not written again\n");
+    {
+        int k;
+        restart();
+        run(50);
+        make_loop();
+        while (FL.part != FL_LEAD)
+            tap(B_EDIT);
+        for (k = 0; k < 4; k++) {
+            st_enc[EN_K1 + k] = k & 1 ? -3 : 3;
+            run(30);
+        }
+        tap(B_PLAY);
+        run(12000);
+        ok(fa_sv.saves == 1, "written", fa_sv.saves, 1);
+        restart();
+        run(50);
+        home_held();
+        ok(FL.tr[0].bars == 2, "back", FL.tr[0].bars, 2);
+        run(12000);
+        ok(fa_sv.saves == 0, "the same song: nothing to write", fa_sv.saves, 0);
+    }
+
+    printf("HOME HELD: YOUR LAST SONG shown while HOME held would bring it, not in an empty section of a song with loops\n");
+    {
+        restart();
+        run(1500);
+        ok(FL.last_song && gold_hint() > 0, "a new song: the hint", gold_hint(), 1);
+        home_held();
+        st_btn |= 1u << B_SEQ;           /* to section B (stopped: at once), then its drum loop wiped: B empty, A not */
+        run(80);
+        st_btn |= 1u << B_ENV;
+        run(80);
+        st_btn = 0;
+        run(80);
+        st_btn |= 1u << B_SEL;
+        run(900);
+        st_btn = 0;
+        run(1500);
+        ok(FL.sec == 1 && !FL.tr[0].bars && fl_seq_has_loops() && FL.last_song, "(in B, empty; A has its loop)", FL.sec, 1);
+        ok(gold_hint() == 0, "no hint: HOME held here is a new song", gold_hint(), 0);
+    }
+
+    printf("SPACE heard: the space PRESETS chose, the row SELECT chose, and first what the page is for\n");
+    {
+        size_t len;
+        int i;
+        restart();
+        run(50);
+        st_ann_on = 1;
+        run(100);
+        for (i = 0; i < 6 && FL.setup != 3; i++)
+            tap(B_GLO);
+        run(300);
+        ok(FL.setup == 3 && strstr(st_said, "\nSPACE AS MADE. ECHO AND ROOM: ECHO TIME ") != 0, "the page: its space, the row the knobs turn",
+           FL.setup, 3);
+        st_said[0] = 0;
+        st_enc[EN_PRESET] = 1;
+        run(400);
+        ok(!strcmp(st_said, "SPACE SLAPBACK\n"), "PRESETS: the space", st_said_n, 0);
+        st_said[0] = 0;
+        st_enc[EN_SELECT] = 1;
+        run(400);
+        ok(strstr(st_said, "TONE AND MOTION: ECHO TONE ") == st_said && strstr(st_said, ", ROOM TONE "), "SELECT: the row, its four",
+           st_said_n, 0);
+        st_said[0] = 0;
+        st_enc[EN_K2] = 1;
+        run(400);
+        ok(strstr(st_said, "WOBBLE ") == st_said && !strchr(st_said, ','), "a knob: its value", st_said_n, 0);
+        st_enc[EN_SELECT] = 2;
+        run(400);
+        st_said[0] = 0;
+        st_ann_where = 1;
+        run(60);
+        len = strcspn(st_said, "\n");
+        ok(strstr(st_said, "FMLOOP. SPACE OWN. ROOM SENDS: DRUMS ROOM ") == st_said, "where things stand: the space, the row first",
+           st_said_n, 0);
+        ok(strstr(st_said, ". ECHO AND ROOM: ECHO TIME ") && strstr(st_said, ". TONE AND MOTION: ECHO TONE "), "then the rest of its eight",
+           st_said_n, 0);
+        ok(len > 199 && len <= 240 && st_said[len - 1] != ' ', "as much as a SAY holds, to a word", (long)len, 240);
+        if (fails)
+            printf("    %s", st_said);
+        st_ann_on = 0;
+        run(100);
+    }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)

@@ -34,6 +34,7 @@ void fl_eng_init(void);
 int fl_eng_npatch(int part);
 const char *fl_eng_patch_name(int part, int idx);
 const char *fl_eng_drum_name(int drum);
+int fl_eng_drum_sampled(int drum);      /* (1.9) 1: the kit plays a game's own sample on this slot */
 void fl_eng_patch(int part, int idx);            /* the part's sound, with that sound's own knob settings */
 int fl_eng_patch_now(int part);
 /* each sound remembers its knobs (the first FL_KMEM of a list): a byte a knob, 0 as made, else 1 + 254 x where it is */
@@ -55,6 +56,12 @@ const char *fl_eng_job_what(int job);
 enum { FL_LOOK_COLOUR, FL_LOOK_SWAY, FL_LOOK_GHOST, FL_LOOK_GRIT, FL_LOOK_HOP, FL_LOOK_TRAIL };
 int fl_eng_knob_look(int part, int k);
 void fl_eng_level(int part, float v);            /* 0..1, 0.7 the usual */
+/* a part's sends, on top of its sound's own: which 0 the echo, 1 the room; amount 1 as the sound has it, 0 none, up
+ * to 2 (twice) */
+void fl_eng_send(int part, int which, float amount);
+float fl_eng_send_now(int part, int which);
+/* how much of a part itself is heard, 0..1 (1 as usual), its sends left as they are: ROOM ONLY at 0 */
+void fl_eng_dry(int part, float amount);
 void fl_eng_mute(int part, int on);
 void fl_eng_tempo(float bpm);
 void fl_eng_sync(float beat);                    /* where the clock is, in beats (the effects that keep time) */
@@ -64,6 +71,9 @@ void fl_eng_note_off(int part, int note, int src);
  * console's arpeggio. 0 when it holds no such note */
 int fl_eng_note_move(int part, int from, int to, int src);
 void fl_eng_drum(int drum, float vel);
+int fl_eng_nvoice(void);                 /* (VIBE 2.5.0, MIDI out) the synth voices */
+int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1: voice i is held (id: each note's own) */
+unsigned fl_eng_drum_hits(int drum, float *vel); /* how many times the drum was struck (counting on), the last one's vel */
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */
 void fl_eng_click(int accent);
@@ -77,6 +87,16 @@ void fl_eng_fx(int type, int on);
 uint32_t fl_eng_fx_mask(void);                   /* the effects that are on, a bit each */
 int fl_eng_fx_solo(void);                        /* the parts SOLO keeps, a bit each (all four when it is off) */
 void fl_eng_fanfare(int root, int third, int fifth);     /* the hat party's fanfare: up the chord on root */
+/* SPACE: the shared echo and room as they rest (a punch-in that throws into them comes back to these). Each 0..10
+ * (TIME 0..5: 1/16, 1/8T, 1/8, 1/8., 1/4, 1/4.) */
+enum { FL_SP_TIME, FL_SP_REPEATS, FL_SP_SIZE, FL_SP_SHIMMER, FL_SP_TONE, FL_SP_WOBBLE, FL_SP_DUCK, FL_SP_RTONE, FL_NSPACE };
+void fl_eng_space(int k, int v);
+int fl_eng_space_n(int k);              /* how many values */
+int fl_eng_space_home(int k);           /* as a new song has it: the echo and room of 1.8 */
+const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */
+/* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the
+ * loudest of the last block, let go over a few (the app writes the flash only when it has been under 0.001) */
+float fl_eng_loud(void);

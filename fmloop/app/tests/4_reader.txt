@@ -132,6 +132,28 @@ wait 400
 said CHORDS IMPROVISE 2
 turn K3 -2
 wait 400
+# GLO again: the SPACE page, its space and the row the knobs turn; a knob turned, that one; PRESETS the space; SELECT
+# the row and its four
+tap GLO
+said SPACE AS MADE. ECHO AND ROOM: ECHO TIME 1/8., REPEATS
+turn K4 3
+wait 400
+said SHIMMER 3
+turn K4 -3
+wait 400
+turn PRESET 1
+wait 400
+said SPACE SLAPBACK
+turn PRESET -1
+wait 400
+said SPACE AS MADE
+turn SELECT 1
+wait 400
+said TONE AND MOTION: ECHO TONE
+turn SELECT -1
+wait 400
+where
+said FMLOOP. SPACE AS MADE. ECHO AND ROOM: ECHO TIME 1/8.
 tap GLO
 said MAIN PAGE
 # the sections: stopped, SEQ goes to B at once; B has nothing of its own yet

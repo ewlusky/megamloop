@@ -8,7 +8,7 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.4.0.** This is FMLOOP 1.8 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
+**Status: version 2.5.0.** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
 same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch, the stage and VIBE FM
 Link. It passes the SDK's `vibe-check` and runs in the [VIBE FM Playground](https://play.thefirmwarehub.com/). There
 is no VIBE Box to try it on yet.
@@ -19,6 +19,22 @@ through an arpeggiator (twelve orders, eight rates, one to four octaves) or a co
 lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style page: **A** picks the style,
 **encoders 1 to 4** its four values, **RETURN** turns it off. See
 [the band and the styles](../README.md#the-band-and-the-styles-arp).
+
+**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): the first
+PLAY of a first open plays the band (drums, bass, chords on a progression) and the keys play the lead over it; the
+stage has PLAY, REC and STOP and keys you can play; new styles for the chords and the lead, SHAPES (eleven figures
+that build, wait and resolve over a phrase), EUCLID and PATTERN, with FEEL and ECHO rows (**K4 held**, then **B**);
+your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by every song, kept in `bank.fl`); ten more
+scales, four more progressions, two more bass lines; KEYS = CHORD with eleven black-key moves; and **K2** a third
+time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
+and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, eight new drum kits
+(TABLA, METAL, and SONIC, RAGE, GUNSTAR, SHINOBI, NINJA and MOTAVIA, which play the Mega Drive games' own drum
+samples), nine new beats with their own turns. In a DAW, 47 parameters to automate and map on eleven Editor cards (each
+part's level and mute, the section, each part's sound and knobs, the SPACE page), and the band as MIDI out, a channel
+each part, with the clock (see "In a DAW"). Unlike the FM-1, the VIBE edition opens the song it had: a DAW
+project expects to come back as it was saved. See [the SPACE
+page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
+styles](../README.md#the-band-and-the-styles-arp).
 
 **New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
 improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
@@ -38,7 +54,8 @@ four knobs of its own, new Mega Drive FM sounds and a SEGA KIT, eleven chord cha
 (K1 held), a LOOP length on the setup page, progressions of up to eight chords, creatures that show their knobs and
 earn hats, and a scene for each section.
 
-*Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
+*Built with the VIBE FM SDK.* All sounds are made by the firmware, except the drums of the six sampled kits: 8-bit
+samples built into the firmware (107 KB), so they play in the Playground and the plugin with nothing to load.
 
 ## The first minute
 
@@ -83,11 +100,12 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **K1 KEEP** | the last pass you played with REC off, added as a layer |
 | **K1 held** | the note editor: encoders 1 to 4 pick a note, move it, make it longer or shorter, change its pitch; REC deletes it (held: back); K1 or RETURN: done |
 | **K2 SETUP** | key, scale, meter, keys, snap, count-in, loop, click, latency, hat party; **A** chooses the row, **B** the value, **encoders 1 to 4** the four parts' levels |
-| **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: all as played; K2 a third time or RETURN: back |
+| **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: nothing random left (every DICE, SPICE and MUTATE at 0 too); RETURN: back |
+| **K2** a third time: **SPACE** | the shared echo and room: **A** the row (ECHO AND ROOM, TONE AND MOTION, ECHO SENDS, ROOM SENDS), **encoders 1 to 4** its values, **B** eight spaces; **RETURN** held 2 s: as made; K2 again or RETURN: back |
 | **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
 | K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
 | **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio |
-| **K4 held** | the style page: **A** the style, **encoders 1 to 4** its own values (a strum's rhythm, stroke, feel, dice; an arpeggio's order, rate, range, dice), **RETURN** off |
+| **K4 held** | the style page: **A** the style (then your kept arps, U1 to U8), **B** the row (the style's own values, FEEL, ECHO), **encoders 1 to 4** its values, **K1** keeps the arp in a slot, **RETURN** off |
 | **K5 FX** held + white keys | all sixteen effects on the keys (pads 5 to 16 hold the first twelve). With K5 held, encoders 1 to 4 are the four parts' levels |
 | **K6 SEQ** | tapped: the other section, with a fill. Held + pads 1 to 4: A, B, C, FILL |
 | **OCT − / +** | the keys an octave down or up |
@@ -95,8 +113,9 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **HOME** | the controls on the screen |
 | **Pedal** (switch) | REC: tap to loop, hold to take back |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
+| **MIDI out** | the band as it is heard: drums on channel 10 (General MIDI notes), bass on 2, chords on 3, the lead on 4; the clock, START and STOP while FMLOOP keeps the time |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
-| **Stage** | the picture three times as large, the sixteen pads beside it, the keys below |
+| **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
 
 ## The TAPE
 
@@ -109,7 +128,12 @@ echo and the punch-in effects take it like the four parts, and the pads' REPEAT,
   with a playhead. Up to two and a half minutes.
 - **Each tap after that** switches adding a layer on and off. A layer lands where you played it: the host's input
   and output latency is taken off, so what you heard and what you played line up.
+- **K3 acts when it comes up**, so that K3 held with the encoders sets the levels without a tap. A tap that went
+  down just before a bar line and comes up just after it (a tenth of a second at most) counts at that line: the
+  take starts there, or the loop closes there.
 - **Held a second**: wiped. **SHIFT + K3**: muted, and unmuted.
+- **On the stage** the TAPE box under the title shows the same (EMPTY, ARMED, REC, CLOSING, PLAY, LAYER, the
+  playhead and the level coming in); click or touch it as K3.
 - Change the tempo and the TAPE follows it as a tape would: faster and higher, or slower and lower. At each bar line
   its place is checked against the band's, so it never drifts.
 - Stop during the first take and the take is lost; stop while adding a layer and the layer ends. The TAPE is not
@@ -131,6 +155,26 @@ When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock in
 Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
 millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
 
+**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; eleven cards on three tabs):
+
+- **MIX**: each part's level (as the MIX bars of the setup page) and mute, the part the knobs play (`mix_select`) and
+  the section, A, B or C (it changes at the bar line, as **F1** to **F3** would). The ids are the SDK's mixer ones
+  (`mix_1_level` … `mix_4_mute`), so a mixer controller works the four parts. MIDI out on or off.
+- **SOUNDS**: each part's sound (the drum kit, the bass, the chords, the lead) and its four knobs, which do what the
+  sound's own knobs do (their names change with the sound, so the Editor calls them knob 1 to 4).
+- **SPACE**: the SPACE page's sixteen values: echo time, repeats, tone, wobble and duck; room size, shimmer and tone;
+  each part's ECHO and ROOM send (ROOM 11: ROOM ONLY).
+
+A value FMLOOP changes itself (a knob, a song loaded, a sound picked) goes back to the DAW, so automation can be
+recorded from the VIBE's own knobs.
+
+**MIDI out** is what the band plays as it is heard, whoever plays it (a loop, a style, a progression, the keys): drums
+on channel 10 as General MIDI notes (KICK 36, SNARE 38, HAT 42, OPEN HAT 46, the toms 45, 47 and 50, CRASH 49 and so
+on), bass on channel 2, chords on 3, the lead on 4. A note goes out on the sample its sound comes out on (measured in
+the SDK's wasmtest: the first kick's note within a tenth of a millisecond of its sound) and lets go when its voice
+does, so nothing hangs. While FMLOOP keeps the time (no DAW or MIDI clock leading) it also sends the MIDI clock at its
+tempo and START and STOP with its PLAY. The **MIDI out** parameter turns the notes off.
+
 ## The screen
 
 The left half is FMLOOP's own picture, pixel for pixel as on the FM-1: the creatures, the loop lanes with their
@@ -143,7 +187,9 @@ The pads and keys light up on the hardware the same way: each part in its colour
 notes on the keys.
 
 **The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
-a pad map and the keys beside it; click or touch them to play. **An FM-1 plugged in under VIBE FM Link** shows the
+PLAY, REC and STOP, the TAPE (K3), the pad map and two octaves of keys beside it; click or touch them to play (each finger its own
+key; slide along the keys for a glissando). Under the keys: the computer's keys for the same (SPACE plays and stops,
+O records, Z to / are the keys, 1 to 8 and Q to I the pads). **An FM-1 plugged in under VIBE FM Link** shows the
 picture on its own screen and names its knobs after the chosen part's values.
 
 ## What else to read

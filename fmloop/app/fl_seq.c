@@ -31,11 +31,40 @@ static const int8_t WI[FL_NKEY] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 /* a black key by its note: what it does to a chord, and how fast it rolls a drum (ticks) */
 /* the chord change a key holds: each black key its own (fl_music.c: fl_black_mod), 0 for a white key */
-static unsigned modbit(int k)
+static int black_i(int k)                /* a black key's place from the left, 0..10; -1 a white key */
 {
     static const int8_t B[FL_NKEY] = {-1, 0, -1, 1, -1, 2, -1, -1, 3, -1, 4, -1, -1, 5, -1, 6, -1, 7, -1, -1, 8, -1, 9,
                                       -1, -1, 10, -1};       /* F3 .. G5 */
-    return k < 0 || k >= FL_NKEY || B[k] < 0 ? 0u : fl_black_mod(B[k]);
+    return k < 0 || k >= FL_NKEY ? -1 : B[k];
+}
+static unsigned modbit(int k)
+{
+    int b = black_i(k);
+    return b < 0 ? 0u : fl_black_mod(b);
+}
+/* A key as played on BASS or LEAD (a frame: its MIDI note, with FLAT in the top bit) to the note that sounds: KEYS
+ * IN KEY puts the white keys on the scale, KEYS CHORD on the chord's spelling of it too (fl_chord_alter) */
+#define FRAME_FLAT 0x80u
+#define WHITE_PCS 0xAB5u                 /* C D E F G A B */
+static int is_white(int frame) { return WHITE_PCS >> ((frame & 127) % 12) & 1u; }
+static int map_key(int frame)
+{
+    int f = frame & 127, n = fl_map_note(f, FL.key, FL.scale, FL.in_key);
+    if (FL.in_key == 2 && FL.chord_on && is_white(f))
+        n = fl_chord_alter(&FL.chord, FL.key, FL.scale, n);
+    if (frame & FRAME_FLAT)
+        n--;
+    return n < 0 ? 0 : n > 127 ? 127 : n;
+}
+/* the white key s white keys above (below, s < 0) the white key f, FLAT kept */
+static int white_step(int frame, int s)
+{
+    static const int8_t W7[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6}, PC7[7] = {0, 2, 4, 5, 7, 9, 11};
+    int f = frame & 127, w = f / 12 * 7 + W7[f % 12] + s, n;
+    if (w < 0)
+        w = 0;
+    n = w / 7 * 12 + PC7[w % 7];
+    return (n > 127 ? n - 12 : n) | (frame & FRAME_FLAT);
 }
 /* a chord's changes kept with its note: the first six in flags, the next four in the top of note (the white key is
  * 0..15), the last in the top of vel (0..127). Songs from before 1.5 have none of them set */
@@ -92,7 +121,7 @@ void fl_seq_turn(int enc, int clicks)
 }
 
 /* ------------------------------------------------------------------ state --- */
-enum { R_NONE, R_NOTE, R_DRUM, R_CHORD, R_MOD, R_FX, R_ROLL };
+enum { R_NONE, R_NOTE, R_DRUM, R_CHORD, R_MOD, R_FX, R_ROLL, R_MOVE };
 typedef struct {
     uint8_t kind;                       /* 0 nothing to finish, 1 a note of a loop, 2 a note of the memory */
     uint8_t part, note, take;
@@ -102,7 +131,10 @@ typedef struct {
 } fl_ref;
 typedef struct {
     uint8_t role, part;
-    uint16_t note;                      /* (R_MOD: the chord change, an FL_M_* bit) */
+    uint16_t note;                      /* (R_MOD: the chord change, an FL_M_* bit; R_MOVE: the move's bit) */
+    uint8_t frame;                      /* R_NOTE: the key as played (FLAT in its top bit) */
+    uint8_t extra;                      /* the LEAD's style: a second note it put into the set (a 3RD, a HOP), 0 none */
+    uint8_t job;                        /* its moves' job + 1, 0 none */
     fl_ref ref;
 } fl_held;
 static fl_held held[FL_NKEY];
@@ -400,9 +432,14 @@ typedef struct {
     int32_t age, left;                  /* ticks since it began; ticks until it ends (below 0: until told) */
     int32_t g;                          /* where it is on the grid: the song's place while the song runs, else its own */
     int32_t next;                       /* RHYTHM: the last sixteenth struck; ARP: the tick the next note is due */
-    int32_t rt_at;                      /* ARP: a second hit in the step (DICE's ratchet) due then, -1 none */
+    int32_t rt_at;                      /* ARP: a second hit in the step (DICE's ratchet, BUILD) due then, -1 none */
+    int32_t rt_len;
     uint8_t rt_note;
+    int8_t last;                        /* ARP: the place in its notes of the note it played last (WALK, DICE), -1 none */
+    int8_t leap;                        /* DICE: the last move was a leap up (1) or down (-1): a step back answers it */
     uint32_t ai;                        /* ARP: notes played since it began */
+    uint32_t si;                        /* ARP at a CHIP rate: steps since it began */
+    int32_t lr;                         /* ARP: the rate it played at last */
     int32_t sk_at;                      /* a stroke on its way: the tick its first string sounds */
     int32_t sk_gap;                     /* ticks string to string */
     uint8_t sk_n, sk_i, sk_kind;
@@ -413,23 +450,57 @@ typedef struct {
 } fl_cplay;
 static fl_cplay cp[3];                  /* the chords: the keys, the loop, the progression */
 static fl_cplay lp;                     /* the lead (the engine's player 3) */
-static uint8_t lk[SET_MAX], lk_n;       /* the lead's keys held while its style plays them */
+static uint8_t lk[SET_MAX], lk_n;       /* the lead's keys held while its style plays them (or latched) */
+static uint8_t lk_fr[SET_MAX];          /* each one's key as played (KEYS = CHORD: it follows the chord); 0: a note a
+                                           move put in */
+static uint32_t lk_keys;                /* the keys down that are in it, a bit each */
 static struct {
     uint8_t note, vel;
     int32_t end;
 } ll[SET_MAX];                          /* the lead loop's notes that sound now, while its style plays them */
 static uint8_t ll_n;
 
+static fl_ucopy *ucopy(int chords, int style)  /* a user arp as the song keeps it; 0: one of the machine's styles */
+{
+    return style >= FL_USTYLE && style < FL_USTYLE + FL_NUSER ? &FL.ust[chords != 0][style - FL_USTYLE] : 0;
+}
+static int base_style(int chords, int style)
+{
+    const fl_ucopy *u = ucopy(chords, style);
+    return u ? u->base : style;
+}
+static int seng(int chords, int style) { return fl_style_engine(chords, base_style(chords, style)); }
 static uint8_t *sval(int chords, int style)
 {
-    return FL.sval[chords != 0][style >= 0 && style < FL_NSTYLE_MAX ? style : 0];
+    fl_ucopy *u = ucopy(chords, style);
+    return u ? u->v : FL.sval[chords != 0][style >= 0 && style < FL_NSTYLE_MAX ? style : 0];
 }
-static void sval_home(void)
+static int ucopy_ok(int chords, const fl_ucopy *u)     /* (one a song has kept: a style that plays by itself) */
+{
+    return u->base && fl_style_engine(chords, u->base) != FL_SE_NONE;
+}
+static void ucopy_clear(fl_ucopy *u)    /* none: no style, its rows as they come, a figure with nothing moved */
+{
+    int s;
+    memset(u, 0, sizeof *u);
+    fl_row_home(FL_ROW_FEEL, u->row[0]);
+    fl_row_home(FL_ROW_ECHO, u->row[1]);
+    for (s = 0; s < 16; s++)
+        u->from[s] = (uint8_t)s;
+}
+static void mu_home(int ch, int style);
+static void sval_home(void)             /* (and the FEEL and ECHO rows, the song's kept arps, and MUTATE's drift) */
 {
     int c, s;
-    for (c = 0; c < 2; c++)
+    for (c = 0; c < 2; c++) {
         for (s = 0; s < FL_NSTYLE_MAX; s++)
             fl_style_home(c, s, FL.sval[c][s]);
+        fl_row_home(FL_ROW_FEEL, FL.arow[c][0]);
+        fl_row_home(FL_ROW_ECHO, FL.arow[c][1]);
+        for (s = 0; s < FL_NUSER; s++)
+            ucopy_clear(&FL.ust[c][s]);
+        mu_home(c, 0);                   /* (a style that plays brings its own figure) */
+    }
 }
 static const uint8_t IMP_HOLD[3] = {1, 2, 4};
 static const uint8_t IMP_RET[4] = {2, 4, 8, 0};         /* (0: the loop as played never comes back by itself) */
@@ -460,6 +531,7 @@ static void sp_end(fl_cplay *c)
     c->rt_at = -1;
 }
 static void chord_end(int src) { sp_end(&cp[src]); }
+static int arp_like(const fl_cplay *c) { return FL_SE_ARPLIKE(c->eng); }
 
 /* ---- strokes ---- */
 static char rhy_at(const fl_cplay *c, int32_t s)        /* the stroke on sixteenth s of the grid, as DICE has it */
@@ -607,6 +679,26 @@ static void rhythm_run(fl_cplay *c, int32_t g0, int32_t g1, int jumped)
 }
 
 /* ---- the arpeggio ---- */
+/* ARP, SHAPES, EUCLID and PATTERN share the arpeggio's clock: a note on each step of RATE (a bar line begins the grid
+ * again), its GATE, SWING, ACCENT, MUTATE (the part's FEEL row) and its echo voice (the ECHO row). A drum fill plays
+ * them twice as fast to the bar line, so that one tap builds the whole band into what comes next */
+static uint8_t *arow(int chords, int style, int row)   /* the FEEL or ECHO row a style plays: a kept arp's own, else
+                                                            the one the part's styles share */
+{
+    fl_ucopy *u = ucopy(chords, style);
+    return u ? u->row[row == FL_ROW_ECHO] : FL.arow[chords != 0][row == FL_ROW_ECHO];
+}
+const uint8_t *fl_seq_row_vals(int part, int row)
+{
+    return arow(part == FL_CHORDS, part == FL_CHORDS || part == FL_LEAD ? FL.tr[part].style : 0, row);
+}
+static int32_t arp_r(const fl_cplay *c)
+{
+    int32_t r = fl_rate_ticks(fl_style_rate(c->eng, sval(c->chords, c->style)));
+    if (r >= FL_STEP / 2 && FL.fill && FL.run == 2)
+        r /= 2;
+    return r;
+}
 static int32_t arp_pt(int32_t t, int32_t r, int after)  /* the grid point at or before t; or the one after it */
 {
     int32_t bs = t / FL.bar * FL.bar, p = bs + (t - bs) / r * r;
@@ -615,6 +707,384 @@ static int32_t arp_pt(int32_t t, int32_t r, int after)  /* the grid point at or 
     p += r;
     return p < bs + FL.bar ? p : bs + FL.bar;           /* (a bar line begins the grid again) */
 }
+static int32_t arp_step(int32_t at, int32_t r)           /* the step of the grid at `at`, counted from the song's top */
+{
+    int32_t bar, spb = (FL.bar + r - 1) / r;
+    if (at < 0)
+        at = 0;
+    bar = at / FL.bar;
+    return bar * spb + (at - bar * FL.bar) / r;
+}
+/* when the step at grid point p sounds: SWING puts every second step of the bar late, up to a third of a step */
+static int32_t arp_due(const fl_cplay *c, int32_t p, int32_t r)
+{
+    int sw = arow(c->chords, c->style, FL_ROW_FEEL)[FL_AF_SWING];
+    int32_t bs = p / FL.bar * FL.bar;
+    if (!sw || r <= 0 || !(((p - bs) / r) & 1))
+        return p;
+    return p + r * sw / 30;
+}
+
+/* the echo voice (the ECHO row): each note again DELAY steps later, LEVEL as loud (and that again, REPEATS times), at
+ * the same pitch, the next note up, or an octave away: the NES's second pulse a few frames behind the first. The
+ * repeats keep to a clock of their own, so they ring on past a chord change */
+#define EQ_N 32
+static struct {
+    int32_t due, gate;
+    float vel;
+    uint8_t part, src, note;
+} eq[EQ_N];
+static uint8_t eq_n;
+static int32_t ft0;                     /* the never-stopping clock at the start of the block the players play */
+static int32_t pl_g0;                   /* where the player that plays now was at the start of it */
+static void eq_add(int32_t due, int32_t gt, float vel, int part, int src, int note)
+{
+    if (eq_n == EQ_N)
+        return;
+    eq[eq_n].due = due;
+    eq[eq_n].gate = gt;
+    eq[eq_n].vel = vel;
+    eq[eq_n].part = (uint8_t)part;
+    eq[eq_n].src = (uint8_t)src;
+    eq[eq_n].note = (uint8_t)note;
+    eq_n++;
+}
+static void echo_push(const fl_cplay *c, int note, int next, float vel, int32_t len, int32_t at, int32_t r)
+{
+    const uint8_t *e = arow(c->chords, c->style, FL_ROW_ECHO);
+    float d = fl_echo_steps(e[FL_AE_DELAY]), lv = 0.04f + 0.1f * (float)e[FL_AE_LEVEL];
+    int k, n = e[FL_AE_REPEATS] + 1;
+    if (lv > 1.0f)                       /* (LEVEL at the top: as loud as the note, no louder) */
+        lv = 1.0f;
+    if (d <= 0.0f || r <= 0)
+        return;
+    note += e[FL_AE_PITCH] == 1 ? next - note : e[FL_AE_PITCH] == 2 ? 12 : e[FL_AE_PITCH] == 3 ? -12 : 0;
+    while (note > 108)
+        note -= 12;
+    for (k = 1; k <= n; k++) {
+        vel *= lv;
+        if (vel < 0.03f || eq_n == EQ_N)
+            break;
+        eq_add((ft0 + (at - pl_g0) + (int32_t)(d * (float)r * (float)k)) & 0x3FFFFFFF, gate(len), vel, c->part,
+               c->part == FL_LEAD ? 2 : c->src, note);    /* (the lead's own glide stays its own) */
+    }
+}
+static void echo_run(int32_t now)
+{
+    int i;
+    for (i = 0; i < eq_n; i++)
+        if (((now - eq[i].due) & 0x3FFFFFFF) < 0x20000000) {   /* (due: at or before now, on a clock that wraps) */
+            if (!FL.tr[eq[i].part].mute)
+                fl_eng_note_on(eq[i].part, eq[i].note, eq[i].vel, eq[i].src, eq[i].gate);
+            eq[i--] = eq[--eq_n];
+        }
+}
+
+/* The moves (KEYS = CHORD), each note that has some a job of its own on the never-stopping clock: GRACE starts it on
+ * the scale's note under it for 35 ms, SLIDE from the part's last note a half step each 15 ms (an NES pitch table
+ * stepped by hand), FALL lets it go a half step down each 25 ms, five times. The figures alternate it with a second
+ * note: HOP with its octave each eighth, TRILL with the scale's note above it each 32nd (legato, one voice), PEDAL with
+ * the key's note under it each sixteenth (Mega Man's bass). 3RD, 6TH and OCTAVE sound a second note with it (the
+ * scale's third or sixth above, as the chord spells it), ECHO three repeats a dotted eighth apart, each 0.64 as loud
+ * (the NES's echo voice: the median of 35 tracks). A note without moves never makes a job */
+#define MV_N 8
+enum { MV_IN, MV_BODY, MV_FALL };
+typedef struct {
+    int32_t t0, end, nx;                /* free_tick it began at; ticks it lasts (0: until its key comes up); its next change */
+    float vel;
+    uint8_t on, part, src, hsrc, key;   /* key: the key that holds it + 1, 0 a loop's note */
+    uint8_t frame, p, cur, alt, harm, touch, fig, stage, k;
+} mv_job;
+static mv_job mv[MV_N];
+static int16_t last_note[FL_NPART];     /* each part's last note (SLIDE comes from it), -1 none */
+static int32_t ms_t(int ms)             /* milliseconds in ticks, at the tempo */
+{
+    int32_t t = (int32_t)ms * FL.tempo * 16 / 1000;
+    return t < 1 ? 1 : t;
+}
+static const int16_t MV_PER[4] = {0, 480, 120, 240};    /* (none) HOP TRILL PEDAL */
+static int harm_note(int frame, int h)  /* 1 3RD, 2 6TH, 3 OCTAVE above the key's note (a third, a sixth: the scale's) */
+{
+    int p = map_key(frame);
+    if (h == 3)
+        return top_fold(p + 12);
+    return top_fold(map_key(white_step(frame & 127, h == 1 ? 2 : 5)));  /* (FLAT or not: the scale's) */
+}
+static int step_note(int frame, int s)  /* the scale's next note above (s 1) or under (s -1), another than the key's */
+{
+    int p = map_key(frame), i, n = p;
+    for (i = 1; i < 4 && n == p; i++)
+        n = map_key(white_step(frame & 127, s * i));
+    return n == p ? p + s : n;
+}
+static void mv_end(mv_job *j)           /* it stops now */
+{
+    if (!j->on)
+        return;
+    fl_eng_note_off(j->part, j->cur, j->src);
+    if (j->harm)
+        fl_eng_note_off(j->part, j->harm, j->hsrc);
+    j->on = 0;
+}
+static void mv_cut(int part, int src)   /* a new bass note from the same player: the bass plays one at a time */
+{
+    int i;
+    if (part != FL_BASS)
+        return;
+    for (i = 0; i < MV_N; i++)
+        if (mv[i].on && mv[i].part == part && mv[i].src == src)
+            mv_end(&mv[i]);
+}
+static void mv_body(mv_job *j, int32_t el)
+{
+    j->stage = MV_BODY;
+    j->nx = j->fig ? el + MV_PER[j->fig] : 0x3FFFFFFF;
+}
+static int mv_start(int part, int frame, unsigned fl, int vel8, int src, int key, int32_t len)
+{
+    mv_job *j = 0;
+    int i, start, p = top_fold(map_key(frame)), hm = (int)(fl & 3u);
+    float v = (float)(vel8 & 127) * (1.0f / 127.0f);
+    mv_cut(part, src);
+    for (i = 0; i < MV_N && !j; i++)
+        if (!mv[i].on)
+            j = &mv[i];
+    if (!j) {                            /* (all busy: the oldest gives way) */
+        j = &mv[0];
+        for (i = 1; i < MV_N; i++)
+            if (((mv[i].t0 - j->t0) & 0x3FFFFFFF) >= 0x20000000)
+                j = &mv[i];
+        mv_end(j);
+    }
+    memset(j, 0, sizeof *j);
+    j->on = 1;
+    j->part = (uint8_t)part;
+    j->src = (uint8_t)src;
+    j->hsrc = (uint8_t)(part == FL_BASS ? 3 : src);
+    j->key = (uint8_t)key;
+    j->t0 = free_tick;
+    j->end = len;
+    j->vel = v;
+    j->frame = (uint8_t)frame;
+    j->p = (uint8_t)p;
+    j->touch = (uint8_t)(fl >> 2 & 3u);
+    j->fig = (uint8_t)(fl >> 4 & 3u);
+    j->alt = (uint8_t)(j->fig == 1 ? top_fold(p + 12) : j->fig == 2 ? top_fold(step_note(frame, 1)) :
+                       j->fig == 3 ? clampi(p - 1 - (p - 1 - FL.key + 120) % 12, 0, NOTE_TOP) : 0);
+    start = p;
+    if (j->touch == 1)                   /* GRACE */
+        start = step_note(frame, -1);
+    else if (j->touch == 2 && last_note[part] >= 0 && last_note[part] != p)     /* SLIDE */
+        start = clampi(last_note[part], p - 12, p + 12);
+    start = clampi(start, 0, NOTE_TOP);
+    j->cur = (uint8_t)start;
+    fl_eng_note_on(part, start, v, src, 0);
+    if (hm) {
+        j->harm = (uint8_t)harm_note(frame, hm);
+        fl_eng_note_on(part, j->harm, v * 0.7f, j->hsrc, 0);
+    }
+    if (vel8 & 0x80)                     /* ECHO */
+        for (i = 1; i <= 3; i++)
+            eq_add((free_tick + 720 * i) & 0x3FFFFFFF, gate(len && len < 360 ? len : 360), v * (i == 1 ? 0.64f : i == 2 ? 0.41f : 0.26f),
+                   part, part == FL_BASS ? 3 : 2, p);
+    last_note[part] = (int16_t)p;
+    if (start != p)
+        j->nx = ms_t(j->touch == 1 ? 35 : 15);
+    else
+        mv_body(j, 0);
+    return (int)(j - mv) + 1;
+}
+static void mv_let_go(int job)          /* its key came up */
+{
+    mv_job *j;
+    if (job <= 0 || job > MV_N || !mv[job - 1].on)
+        return;
+    j = &mv[job - 1];
+    j->end = (free_tick - j->t0) & 0x3FFFFFFF;
+    if (j->end < 1)
+        j->end = 1;
+}
+static void mv_run(int32_t now)
+{
+    int i;
+    for (i = 0; i < MV_N; i++) {
+        mv_job *j = &mv[i];
+        int32_t el;
+        int g;
+        if (!j->on)
+            continue;
+        el = (now - j->t0) & 0x3FFFFFFF;
+        if (j->end && el >= j->end && j->stage != MV_FALL) {     /* its end: FALL falls, the rest stop */
+            if (j->touch != 3) {
+                mv_end(j);
+                continue;
+            }
+            if (j->cur != j->p && j->fig == 2)   /* (a trill falls from its own note) */
+                fl_eng_note_move(j->part, j->cur, j->p, j->src);
+            j->cur = j->p;
+            j->stage = MV_FALL;
+            j->k = 0;
+            j->nx = el + ms_t(25);
+        }
+        for (g = 0; g < 16 && j->on && el >= j->nx; g++)
+            switch (j->stage) {
+            case MV_IN: {
+                int from = j->cur;
+                j->cur = (uint8_t)(j->touch == 1 ? j->p : j->cur + (j->cur < j->p ? 1 : -1));
+                fl_eng_note_move(j->part, from, j->cur, j->src);
+                if (j->cur == j->p)
+                    mv_body(j, j->nx);
+                else
+                    j->nx += ms_t(15);
+                break;
+            }
+            case MV_BODY: {
+                int to = j->cur == j->p ? j->alt : j->p;
+                if (j->fig == 2)
+                    fl_eng_note_move(j->part, j->cur, to, j->src);
+                else {
+                    fl_eng_note_off(j->part, j->cur, j->src);
+                    fl_eng_note_on(j->part, to, j->vel * (to == j->p ? 1.0f : 0.8f), j->src, 0);
+                }
+                j->cur = (uint8_t)to;
+                j->nx += MV_PER[j->fig];
+                break;
+            }
+            default:                     /* MV_FALL */
+                if (j->k++ >= 5) {
+                    mv_end(j);
+                    break;
+                }
+                fl_eng_note_move(j->part, j->cur, j->cur - 1, j->src);
+                j->cur--;
+                j->nx += ms_t(25);
+                break;
+            }
+    }
+}
+/* the moves on, kept with a note: harmony (3RD 6TH OCTAVE), touch (GRACE SLIDE FALL), figure (HOP TRILL PEDAL), two
+ * bits each in flags (of two held at once, the one on the left); ECHO rides in vel's top bit, FLAT in the frame's */
+static unsigned mv_pack(unsigned m)
+{
+    static const uint8_t HARM[3] = {FL_MV_3RD, FL_MV_6TH, FL_MV_OCT}, TOUCH[3] = {FL_MV_GRACE, FL_MV_SLIDE, FL_MV_FALL},
+                         FIG[3] = {FL_MV_HOP, FL_MV_TRILL, FL_MV_PEDAL};
+    unsigned f = 0;
+    int i;
+    for (i = 2; i >= 0; i--) {
+        if (m >> HARM[i] & 1u)
+            f = (f & ~3u) | (unsigned)(i + 1);
+        if (m >> TOUCH[i] & 1u)
+            f = (f & ~12u) | (unsigned)(i + 1) << 2;
+        if (m >> FIG[i] & 1u)
+            f = (f & ~48u) | (unsigned)(i + 1) << 4;
+    }
+    return f;
+}
+/* the LEAD's style plays what is held: a 3RD, 6TH or OCTAVE joins the set, and a HOP the octave */
+static int set_extra(int frame, unsigned fl)
+{
+    if (fl & 3u)
+        return harm_note(frame, (int)(fl & 3u));
+    if ((fl >> 4 & 3u) == 1)
+        return top_fold(map_key(frame) + 12);
+    return 0;
+}
+static void mv_stop_loops(void)         /* the song stops: the loops' notes with it */
+{
+    int i;
+    for (i = 0; i < MV_N; i++)
+        if (mv[i].on && !mv[i].key)
+            mv_end(&mv[i]);
+}
+
+/* MUTATE (the FEEL row, the MiniFreak's odds): once round, each of a figure's sixteen steps may move a fifth up, a
+ * fourth down, an octave, or swap with the next step or the one after; the moves build up, so the figure drifts. It
+ * drifts once each HOLD times round (the DICE page) and comes back as it was every RETURN-th drift; HOME on the row,
+ * or MUTATE at 0, brings it back at once. Each part has its own drift, from the song's dice. As it came: a kept arp's
+ * figure as it was kept; the machine's styles, nothing moved */
+static struct {
+    int8_t semi[16];
+    uint8_t from[16];
+    int32_t pass;                       /* the time round it has drifted to; -1 as it came */
+    uint8_t st;                         /* the style it drifts in (another: from where that one came) */
+} mu[2];
+static void mu_home(int ch, int style)
+{
+    const fl_ucopy *u = ucopy(ch, style);
+    int k;
+    for (k = 0; k < 16; k++) {
+        mu[ch].semi[k] = (int8_t)(u ? u->semi[k] : 0);
+        mu[ch].from[k] = (uint8_t)(u ? u->from[k] : k);
+    }
+    mu[ch].pass = -1;
+    mu[ch].st = (uint8_t)style;
+}
+static void mu_drift(int ch, int32_t pass, int amount)
+{
+    uint32_t lane = dice_lane(FL.dice, 0x4D555401u + (uint32_t)ch);
+    int k, j, t;
+    for (k = 0; k < 16; k++) {
+        int kind = fl_mutate_kind(dice_u16(lane, (uint32_t)pass, (uint32_t)k), amount);
+        switch (kind) {
+        case FL_MU_FIFTH: mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] + 7); break;
+        case FL_MU_FOURTH: mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] - 5); break;
+        case FL_MU_OCTUP: mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] + 12); break;
+        case FL_MU_OCTDN: mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] - 12); break;
+        case FL_MU_SWAP1:
+        case FL_MU_SWAP2:
+            j = (k + 1 + (kind == FL_MU_SWAP2)) & 15;
+            t = mu[ch].semi[k]; mu[ch].semi[k] = mu[ch].semi[j]; mu[ch].semi[j] = (int8_t)t;
+            t = mu[ch].from[k]; mu[ch].from[k] = mu[ch].from[j]; mu[ch].from[j] = (uint8_t)t;
+            break;
+        default:
+            break;
+        }
+        while (mu[ch].semi[k] > 19)     /* (it wanders within an octave and a half or so of where it was) */
+            mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] - 12);
+        while (mu[ch].semi[k] < -19)
+            mu[ch].semi[k] = (int8_t)(mu[ch].semi[k] + 12);
+    }
+}
+/* the drift of step i (of the grid): the step whose note it plays instead (as a difference) and semitones to add */
+static void mu_at(const fl_cplay *c, int32_t i, int *dsrc, int *semi)
+{
+    int ch = c->chords != 0, amount = arow(ch, c->style, FL_ROW_FEEL)[FL_AF_MUTATE], k = (int)(i & 15);
+    int32_t pass = i >> 4, hold = IMP_HOLD[FL.hold % 3], ret = IMP_RET[FL.ret & 3];
+    if (mu[ch].st != c->style || (!amount && mu[ch].pass >= 0))
+        mu_home(ch, c->style);
+    if (!amount) {
+        const fl_ucopy *u = ucopy(ch, c->style);
+        *dsrc = u ? u->from[k] - k : 0;
+        *semi = u ? u->semi[k] : 0;
+        return;
+    }
+    if (pass != mu[ch].pass) {
+        if (pass == mu[ch].pass + 1 && pass % hold == 0) {
+            if (ret && pass % (hold * ret) == 0)
+                mu_home(ch, c->style);   /* RETURN: as it came, this time round */
+            else
+                mu_drift(ch, pass, amount);
+        } else if (pass != mu[ch].pass + 1)
+            mu_home(ch, c->style);       /* (somewhere else in the song: from where it came) */
+        mu[ch].pass = pass;
+    }
+    *dsrc = mu[ch].from[k] - k;
+    *semi = mu[ch].semi[k];
+}
+/* a note moved by MUTATE, kept to the song's scale or the chord (the nearest such note, a lower one on a tie) */
+static int in_tune(int note)
+{
+    uint16_t ok = (uint16_t)(fl_scale_pcs(FL.key, FL.scale) | (FL.chord_on ? FL.chord.pcs : 0u));
+    int d;
+    for (d = 0; d < 7; d++) {
+        if (ok >> ((note - d + 120) % 12) & 1u)
+            return note - d;
+        if (ok >> ((note + d) % 12) & 1u)
+            return note + d;
+    }
+    return note;
+}
+
 /* The notes an arpeggio runs over, low to high, each once: the chord's hands over RANGE octaves (its bass only for
  * the orders that pick a bass with the thumb; the rest leave it to the bass line), or the lead's notes */
 static int arp_set(const fl_cplay *c, int order, int range, uint8_t *out)
@@ -636,30 +1106,138 @@ static int arp_set(const fl_cplay *c, int order, int range, uint8_t *out)
         }
     return m;
 }
+static int root_at(const uint8_t *set, int n)            /* the lowest of the notes that is the chord's root */
+{
+    int i, root = FL.chord_on ? FL.chord.root % 12 : FL.key;
+    for (i = 0; i < n; i++)
+        if (set[i] % 12 == root)
+            return i;
+    return 0;
+}
+static int wrap(int32_t i, int n) { return (int)(((i % n) + n) % n); }
+/* PATTERN's run: its own dice from the song's ROLL and its LENGTH; on the lead, the keys held too (new keys, a new run,
+ * as on the MiniFreak). On the chords it is kept as places in the chord, so it keeps its shape as they change */
+static uint32_t pat_lane(const fl_cplay *c, int len)
+{
+    const fl_ucopy *u = ucopy(c->chords, c->style);
+    uint32_t h = dice_lane(FL.dice, 0x50415454u + c->part) ^ (uint32_t)len * 0x9E3779B1u;
+    int i;
+    if (u && u->lane && u->len == len)
+        return u->lane;                  /* a kept arp: its run as it was kept (another LENGTH: a new one) */
+    if (!c->chords)
+        for (i = 0; i < c->n; i++)
+            h = h * 31u + c->notes[i];
+    return h;
+}
 static void arp_play(fl_cplay *c, int32_t at, int32_t r)        /* the note of the step at `at` (r < 0: CHIP's) */
 {
-    const uint8_t *v = sval(c->chords, c->style);
+    const uint8_t *v = sval(c->chords, c->style), *fe = arow(c->chords, c->style, FL_ROW_FEEL);
     uint8_t set[24];
-    int N = arp_set(c, v[0], 1 + (v[2] & 3), set), idx, note, rat = 0, up = 0;
-    int32_t bar = at / FL.bar;
-    uint32_t lane = sty_lane(c), a = v[3], var, b;
-    float vel = (float)c->vel * (1.0f / 127.0f);
-    if (N <= 0)
-        return;
-    var = a ? sty_var(lane, bar) : 0u;
+    int N, idx, note, rat = 0, up = 0, semi = 0, twice = 0, dsrc, msemi, cyc = 0, cpos = 0, dice = 0, move;
+    int32_t i = r > 0 ? arp_step(at, r) : (int32_t)(c->si++ & 0x7FFFFFFFu), bar = at / FL.bar, len;
+    uint32_t lane = sty_lane(c), var = 0, b;
+    float vel = (float)c->vel * (1.0f / 127.0f), glen = 1.0f;
+    mu_at(c, i, &dsrc, &msemi);
     b = r > 0 ? (uint32_t)((bar & 1) * 64 + (at - bar * FL.bar) / r) : c->ai & 255u;
-    idx = fl_order_pick(v[0], N, c->ai++, dice_u16(lane ^ 0x524E44u, var, b));
-    if (var) {
-        if (dice_hit(lane, var, b * 4u, a * 3932u))     /* a rest: up to six in ten */
+    switch (c->eng) {
+    case FL_SE_SHAPE: {                  /* where the step is in its phrase of LENGTH bars */
+        int32_t P, p, bars = 1 << (v[2] > 2 ? 2 : v[2]);
+        N = arp_set(c, v[0] == FL_SH_PRELUDE || v[0] == FL_SH_PEDAL ? FL_OR_THUMB : FL_OR_UP, 2, set);
+        if (N <= 0)
             return;
-        if (dice_hit(lane, var, b * 4u + 1u, a * 2621u))
-            idx = (int)dice_pick(lane, var, b * 4u + 2u, (uint32_t)N);
-        up = dice_hit(lane, var, b * 4u + 3u, a * 1966u);
-        rat = r >= FL_STEP && dice_hit(lane ^ 0x524154u, var, b, a * 1311u);
+        if (r > 0) {
+            int32_t spb = (FL.bar + r - 1) / r;
+            P = spb * bars;
+            p = (bar % bars) * spb + (at - bar * FL.bar) / r;
+        } else {
+            P = 16 * bars;
+            p = i % P;
+        }
+        idx = fl_shape_pick(v[0], N, p + dsrc, P, &semi, &twice);
+        if (idx < 0)
+            return;
+        dice = v[3];
+        cyc = 8;
+        cpos = (int)(p & 7);
+        break;
     }
-    note = set[idx] + 12 * up;
+    case FL_SE_EUCLID: {                 /* HITS over STEPS, turned by TURN; each hit the next note up */
+        int steps = v[1] + 2;
+        if (!fl_euclid_hit(v[0] + 1, steps, v[2], i))
+            return;
+        N = arp_set(c, FL_OR_UP, 2, set);
+        if (N <= 0)
+            return;
+        idx = wrap((int32_t)(c->ai++ % 4096u) + dsrc, N);
+        cyc = steps;
+        cpos = wrap(i + v[2], steps);
+        break;
+    }
+    case FL_SE_PATTERN: {                /* the run's step: a place in the notes, and SPICE's rest, jump and length */
+        int L = v[0] + 2, j = wrap(i + dsrc, L), sp = v[3];
+        uint32_t pl = pat_lane(c, L);
+        N = arp_set(c, FL_OR_UP, 1 + (v[2] & 3), set);
+        if (N <= 0)
+            return;
+        idx = fl_pattern_pick(dice_u16(pl, 0, (uint32_t)j), N);
+        if (sp) {
+            if (j && dice_hit(pl, 1, (uint32_t)j, (uint32_t)sp * 2621u))       /* a rest: up to four in ten */
+                return;
+            if (dice_hit(pl, 2, (uint32_t)j, (uint32_t)sp * 1966u))
+                up = dice_u16(pl, 3, (uint32_t)j) & 1u ? 1 : -1;
+            if (dice_hit(pl, 4, (uint32_t)j, (uint32_t)sp * 1966u))
+                glen = dice_u16(pl, 5, (uint32_t)j) & 1u ? 1.8f : 0.4f;
+        }
+        cyc = L;
+        cpos = (int)(i % L);
+        break;
+    }
+    default:                             /* ARP: ORDER over RANGE octaves */
+        N = arp_set(c, v[0], 1 + (v[2] & 3), set);
+        if (N <= 0)
+            return;
+        dice = v[3];
+        var = dice ? sty_var(lane, bar) : 0u;
+        if (v[0] == FL_OR_WALK)
+            idx = c->last < 0 ? 0 : fl_walk_step(c->last, N, dice_u16(lane ^ 0x57414Bu, var, (uint32_t)i));
+        else
+            idx = fl_order_pick(v[0], N, (uint32_t)((int32_t)c->ai + dsrc), dice_u16(lane ^ 0x524E44u, var, b));
+        cpos = (int)(c->ai % (uint32_t)N);
+        cyc = N;
+        c->ai++;
+        break;
+    }
+    if (dice && !var)
+        var = sty_var(lane, bar);
+    if (var) {                           /* DICE, with taste: rests and changes off the beat, a step rather than a leap,
+                                            a leap answered by a step back, the phrase's last note on the root */
+        int strong = r > 0 ? at % FL_PPQ == 0 : (b & 3u) == 0, end = r > 0 && (bar & 1) && at + r >= (bar + 1) * FL.bar;
+        if (end)
+            idx = root_at(set, N);
+        else if (!strong) {
+            if (dice_hit(lane, var, b * 4u, (uint32_t)dice * 3932u))   /* a rest: up to six in ten */
+                return;
+            if (dice_hit(lane, var, b * 4u + 1u, (uint32_t)dice * 2621u)) {
+                uint32_t q = dice_u16(lane, var, b * 4u + 2u);
+                int from = c->last >= 0 && c->last < N ? c->last : idx;
+                int dir = c->leap ? -c->leap : q & 1u ? 1 : -1;
+                idx = clampi(from + dir * ((q >> 1) % 4u ? 1 : 2), 0, N - 1);
+            }
+        }
+        if (!end)
+            up = dice_hit(lane, var, b * 4u + 3u, (uint32_t)dice * 1966u);
+        rat = r >= FL_STEP && !end && dice_hit(lane ^ 0x524154u, var, b, (uint32_t)dice * 1311u);
+    }
+    move = c->last >= 0 ? idx - c->last : 0;
+    c->leap = (int8_t)(move >= 3 ? 1 : move <= -3 ? -1 : 0);
+    c->last = (int8_t)idx;
+    note = set[idx] + 12 * up + semi;
+    if (msemi)
+        note = in_tune(note + msemi);
     while (note > 108)
         note -= 12;
+    while (note < 24)
+        note += 12;
     if (r < 0) {                         /* CHIP: the one voice goes to it */
         if (c->chip < 0 || !fl_eng_note_move(c->part, c->chip, note, c->src))
             fl_eng_note_on(c->part, note, vel * 0.9f, c->src, 0);
@@ -668,16 +1246,31 @@ static void arp_play(fl_cplay *c, int32_t at, int32_t r)        /* the note of t
     }
     if (at % FL_PPQ)
         vel *= 0.82f;
-    fl_eng_note_on(c->part, note, vel, c->src, gate(v[0] == FL_OR_TRAVIS ? r * 3 : rat ? r * 2 / 5 : r * 4 / 5));
-    if (rat) {
+    if (fe[FL_AF_ACCENT] && cyc > 1) {   /* ACCENT: the first note of each time round loud, the rest fading */
+        float a = (float)fe[FL_AF_ACCENT] * 0.1f;
+        vel *= cpos == 0 ? 1.0f + 0.5f * a : 1.0f - 0.45f * a * (float)cpos / (float)(cyc - 1);
+    }
+    glen *= (float)(10 + 11 * fe[FL_AF_GATE]) * 0.01f;     /* GATE: of the step (TRAVIS's thumb rings on) */
+    len = (int32_t)((float)(c->eng == FL_SE_ARP && v[0] == FL_OR_TRAVIS ? r * 4 : r) * glen * (rat || twice ? 0.5f : 1.0f));
+    if (len < 24)
+        len = 24;
+    fl_eng_note_on(c->part, note, vel, c->src, gate(len));
+    if (rat || twice) {
         c->rt_at = at + r / 2;
+        c->rt_len = len;
         c->rt_note = (uint8_t)note;
     }
+    echo_push(c, note, idx + 1 < N ? set[idx + 1] + 12 * up + semi : note + 12, vel, len, arp_due(c, at, r), r);
 }
 static void arp_start(fl_cplay *c)
 {
-    int32_t r = fl_rate_ticks(sval(c->chords, c->style)[1]), p0, nx;
+    int32_t r = arp_r(c), p0, nx;
+    c->lr = r;
     c->rt_at = -1;
+    c->last = -1;
+    c->leap = 0;
+    c->si = 0;
+    pl_g0 = c->g;
     if (r < 0) {
         c->chip_acc = 0.0f;
         arp_play(c, c->g, r);
@@ -685,6 +1278,7 @@ static void arp_start(fl_cplay *c)
     }
     if (FL.run != 2)                     /* its own clock: the first note now */
         c->g = 0;
+    pl_g0 = c->g;
     p0 = arp_pt(c->g, r, 0);
     nx = arp_pt(p0, r, 1);
     if (c->g - p0 <= r / 4) {            /* on a step, or a little late for it */
@@ -698,7 +1292,8 @@ static void arp_start(fl_cplay *c)
 }
 static void arp_run(fl_cplay *c, int32_t g0, int32_t g1, int jumped)
 {
-    int32_t r = fl_rate_ticks(sval(c->chords, c->style)[1]);
+    int32_t r = arp_r(c);
+    pl_g0 = g0;
     if (r < 0) {                         /* CHIP: a new note every frame or two of a console's sixty a second */
         float fr = (float)(-r) * ((float)FL_SR / 60.0f);
         c->chip_acc += (float)(g1 - g0) * spt;
@@ -719,12 +1314,19 @@ static void arp_run(fl_cplay *c, int32_t g0, int32_t g1, int jumped)
         if (c->next < g0)
             c->next = arp_pt(g0, r, 1);
         c->rt_at = -1;
+    }    if (r < c->lr) {                     /* a quicker rate (a fill, a knob): the steps it has before the next */
+        int32_t nx = arp_pt(g0, r, 0);
+        if (nx < g0)
+            nx = arp_pt(g0, r, 1);
+        if (nx < c->next)
+            c->next = nx;
     }
+    c->lr = r;
     if (c->rt_at >= 0 && c->rt_at < g1) {
-        fl_eng_note_on(c->part, c->rt_note, (float)c->vel * (0.7f / 127.0f), c->src, gate(r * 2 / 5));
+        fl_eng_note_on(c->part, c->rt_note, (float)c->vel * (0.7f / 127.0f), c->src, gate(c->rt_len));
         c->rt_at = -1;
     }
-    while (c->next < g1) {
+    while (arp_due(c, c->next, r) < g1) {
         arp_play(c, c->next, r);
         c->next = arp_pt(c->next, r, 1);
     }
@@ -734,7 +1336,7 @@ static void arp_run(fl_cplay *c, int32_t g0, int32_t g1, int jumped)
 static void sp_start(fl_cplay *c)
 {
     int i;
-    c->eng = (uint8_t)fl_style_engine(c->chords, c->style);
+    c->eng = (uint8_t)seng(c->chords, c->style);
     c->age = 0;
     c->ai = 0;
     c->down = 0;
@@ -746,13 +1348,13 @@ static void sp_start(fl_cplay *c)
     case FL_SE_RHYTHM:
         rhythm_start(c);
         break;
-    case FL_SE_ARP:
-        arp_start(c);
-        break;
-    default:                             /* BLOCK: the chord, held */
+    case FL_SE_NONE:                     /* BLOCK: the chord, held */
         for (i = 0; i < c->n; i++)
             fl_eng_note_on(c->part, c->notes[i], (float)c->vel * (1.0f / 127.0f), c->src, 0);
         c->down = (uint16_t)((1u << c->n) - 1u);
+        break;
+    default:                             /* the arpeggio and its kin */
+        arp_start(c);
         break;
     }
 }
@@ -772,13 +1374,17 @@ static void sp_run(fl_cplay *c, int32_t dt)
     }
     if (FL.run == 2) {                   /* the song's place (a section that began again, a host's nudge: caught up) */
         int32_t now = FL.tick - dt < 0 ? 0 : FL.tick - dt;
-        jumped = now != g0;
-        g0 = now;
-    }
-    g1 = g0 + dt;
+        g1 = now + dt;
+        if (c->age || g0 <= now || g0 > g1) {   /* (one begun in this block, as the lead's is: from where it began,
+                                                    its first step played once) */
+            jumped = now != g0;
+            g0 = now;
+        }
+    } else
+        g1 = g0 + dt;
     if (c->eng == FL_SE_RHYTHM)
         rhythm_run(c, g0, g1, jumped);
-    else if (c->eng == FL_SE_ARP)
+    else if (arp_like(c))
         arp_run(c, g0, g1, jumped);
     c->g = g1;
     c->age += dt;
@@ -788,6 +1394,7 @@ static void sp_run(fl_cplay *c, int32_t dt)
             sp_end(c);
     }
 }
+static void keys_follow(void);
 static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, int vel)
 {
     fl_cplay *c = &cp[src];
@@ -798,6 +1405,7 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     FL.chord_deg = (uint8_t)deg;
     FL.chord_mods = (uint16_t)mods;
     FL.chord_live = (uint8_t)(src == 0);
+    keys_follow();
     if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
         return;
     c->n = (uint8_t)fl_chord_voice(&FL.chord, 62 + 12 * (reg + FL.tr[FL_CHORDS].oct), c->notes);
@@ -859,6 +1467,10 @@ static void lead_run(int32_t dt)
             ll[i--] = ll[--ll_n];
     if (!lead_on()) {
         sp_end(&lp);
+        if (FL.latch) {                  /* (the style off: what was latched goes) */
+            FL.latch = 0;
+            lk_n = 0;
+        }
         return;
     }
     if (lk_n) {
@@ -899,17 +1511,56 @@ static void lead_run(int32_t dt)
     }
     sp_run(&lp, dt);
 }
-static void lk_set(int note, int on)
+static void lk_set(int note, int frame, int on)
 {
     int i;
     for (i = 0; i < lk_n; i++)
         if (lk[i] == note) {
-            for (lk_n--; i < lk_n; i++)
+            for (lk_n--; i < lk_n; i++) {
                 lk[i] = lk[i + 1];
+                lk_fr[i] = lk_fr[i + 1];
+            }
             break;
         }
-    if (on && lk_n < SET_MAX)
+    if (on && lk_n < SET_MAX) {
+        lk_fr[lk_n] = (uint8_t)frame;
         lk[lk_n++] = (uint8_t)note;
+    }
+}
+/* KEYS = CHORD: a note held on BASS or LEAD follows the chord's spelling as the chord changes (G held under C, then E:
+ * it moves up to G#) */
+static void keys_follow(void)
+{
+    int k;
+    if (FL.in_key != 2)
+        return;
+    for (k = 0; k < FL_NKEY; k++) {
+        fl_held *h = &held[k];
+        int n;
+        if (h->role != R_NOTE || h->part == FL_DRUMS || h->part == FL_CHORDS)
+            continue;
+        n = top_fold(map_key(h->frame));
+        if (n == h->note)
+            continue;
+        if (h->part == FL_LEAD && (lk_keys >> k & 1u)) {
+            lk_set(h->note, 0, 0);
+            lk_set(n, h->frame, 1);
+        } else if (h->job) {
+            mv_job *j = &mv[h->job - 1];
+            if (j->on && j->key == k + 1) {
+                if (j->cur == j->p && j->stage != MV_IN) {
+                    fl_eng_note_move(j->part, j->cur, n, j->src);
+                    j->cur = (uint8_t)n;
+                }
+                j->p = (uint8_t)n;
+            }
+        } else
+            fl_eng_note_move(h->part, h->note, n, 0);
+        h->note = (uint16_t)n;
+    }
+    for (k = 0; k < lk_n; k++)           /* the lead's keys that stay on after they were let go: the same */
+        if (lk_fr[k])
+            lk[k] = (uint8_t)top_fold(map_key(lk_fr[k]));
 }
 static void ll_add(int note, int vel, int32_t len)
 {
@@ -1063,15 +1714,26 @@ static void fire(int part, fl_ev *e)
         chord_begin(1, ((e->note & 15) + 3) % 7, ((e->note & 15) + 3) / 7 - 1, ev_mods(e->note, e->vel, e->flags),
                     e->len ? e->len : 480, e->vel & 127);
         break;
-    default:
+    default: {
+        unsigned fl = e->flags & FL_EV_MODS;     /* (on BASS and LEAD: the note's moves) */
+        int32_t len = e->len ? e->len : 240;
         if (T->mute)
             break;
-        if (part == FL_LEAD && lead_on())    /* the lead's style plays it */
-            ll_add(top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)), e->vel & 127, e->len ? e->len : 240);
-        else
-            fl_eng_note_on(part, top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)),
-                           (float)e->vel * (1.0f / 127.0f), 1, gate(e->len ? e->len : 240));
+        if (part == FL_LEAD && lead_on()) {      /* the lead's style plays it */
+            int x = set_extra(e->note, fl);
+            ll_add(top_fold(map_key(e->note)), e->vel & 127, len);
+            if (x)
+                ll_add(x, e->vel & 127, len);
+        } else if (fl || (e->vel & 0x80))
+            mv_start(part, e->note, fl, e->vel, 1, 0, len);
+        else {
+            int n = top_fold(map_key(e->note));
+            mv_cut(part, 1);
+            fl_eng_note_on(part, n, (float)e->vel * (1.0f / 127.0f), 1, gate(len));
+            last_note[part] = (int16_t)n;
+        }
         break;
+    }
     }
 }
 /* ------------------------------------------------------------- IMPROVISE --- */
@@ -1139,7 +1801,7 @@ static uint32_t imp_weigh(void *ctx, int place)
         return st == q->step ? 256u : 8u;
     w = st % 4 == q->step % 4 ? 160u : 40u;          /* the same place in the beat */
     if ((q->part == FL_BASS || q->part == FL_LEAD) && FL.chord_on &&
-        (FL.chord.pcs >> (fl_map_note(e->note, FL.key, FL.scale, FL.in_key) % 12) & 1u))
+        (FL.chord.pcs >> (map_key(e->note) % 12) & 1u))
         w += 96u;                       /* in the chord that sounds */
     return w;
 }
@@ -1149,7 +1811,7 @@ static void imp_take(int part, fl_ev *x, const fl_ev *y)
     x->note = y->note;
     if (part == FL_DRUMS)                /* a drum comes with how hard it was played */
         x->vel = y->vel;
-    else if (part == FL_CHORDS) {        /* a chord with its changes (some ride in vel's top bit) */
+    else {                               /* a chord with its changes, a note with its moves (some ride in vel's top bit) */
         x->vel = (uint8_t)((x->vel & 127u) | (y->vel & 128u));
         x->flags = (uint8_t)((x->flags & ~FL_EV_MODS) | (y->flags & FL_EV_MODS));
     }
@@ -1267,6 +1929,8 @@ static void track_run(int part, int32_t t0, int32_t dt)
 }
 
 /* --------------------------------------------------------------- the band --- */
+static int band_next = -1;               /* the progression's next chord root (-1: none known), and the ticks to it */
+static int32_t band_left = 0x7FFFFFFF;
 static int band_note(char what, int lo)
 {
     fl_chord tonic;
@@ -1278,7 +1942,13 @@ static int band_note(char what, int lo)
     }
     n = lo + ((c->root - lo) % 12 + 12) % 12;
     switch (what) {
-    case 'O': return n + 12;
+    case 'R': return lo + ((c->bass - lo) % 12 + 12) % 12;
+    case 'O': return lo + ((c->bass - lo) % 12 + 12) % 12 + 12;
+    case 'P': return lo + ((FL.key - lo) % 12 + 12) % 12;
+    case 'A':
+        if (band_next >= 0 && band_left <= 2 * FL_STEP && band_next != c->root)
+            return lo + ((band_next - 1 - lo) % 12 + 12) % 12;
+        return lo + ((c->bass - lo) % 12 + 12) % 12;
     case 'F': return n + c->iv[2];
     case 'T': return n + c->iv[1];
     case 'S': return n + (c->n > 3 && c->iv[3] < 12 ? c->iv[3] : c->iv[1] == 3 ? 10 : 9);
@@ -1316,6 +1986,13 @@ static void band(int32_t t0, int32_t dt)
                                             the step, the chord is there before the bass and the lead play on it */
         int32_t c = (t1 - 1) % fl_prog_ticks(pr, FL.meter), end;
         int s = fl_prog_step(pr, FL.meter, c, &end);
+        {
+            fl_chord nx;
+            const fl_pstep *ps = &pr->s[(s + 1) % pr->n];
+            fl_chord_build(&nx, FL.key, FL.scale, ps->deg, ps->mods);
+            band_next = nx.root;
+            band_left = end - c;
+        }
         if (s != prog_playing || FL.prog != prog_was) {
             prog_playing = (int8_t)s;
             prog_was = FL.prog;
@@ -1323,6 +2000,7 @@ static void band(int32_t t0, int32_t dt)
             chord_begin(2, pr->s[s].deg, 0, pr->s[s].mods, end - c, 96);
         }
     } else if (prog_was) {
+        band_next = -1;
         prog_was = 0;
         prog_playing = -1;
         FL.prog_step = -1;
@@ -1363,10 +2041,18 @@ static void band(int32_t t0, int32_t dt)
                 if (ch != '.')
                     drum_hit(bt->row[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.45f);
             }
-            if (bar % 4 == 3 && left <= 3)       /* a fill into every fourth bar, and a crash out of it */
-                drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
-            if (bar % 4 == 0 && stp == 0 && bar > 0)
-                drum_hit(11, 0.5f);
+            if (bar % 4 == 3 && left <= 4) {     /* a turn into every fourth bar: the beat's own, or the snare's three */
+                if (bt->turn[0].steps) {
+                    for (r = 0; r < 2 && bt->turn[r].steps; r++) {
+                        char ch = bt->turn[r].steps[4 - left];
+                        if (ch != '.')
+                            drum_hit(bt->turn[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.5f);
+                    }
+                } else if (left <= 3)
+                    drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
+            }
+            if (bar % 4 == 0 && stp == 0 && bar > 0 && bt->land >= 0)   /* and what lands out of it (the crash) */
+                drum_hit(bt->land ? bt->land : 11, 0.5f);
         }
     }
     k = crossed(t0, t1, 240, 0);
@@ -1536,9 +2222,12 @@ const uint8_t *fl_seq_chain_new(void) { return chain_new; }
 static void play(int32_t t0, int32_t dt)
 {
     int p;
-    for (p = 0; p < FL_NPART; p++)
-        track_run(p, t0, dt);
+    track_run(FL_CHORDS, t0, dt);        /* the chords first, then the band's: a chord that begins on a note's tick is
+                                            there before the bass and the lead play (KEYS = CHORD spells them by it) */
     band(t0, dt);
+    for (p = 0; p < FL_NPART; p++)
+        if (p != FL_CHORDS)
+            track_run(p, t0, dt);
 }
 static void step(void)
 {
@@ -1549,6 +2238,7 @@ static void step(void)
     if (!(imp_steps++ & 7u))             /* (IMPROVISE's asks: a new eight steps) */
         imp_asks = IMP_ASKS;
     base = free_tick;
+    ft0 = free_tick;
     free_tick = (free_tick + dt) & 0x3FFFFFFF;
     if (FL.run) {
         int32_t t0 = FL.tick, t1 = t0 + dt;
@@ -1583,6 +2273,8 @@ static void step(void)
         if (cp[p].on)
             chord_run(p, dt);
     lead_run(dt);
+    echo_run(free_tick);
+    mv_run(free_tick);
     if (roll_period && span > 0) {       /* a roll: on the song's grid while it runs, and written into the loop like any drum */
         k = crossed(base, base + span, roll_period, 0);
         if (k >= 0) {
@@ -1740,14 +2432,54 @@ static void key_down(int k, uint32_t ms, int32_t heard)
         }
         break;
     default: {
-        int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127);
+        int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127), vel = 102;
+        unsigned mvs = 0, fl = 0;
+        if (FL.in_key == 2 && wi < 0) {  /* KEYS = CHORD: a black key is a move, held, or tapped twice to stay on */
+            int m = black_i(k);
+            uint16_t bit = (uint16_t)(1u << m);
+            if (FL.moves_latch & bit) {  /* (on: a tap lets it go) */
+                FL.moves_latch &= (uint16_t)~bit;
+                break;
+            }
+            if (twice) {
+                FL.moves_latch |= bit;
+                say(FL_MSG_LATCH);
+                break;
+            }
+            FL.moves_held |= bit;
+            h->role = R_MOVE;
+            h->note = bit;
+            FL.msg_fx = (uint8_t)m;
+            say(FL_MSG_MOVE);
+            break;
+        }
+        if (FL.in_key == 2) {
+            mvs = FL.moves_held | FL.moves_latch;
+            fl = mv_pack(mvs);
+            if (mvs >> FL_MV_ECHO & 1u)
+                vel |= 0x80;
+            if (mvs >> FL_MV_FLAT & 1u)
+                frame |= FRAME_FLAT;
+        }
         h->role = R_NOTE;
-        h->note = (uint8_t)top_fold(fl_map_note(frame, FL.key, FL.scale, FL.in_key));  /* (as the engine keeps it) */
-        if (part == FL_LEAD && lead_on())        /* the lead's style plays it (with what else is held) */
-            lk_set(h->note, 1);
-        else
+        h->frame = (uint8_t)frame;
+        h->note = (uint8_t)top_fold(map_key(frame));      /* (as the engine keeps it) */
+        if (part == FL_LEAD && lead_on()) {      /* the lead's style plays it (with what else is held) */
+            if (FL.latch && !lk_keys)    /* latched: new keys take over from the old */
+                lk_n = 0;
+            lk_keys |= 1u << k;
+            lk_set(h->note, frame, 1);
+            h->extra = (uint8_t)set_extra(frame, fl);
+            if (h->extra)
+                lk_set(h->extra, 0, 1);
+        } else if (fl || (vel & 0x80))
+            h->job = (uint8_t)mv_start(part, frame, fl, vel, 0, k + 1, 0);
+        else {
+            mv_cut(part, 0);
             fl_eng_note_on(part, h->note, 0.8f, 0, 0);
-        h->ref = take_note(part, frame, 102, 0, heard);
+            last_note[part] = (int16_t)h->note;
+        }
+        h->ref = take_note(part, frame, vel, fl, heard);
         break;
     }
     }
@@ -1758,10 +2490,22 @@ static void key_up(int k, int32_t heard)
     FL.keys_down &= ~(1u << k);
     switch (h->role) {
     case R_NOTE:
-        fl_eng_note_off(h->part, h->note, 0);
-        if (h->part == FL_LEAD)
-            lk_set(h->note, 0);
+        if (h->job)
+            mv_let_go(h->job);
+        else
+            fl_eng_note_off(h->part, h->note, 0);
+        if (h->part == FL_LEAD) {
+            if (!FL.latch || !(lk_keys >> k & 1u)) {
+                lk_set(h->note, 0, 0);
+                if (h->extra)
+                    lk_set(h->extra, 0, 0);
+            }
+            lk_keys &= ~(1u << k);
+        }
         note_end(&h->ref, heard);
+        break;
+    case R_MOVE:
+        FL.moves_held &= (uint16_t)~h->note;
         break;
     case R_DRUM:
         pads &= (uint16_t)~(1u << h->note);
@@ -1863,9 +2607,11 @@ static void section_only(void)
     FL.msg_fx = FL.sec;
     say(FL_MSG_SECONLY);
 }
+static uint8_t band_offer;
 static void rec_toggle(int32_t heard)
 {
     fl_track *T = &FL.tr[FL.part];
+    band_offer = 0;                      /* (REC first: the loop pedal's start, no band) */
     if (!FL.rec) {
         FL.rec = 1;
         FL.closing = 0;
@@ -1914,6 +2660,44 @@ static void part_select(int p, int32_t heard)
     }
     FL.part = (uint8_t)p;
 }
+/* The band the machine starts with (fl_seq_band_offer, at power-on or a first open with no song): the first PLAY of
+ * a song nobody has touched brings in the drums, the bass and the chords on a progression, so that the first press
+ * plays music and the keys play the lead over it. A song with anything in it (a loop, a style, a progression, a
+ * chain), a first REC (the loop pedal's own start: the count, then what is played), HOME held (a new song, silent)
+ * or a song loaded: no band. Each part of it goes as any style does (ARP held + HOME). */
+void fl_seq_band_offer(void) { band_offer = 1; }
+int fl_seq_band_offered(void) { return band_offer; }
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+static int band_pick(int kind, const char *want)    /* the place in its list of a beat (0), a line (1), a progression */
+{
+    int i, n = kind == 0 ? fl_nbeat() : kind == 1 ? fl_nline() : fl_nprog();
+    for (i = 1; i < n; i++)
+        if (same(kind == 0 ? fl_beat_get(i)->name : kind == 1 ? fl_line_get(i)->name : fl_prog_get(i)->name, want))
+            return i;
+    return 0;
+}
+static void band_in(void)
+{
+    int p;
+    if (!band_offer)
+        return;
+    band_offer = 0;
+    if (fl_seq_has_loops() || FL.prog || FL.chain_n || FL.sec_own != 1)
+        return;
+    for (p = 0; p < FL_NPART; p++)
+        if (FL.tr[p].style || FL.tr[p].n)
+            return;
+    FL.tr[FL_DRUMS].style = (uint8_t)band_pick(0, "CHIP RUN");
+    FL.tr[FL_BASS].style = (uint8_t)band_pick(1, "OCTAVES");
+    FL.tr[FL_CHORDS].style = FL_CS_STRUM;
+    FL.prog = (uint8_t)band_pick(2, "FORTRESS");
+    say(FL_MSG_BAND);
+}
 static void transport(int32_t heard)
 {
     int p;
@@ -1926,6 +2710,7 @@ static void transport(int32_t heard)
             chain_bar0 = 0;
             chain_asked = 0;
         }
+        band_in();
         start();
         return;
     }
@@ -1944,6 +2729,8 @@ static void transport(int32_t heard)
     fl_eng_release(-1, 1);               /* the loops' and the band's notes stop with the song: a note held for bars in
                                             a loop sang on after the stop for as long as it was held (minutes at 40) */
     fl_eng_release(-1, 2);
+    eq_n = 0;                            /* (and the echoes on their way) */
+    mv_stop_loops();
     prog_playing = -1;
     FL.prog_step = -1;
 }
@@ -2169,15 +2956,30 @@ static void wipe(int p, int quiet)
     if (!quiet)
         say(FL_MSG_WIPED);
 }
+static void latch_off(void)             /* the lead's keys latched no more: what is held plays on */
+{
+    int k;
+    FL.latch = 0;
+    lk_n = 0;
+    for (k = 0; k < FL_NKEY; k++)
+        if (lk_keys >> k & 1u) {
+            lk_set(held[k].note, held[k].frame, 1);
+            if (held[k].extra)
+                lk_set(held[k].extra, 0, 1);
+        }
+}
 static void reset_latched(void)
 {
     int p;
+    latch_off();
     FL.fx_latch = 0;
     FL.fx_held = 0;
     FL.fx_focus = 0;
     fx_apply();
     FL.mods_latch = 0;
     FL.mods_held = 0;
+    FL.moves_latch = 0;
+    FL.moves_held = 0;
     for (p = 0; p < FL_NPART; p++)
         FL.tr[p].oct = HOME_OCT[p];
     roll_period = 0;
@@ -2185,9 +2987,85 @@ static void reset_latched(void)
     chain_clear(1);
     say(FL_MSG_RESET);
 }
+/* ------------------------------------------------------------------ SPACE --- */
+/* the spaces PRESETS turns through: TIME REPEATS SIZE SHIMMER, TONE WOBBLE DUCK ROOM TONE */
+static const struct { const char *name; uint8_t v[FL_NSPACE]; } SPPRE[FL_NSPPRE] = {
+    {"AS MADE", {3, 5, 6, 0, 5, 0, 0, 5}},
+    {"SLAPBACK", {0, 1, 3, 0, 7, 0, 0, 6}},          /* one quick repeat, a small bright room: rockabilly, chip leads */
+    {"DUB", {3, 8, 6, 0, 2, 3, 4, 4}},               /* long dark repeats that dip under the lead */
+    {"TAPE", {2, 6, 4, 0, 3, 8, 2, 3}},              /* a worn tape echo: its repeats bend */
+    {"CATHEDRAL", {4, 3, 10, 2, 5, 0, 3, 6}},
+    {"SHIMMER", {5, 4, 8, 8, 6, 2, 5, 8}},           /* the room climbs in octaves behind the music */
+    {"UNDERWATER", {1, 7, 7, 0, 0, 10, 0, 0}},
+    {"CLEAR ARPS", {3, 4, 5, 0, 6, 0, 10, 6}},       /* the echo only in the gaps between the lead's notes */
+};
+const char *fl_seq_space_pre(int i) { return i >= 0 && i < FL_NSPPRE ? SPPRE[i].name : "OWN"; }
+static int space_is(int pre)
+{
+    int k;
+    for (k = 0; k < FL_NSPACE && FL.space[k] == SPPRE[pre].v[k]; k++)
+        ;
+    return k == FL_NSPACE;
+}
+int fl_seq_space_n(int k)
+{
+    return k < FL_NSPACE ? fl_eng_space_n(k) : k < FL_NSPACE + FL_NPART ? 11 : FL_SP_ROOMONLY + 1;
+}
+static void send_apply(int p)           /* a part's ECHO and ROOM sends (5: as the sound was made), ROOM ONLY */
+{
+    int e = FL.space[FL_NSPACE + p], r = FL.space[FL_NSPACE + FL_NPART + p];
+    fl_eng_send(p, 0, (float)e * (1.0f / FL_SP_SEND_HOME));
+    fl_eng_send(p, 1, r >= FL_SP_ROOMONLY ? 2.0f : (float)r * (1.0f / FL_SP_SEND_HOME));
+    fl_eng_dry(p, r >= FL_SP_ROOMONLY ? 0.0f : 1.0f);
+}
+static void space_apply(void)
+{
+    int k;
+    for (k = 0; k < FL_NSPACE; k++)
+        fl_eng_space(k, FL.space[k]);
+    for (k = 0; k < FL_NPART; k++)
+        send_apply(k);
+}
+static void sends_home(void)
+{
+    memset(FL.space + FL_NSPACE, FL_SP_SEND_HOME, 2 * FL_NPART);
+}
+static uint8_t sp_base;                  /* the preset the values were last chosen from (OWN is that one, changed) */
+static void space_named(void)           /* the preset the values are, or OWN */
+{
+    int k;
+    FL.space_pre = FL_NSPPRE;
+    for (k = 0; k < FL_NSPPRE; k++)
+        if (space_is(k))
+            FL.space_pre = (uint8_t)k;
+}
+static void space_set(int pre)
+{
+    memcpy(FL.space, SPPRE[pre].v, FL_NSPACE);
+    FL.space_pre = sp_base = (uint8_t)pre;
+    space_apply();
+}
+static void space_turn(int e, int d)    /* SPACE: SELECT the row of four, the knobs its values, PRESETS a space */
+{
+    if (e == FL_E_SELECT)
+        FL.space_row = (uint8_t)clampi(FL.space_row + d, 0, FL_NSPV / 4 - 1);
+    else if (e == FL_E_PRESET)           /* (from OWN, the first click either way: the preset it was made from) */
+        space_set(FL.space_pre >= FL_NSPPRE ? sp_base : clampi(FL.space_pre + (d > 0 ? 1 : -1), 0, FL_NSPPRE - 1));
+    else if (e >= FL_E_K1) {
+        int k = FL.space_row * 4 + (e - FL_E_K1);
+        FL.space[k] = (uint8_t)clampi(FL.space[k] + d, 0, fl_seq_space_n(k) - 1);
+        FL.space_k = (uint8_t)k;
+        if (k < FL_NSPACE) {
+            fl_eng_space(k, FL.space[k]);
+            space_named();
+        } else
+            send_apply((k - FL_NSPACE) % FL_NPART);
+    }
+}
 static void new_song(void)
 {
     int p;
+    band_offer = 0;                      /* (a new song is silent until something is put in it) */
     own();
     for (p = 0; p < FL_NPART; p++) {
         wipe(p, 1);
@@ -2208,6 +3086,9 @@ static void new_song(void)
     FL.prog = 0;
     FL.chain_n = 0;
     sval_home();
+    dice_home();                         /* (a new song improvises on nothing, and has the echo and room it came with) */
+    sends_home();
+    space_set(0);
     reset_latched();
     FL.edit = 0;
     say(FL_MSG_NEW);
@@ -2219,20 +3100,277 @@ static int nstyle(int part)
 /* the style page (ARP held): SELECT the style (OFF or BLOCK first), K1..K4 its values */
 int fl_seq_style_engine(int part)
 {
-    return part == FL_CHORDS || part == FL_LEAD ? fl_style_engine(part == FL_CHORDS, FL.tr[part].style) : FL_SE_NONE;
+    return part == FL_CHORDS || part == FL_LEAD ? seng(part == FL_CHORDS, FL.tr[part].style) : FL_SE_NONE;
 }
 const uint8_t *fl_seq_style_vals(int part) { return sval(part == FL_CHORDS, FL.tr[part].style); }
+/* the style page's picture: step i (0..15) of what the part's arpeggio style plays, as a place among *n notes (low to
+ * high), or -1 for a rest; SHAPES over its whole phrase */
+int fl_seq_style_step(int part, int i, int *n)
+{
+    int e = fl_seq_style_engine(part), semi, twice, k, idx;
+    const uint8_t *v = fl_seq_style_vals(part);
+    switch (e) {
+    case FL_SE_SHAPE: {
+        int32_t P = 16 << (v[2] > 2 ? 2 : v[2]);
+        *n = 8;
+        return fl_shape_pick(v[0], 8, (int32_t)i * P / 16, P, &semi, &twice);
+    }
+    case FL_SE_EUCLID:
+        *n = 8;
+        for (k = 0, idx = 0; k < i; k++)
+            idx += fl_euclid_hit(v[0] + 1, v[1] + 2, v[2], k);
+        return fl_euclid_hit(v[0] + 1, v[1] + 2, v[2], i) ? idx % 8 : -1;
+    case FL_SE_PATTERN: {
+        fl_cplay d;
+        int L = v[0] + 2, j = i % L;
+        uint32_t pl;
+        memset(&d, 0, sizeof d);
+        d.part = (uint8_t)part;
+        d.chords = part == FL_CHORDS;
+        d.style = FL.tr[part].style;
+        if (part == FL_LEAD && lp.on) {
+            d.n = lp.n;
+            memcpy(d.notes, lp.notes, sizeof d.notes);
+        }
+        pl = pat_lane(&d, L);
+        *n = 3 * (1 + (v[2] & 3));
+        if (v[3] && j && dice_hit(pl, 1, (uint32_t)j, (uint32_t)v[3] * 2621u))
+            return -1;
+        return fl_pattern_pick(dice_u16(pl, 0, (uint32_t)j), *n);
+    }
+    default:
+        *n = 4 * (1 + (v[2] & 3));
+        if (v[0] != FL_OR_WALK)
+            return fl_order_pick(v[0], *n, (uint32_t)i, (uint32_t)(i * 40503));
+        for (k = 1, idx = 0; k <= i; k++)
+            idx = fl_walk_step(idx, *n, dice_u16(0x57414Bu, 0, (uint32_t)k));
+        return idx;
+    }
+}
+int fl_seq_style_row(int part) { return FL_SE_ARPLIKE(fl_seq_style_engine(part)) ? FL.style_row : FL_ROW_VALUES; }
+
+/* ---- the user arps, U1..U8: the machine's (fl_seq.h), kept with ARP held and SAVE ---- */
+fl_uslot fl_bank[FL_NUSER];
+uint32_t fl_bank_gen;
+static uint8_t bank_next;               /* where an arp goes when all eight hold one: round from the first */
+static int umap(int k, int chords)      /* the style slot k plays on this part (-1: one this part has not) */
+{
+    const fl_uslot *u = &fl_bank[k];
+    int e;
+    if (!u->used)
+        return -1;
+    if (!u->chords == !chords)
+        return u->base;
+    e = fl_style_engine(u->chords, u->base);
+    switch (e) {                         /* (the four values mean the same on both parts: a style of the same kind) */
+    case FL_SE_ARP:
+        if (u->base == (u->chords ? FL_CS_CHIP : FL_LS_CHIP))
+            return chords ? FL_CS_CHIP : FL_LS_CHIP;
+        return chords ? FL_CS_ARP : FL_LS_ARP;
+    case FL_SE_SHAPE: return chords ? FL_CS_SHAPES : FL_LS_SHAPES;
+    case FL_SE_EUCLID: return chords ? FL_CS_EUCLID : FL_LS_EUCLID;
+    case FL_SE_PATTERN: return chords ? FL_CS_PATTERN : FL_LS_PATTERN;
+    default: return -1;                  /* (the strokes: the lead has none) */
+    }
+}
+static int uoffer(int chords, uint8_t *list)    /* the slots this part can play, in order */
+{
+    int k, n = 0;
+    for (k = 0; k < FL_NUSER; k++)
+        if (umap(k, chords) >= 0)
+            list[n++] = (uint8_t)k;
+    return n;
+}
+static void uslot_apply(int part, int k)        /* the song takes slot k: its own copy, with its rows and figure (the
+                                                   part's other styles keep theirs) */
+{
+    int ch = part == FL_CHORDS;
+    const fl_uslot *u = &fl_bank[k];
+    fl_ucopy *c = &FL.ust[ch][k];
+    c->base = (uint8_t)umap(k, ch);
+    c->len = u->len;
+    c->lane = u->lane;
+    memcpy(c->v, u->v, 4);
+    memcpy(c->row, u->row, sizeof c->row);
+    memcpy(c->semi, u->semi, 16);
+    memcpy(c->from, u->from, 16);
+    own();
+    FL.tr[part].style = (uint8_t)(FL_USTYLE + k);
+    mu_home(ch, FL_USTYLE + k);
+}
+/* ARP held, SAVE: the part's arp as it plays now into the slot it plays, or the first free one (all eight full: round
+ * from U1). PATTERN keeps its run (the dice it came from), MUTATE its figure; the song then plays that slot */
+static void keep_arp(void)
+{
+    int part = FL.part, ch = part == FL_CHORDS, st = FL.tr[part].style, k;
+    fl_uslot *u;
+    if ((part != FL_CHORDS && part != FL_LEAD) || seng(ch, st) == FL_SE_NONE) {
+        say(FL_MSG_ARPNOKEEP);
+        return;
+    }
+    if (ucopy(ch, st))
+        k = st - FL_USTYLE;
+    else {
+        for (k = 0; k < FL_NUSER && fl_bank[k].used; k++)
+            ;
+        if (k == FL_NUSER) {
+            k = bank_next;
+            bank_next = (uint8_t)((k + 1) % FL_NUSER);
+        }
+    }
+    u = &fl_bank[k];
+    u->used = 1;
+    u->chords = (uint8_t)ch;
+    u->base = (uint8_t)base_style(ch, st);
+    memcpy(u->v, sval(ch, st), 4);
+    memcpy(u->row[0], arow(ch, st, FL_ROW_FEEL), 4);
+    memcpy(u->row[1], arow(ch, st, FL_ROW_ECHO), 4);
+    u->len = 0;
+    u->lane = 0;
+    if (seng(ch, st) == FL_SE_PATTERN) {
+        fl_cplay d;
+        memset(&d, 0, sizeof d);
+        d.part = (uint8_t)part;
+        d.chords = (uint8_t)ch;
+        d.style = (uint8_t)st;
+        if (part == FL_LEAD && lp.on) {
+            d.n = lp.n;
+            memcpy(d.notes, lp.notes, sizeof d.notes);
+        }
+        u->len = (uint8_t)(u->v[0] + 2);
+        u->lane = pat_lane(&d, u->len);
+        if (!u->lane)
+            u->lane = 1;
+    }
+    if (mu[ch].st != st)                 /* MUTATE's figure as it has drifted to (in this style) */
+        mu_home(ch, st);
+    memcpy(u->semi, mu[ch].semi, 16);
+    memcpy(u->from, mu[ch].from, 16);
+    fl_bank_gen++;
+    uslot_apply(part, k);
+    FL.msg_fx = (uint8_t)k;
+    say(FL_MSG_ARPKEPT);
+}
+/* the bank as bytes: "UB", its version, the count, then each slot's 52 */
+int fl_seq_bank_save(uint8_t *b, int max)
+{
+    int k, n = 0;
+    if (max < FL_BANK_MAX)
+        return 0;
+    b[n++] = 'U'; b[n++] = 'B'; b[n++] = 1; b[n++] = FL_NUSER;
+    for (k = 0; k < FL_NUSER; k++) {
+        const fl_uslot *u = &fl_bank[k];
+        b[n++] = u->used; b[n++] = u->chords; b[n++] = u->base; b[n++] = u->len;
+        memcpy(b + n, u->v, 4);
+        n += 4;
+        memcpy(b + n, u->row, 8);
+        n += 8;
+        b[n++] = (uint8_t)u->lane; b[n++] = (uint8_t)(u->lane >> 8);
+        b[n++] = (uint8_t)(u->lane >> 16); b[n++] = (uint8_t)(u->lane >> 24);
+        memcpy(b + n, u->semi, 16);
+        n += 16;
+        memcpy(b + n, u->from, 16);
+        n += 16;
+    }
+    return n;
+}
+int fl_seq_bank_load(const uint8_t *b, int n)  /* (a slot that does not fit this version: empty) */
+{
+    int k, i, cnt;
+    if (n < 4 || b[0] != 'U' || b[1] != 'B' || b[2] != 1)
+        return 0;
+    cnt = b[3];
+    if (4 + cnt * 52 > n)
+        return 0;
+    memset(fl_bank, 0, sizeof fl_bank);
+    for (k = 0; k < cnt && k < FL_NUSER; k++) {
+        const uint8_t *s = b + 4 + k * 52;
+        fl_uslot *u = &fl_bank[k];
+        int ok = s[0] == 1 && s[1] <= 1 && s[2] < (s[1] ? FL_NCSTYLE : FL_NLSTYLE), e;
+        if (!ok)
+            continue;
+        e = fl_style_engine(s[1], s[2]);
+        ok &= e != FL_SE_NONE;           /* (BLOCK, OFF: no arp is kept as those) */
+        for (i = 0; i < 4; i++)
+            ok &= s[4 + i] < fl_style_n(e, i);
+        for (i = 0; i < 4; i++)
+            ok &= s[8 + i] < fl_row_n(FL_ROW_FEEL, i) && s[12 + i] < fl_row_n(FL_ROW_ECHO, i);
+        for (i = 0; i < 16; i++)
+            ok &= (int8_t)s[20 + i] >= -24 && (int8_t)s[20 + i] <= 24 && s[36 + i] < 16;
+        if (!ok)
+            continue;
+        u->used = 1;
+        u->chords = s[1];
+        u->base = s[2];
+        u->len = s[3];
+        memcpy(u->v, s + 4, 4);
+        memcpy(u->row, s + 8, 8);
+        u->lane = (uint32_t)s[16] | (uint32_t)s[17] << 8 | (uint32_t)s[18] << 16 | (uint32_t)s[19] << 24;
+        memcpy(u->semi, s + 20, 16);
+        memcpy(u->from, s + 36, 16);
+    }
+    return 1;
+}
+/* HOME held on the DICE page: not only the parts' IMPROVISE but every style's DICE and PATTERN's SPICE (the song's own
+ * kept arps too) and both parts' MUTATE, at 0: one press and nothing random is left (EUCLID's fourth knob is RATE) */
+static void dice_styles_off(void)
+{
+    int c, st;
+    for (c = 0; c < 2; c++) {
+        for (st = 0; st < FL_NSTYLE_MAX + FL_NUSER; st++) {
+            int s2 = st < FL_NSTYLE_MAX ? st : FL_USTYLE + st - FL_NSTYLE_MAX, e = seng(c, s2);
+            if (e == FL_SE_RHYTHM || e == FL_SE_ARP || e == FL_SE_SHAPE || e == FL_SE_PATTERN)
+                sval(c, s2)[3] = 0;
+        }
+        FL.arow[c][0][FL_AF_MUTATE] = 0;
+        for (st = 0; st < FL_NUSER; st++)
+            FL.ust[c][st].row[0][FL_AF_MUTATE] = 0;
+        mu_home(c, FL.tr[c ? FL_CHORDS : FL_LEAD].style);
+    }
+}
+static void style_pick(int d)           /* ARP held, SELECT: the machine's styles, then the kept arps this part can play */
+{
+    fl_track *T = &FL.tr[FL.part];
+    int ch = FL.part == FL_CHORDS, ns = nstyle(FL.part), nu = 0, to, i, k = -1;
+    uint8_t list[FL_NUSER];
+    if (FL.part == FL_CHORDS || FL.part == FL_LEAD) {
+        nu = uoffer(ch, list);
+        if (ucopy(ch, T->style))
+            k = T->style - FL_USTYLE;
+    }
+    if (k >= 0) {
+        int below = 0, on = 0;
+        for (i = 0; i < nu; i++) {
+            below += list[i] < k;
+            on |= list[i] == k;
+        }
+        to = ns + below + (on || d < 0 ? d : d - 1);    /* (a slot no longer offered: between its neighbours) */
+    } else
+        to = T->style + d;
+    to = clampi(to, 0, ns + nu - 1);
+    if (to >= ns) {
+        if (list[to - ns] != k)
+            uslot_apply(FL.part, list[to - ns]);
+    } else if (to != T->style || k >= 0) {
+        own();
+        T->style = (uint8_t)to;
+    }
+}
 static void style_turn(int e, int d)
 {
     fl_track *T = &FL.tr[FL.part];
-    int eng = fl_seq_style_engine(FL.part), k = e - FL_E_K1;
-    if (e == FL_E_SELECT) {
-        int st = clampi(T->style + d, 0, nstyle(FL.part) - 1);
-        if (st != T->style) {
-            own();
-            FL.tr[FL.part].style = (uint8_t)st;
-        }
+    int eng = fl_seq_style_engine(FL.part), k = e - FL_E_K1, row = fl_seq_style_row(FL.part);
+    if (e == FL_E_PRESET) {              /* the row of knobs: the style's own, FEEL, ECHO (the arpeggio's kin only) */
+        FL.style_row = (uint8_t)(FL_SE_ARPLIKE(eng) ? clampi(row + d, 0, FL_NROW - 1) : FL_ROW_VALUES);
+        say(FL_MSG_ROW);
+    } else if (e == FL_E_SELECT) {       /* (on any row: SELECT is the style) */
+        style_pick(d);
         say(FL_MSG_STYLE);
+    } else if (row != FL_ROW_VALUES) {
+        uint8_t *v = arow(FL.part == FL_CHORDS, T->style, row);
+        v[k] = (uint8_t)clampi(v[k] + d, 0, fl_row_n(row, k) - 1);
+        FL.msg_fx = (uint8_t)(k | row << 2);
+        say(FL_MSG_SVAL);
     } else if (eng != FL_SE_NONE) {
         uint8_t *v = sval(FL.part == FL_CHORDS, T->style);
         v[k] = (uint8_t)clampi(v[k] + d, 0, fl_style_n(eng, k) - 1);
@@ -2243,7 +3381,7 @@ static void style_turn(int e, int d)
 static void style_off(void)
 {
     fl_track *T = &FL.tr[FL.part];
-    if (FL.part == FL_CHORDS || FL.part == FL_LEAD)
+    if ((FL.part == FL_CHORDS || FL.part == FL_LEAD) && !ucopy(FL.part == FL_CHORDS, T->style))
         fl_style_home(FL.part == FL_CHORDS, T->style, sval(FL.part == FL_CHORDS, T->style));
     if (T->style) {
         own();
@@ -2302,6 +3440,10 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
         break;
     case FL_B_SAVE:                      /* a tap keeps (when it comes up), held opens the note editor */
         save_heard = heard;
+        if (bdown >> FL_B_ARP & 1u) {    /* ARP held: the arp, in a user slot */
+            bfired |= 1u << FL_B_ARP | 1u << FL_B_SAVE;
+            keep_arp();
+        }
         break;
     case FL_B_SEQ:
         FL.seq_held = 1;
@@ -2312,11 +3454,18 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
         if (bdown >> FL_B_ARP & 1u) {    /* ARP held: the part plays as it is played (its style off), and the style's
                                             values are as they came */
             bfired |= 1u << FL_B_ARP | 1u << FL_B_HOME;
-            style_off();
+            if (fl_seq_style_row(FL.part) != FL_ROW_VALUES) {    /* on FEEL or ECHO: that row as it came */
+                int ch = FL.part == FL_CHORDS;
+                fl_row_home(FL.style_row, arow(ch, FL.tr[FL.part].style, FL.style_row));
+                if (FL.style_row == FL_ROW_FEEL)
+                    mu_home(ch, FL.tr[FL.part].style);
+                say(FL_MSG_ROWHOME);
+            } else
+                style_off();
         }
         break;
-    case FL_B_GLO:                       /* the main page, SETUP, DICE, and round again */
-        FL.setup = (uint8_t)((FL.setup + 1) % 3);
+    case FL_B_GLO:                       /* the main page, SETUP, DICE, SPACE, and round again */
+        FL.setup = (uint8_t)((FL.setup + 1) % 4);
         break;
     case FL_B_OCTDN:
     case FL_B_OCTUP:
@@ -2327,6 +3476,22 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
     default:
         break;
     }
+}
+static void mute_flip(int p)            /* a part asleep, or awake again (its button again; the DAW's mute) */
+{
+    fl_track *T = &FL.tr[p];
+    own();
+    T->mute ^= 1;
+    if (T->mute) {
+        if (p == FL_CHORDS) {
+            chord_end(1);
+            chord_end(2);
+        }
+        fl_eng_release(p, 1);            /* asleep: its long notes do not sing on */
+        fl_eng_release(p, 2);
+    }
+    if (p == FL.part)                    /* (the message tells of the chosen part; the DAW may mute another) */
+        say(FL_MSG_MUTE);
 }
 static void btn_up(int b, uint32_t ms, int32_t heard)
 {
@@ -2362,20 +3527,8 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
             sec_press &= ~(1u << b);
             break;
         }
-        if (!fired && !(sel_new >> b & 1u)) {    /* the chosen part's button again: asleep, awake */
-            own();
-            T = &FL.tr[b - FL_B_SEL];
-            T->mute ^= 1;
-            if (T->mute) {
-                if (b - FL_B_SEL == FL_CHORDS) {
-                    chord_end(1);
-                    chord_end(2);
-                }
-                fl_eng_release(b - FL_B_SEL, 1);         /* asleep: its long notes do not sing on */
-                fl_eng_release(b - FL_B_SEL, 2);
-            }
-            say(FL_MSG_MUTE);
-        }
+        if (!fired && !(sel_new >> b & 1u))      /* the chosen part's button again: asleep, awake */
+            mute_flip(b - FL_B_SEL);
         break;
     case FL_B_REC:
         if (!fired) {
@@ -2395,10 +3548,17 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
         }
         break;
     case FL_B_ARP:
-        if (!fired) {
+        if (!fired && FL.part == FL_LEAD && lead_on() && lk_keys) {      /* with the lead's keys held: they stay on
+                                                                            after they are let go (again: no more) */
+            if (FL.latch)
+                latch_off();
+            else
+                FL.latch = 1;
+            say(FL.latch ? FL_MSG_KEYSLATCH : FL_MSG_UNLATCH);
+        } else if (!fired) {
             own();
             T = &FL.tr[FL.part];
-            T->style = (uint8_t)((T->style + 1) % nstyle(FL.part));
+            T->style = (uint8_t)((base_style(FL.part == FL_CHORDS, T->style) + 1) % nstyle(FL.part));
             say(FL_MSG_STYLE);
         }
         break;
@@ -2446,9 +3606,15 @@ static void holds(uint32_t now, int32_t heard)
             wipe(b - FL_B_SEL, 0);
         } else if (b == FL_B_ARP && t >= 300u) {     /* ARP held a moment: its page (letting it go is not a tap) */
             bfired |= 1u << b;
+        } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 3) {  /* SPACE: the echo and room as they came */
+            bfired |= 1u << b;
+            sends_home();
+            space_set(0);
+            say(FL_MSG_SPACENEW);
         } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 2) {  /* DICE: every part plays its loop as played */
             bfired |= 1u << b;
             memset(FL.imp, 0, sizeof FL.imp);
+            dice_styles_off();
             say(FL_MSG_ASPLAYED);
         } else if (b == FL_B_HOME && t >= 2000u && !FL.setup) {   /* (on SETUP, HOME is BACK only: a long press
                                                              * there must not wipe the song) */
@@ -2461,7 +3627,9 @@ static void holds(uint32_t now, int32_t heard)
                     fx_home(k);
                 fx_apply();
                 say(FL_MSG_FXNEW);
-            } else
+            } else if (FL.last_song && !fl_seq_has_loops())
+                FL.want_last = 1;        /* a song with nothing in it: the one kept from before, back (the app's) */
+            else
                 new_song();
         }
     }
@@ -2511,7 +3679,13 @@ static void set_change(int row, int d)
     case FL_SET_KEY: FL.key = (uint8_t)(((FL.key + d) % 12 + 12) % 12); break;
     case FL_SET_SCALE: FL.scale = (uint8_t)clampi(FL.scale + d, 0, FL_NSCALE - 1); break;
     case FL_SET_METER: meter_set(FL.meter + d); break;
-    case FL_SET_KEYS: FL.in_key = (uint8_t)(d < 0); break;
+    case FL_SET_KEYS: {                  /* IN KEY, CHORD, PIANO from the left */
+        static const uint8_t PLACE[3] = {2, 0, 1}, VAL[3] = {1, 2, 0};
+        FL.in_key = VAL[clampi(PLACE[FL.in_key % 3] + (d < 0 ? -1 : 1), 0, 2)];
+        if (FL.in_key != 2)
+            FL.moves_held = FL.moves_latch = 0;
+        break;
+    }
     case FL_SET_QUANT: FL.quant = (uint8_t)clampi(FL.quant + d, 0, 3); break;
     case FL_SET_COUNT: FL.countin = (uint8_t)clampi(FL.countin + d, 0, 2); break;
     case FL_SET_LOOP: FL.loop_len = (uint8_t)clampi(FL.loop_len + d, 0, FL_NLOOP - 1); break;
@@ -2563,7 +3737,7 @@ static void ed_hear(const fl_ev *e)       /* the chosen note, sounded once */
         for (i = 0; i < m; i++)
             fl_eng_note_on(FL_CHORDS, top_fold(n[i]), 0.7f, 3, (int)gate(240));
     } else
-        fl_eng_note_on(part, top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)), 0.8f, 3, (int)gate(240));
+        fl_eng_note_on(part, top_fold(map_key(e->note)), 0.8f, 3, (int)gate(240));
 }
 static void ed_pick_near(void)            /* the note nearest the playhead, or the first */
 {
@@ -2658,7 +3832,7 @@ static void edit_turn(int e, int d)
         else if (FL.part == FL_CHORDS)
             v.note = (uint8_t)((v.note & 0xF0u) | (unsigned)clampi((v.note & 15) + d, 0, 15));
         else
-            v.note = (uint8_t)clampi(v.note + d, 24, 108);
+            v.note = (uint8_t)((v.note & FRAME_FLAT) | (unsigned)clampi((v.note & 127) + d, 24, 108));
         ed_hear(&v);
         break;
     default:
@@ -2773,7 +3947,7 @@ const char *fl_seq_edit_value(int k, char *buf)
             put(buf, c.name);
             return buf;
         }
-        n = fl_map_note(e->note, FL.key, FL.scale, FL.in_key);
+        n = map_key(e->note);
         d = put(d, NN[n % 12]);
         putn(d, n / 12 - 1);
         return buf;
@@ -2813,13 +3987,17 @@ static void turn(int e, int d)
         fx_apply();
         return;
     }
-    if ((bdown >> FL_B_ARP & 1u) && !FL.setup && (e == FL_E_SELECT || e >= FL_E_K1)) {   /* ARP held: the style */
+    if ((bdown >> FL_B_ARP & 1u) && !FL.setup && e != FL_E_ALGO) {   /* ARP held: the style, PRESET its rows */
         bfired |= 1u << FL_B_ARP;        /* (letting it go is not a tap) */
         style_turn(e, d);
         return;
     }
     if (FL.edit && !FL.setup && !FL.fx_layer && e >= FL_E_K1) {    /* the note editor: the knobs are the note's */
         edit_turn(e, d);
+        return;
+    }
+    if (FL.setup == 3) {
+        space_turn(e, d);
         return;
     }
     if (FL.setup == 2) {                 /* DICE: the rows, and the four knobs the four parts' IMPROVISE */
@@ -2915,11 +4093,23 @@ static void lights(void)
                     d |= 1u << k;
             }
         }
-    } else {                             /* BASS, LEAD: the chord's root bright, its other notes, then what fits beside them */
+    } else {                             /* BASS, LEAD: the chord's root bright, its other notes, then what fits beside them
+                                            (KEYS = CHORD: the black keys are moves, lit as the chords' changes are) */
         uint16_t root, tones, safe;
         fl_guide(FL.chord_on ? &FL.chord : 0, FL.key, FL.scale, &root, &tones, &safe);
         for (k = 0; k < FL_NKEY; k++) {
-            int pc = fl_map_note(clampi(FL_KEY0 + k + 12 * FL.tr[part].oct, 0, 127), FL.key, FL.scale, FL.in_key) % 12;
+            int pc;
+            if (FL.in_key == 2 && WI[k] < 0) {
+                unsigned bit = 1u << black_i(k);
+                if (FL.moves_latch & bit)
+                    b |= 1u << k;
+                else if (FL.moves_held & bit)
+                    m |= 1u << k;
+                else
+                    d |= 1u << k;
+                continue;
+            }
+            pc = map_key(clampi(FL_KEY0 + k + 12 * FL.tr[part].oct, 0, 127)) % 12;
             if (root >> pc & 1u)
                 b |= 1u << k;
             else if (tones >> pc & 1u)
@@ -2961,7 +4151,7 @@ static void lights(void)
         bb |= 1u << FL_B_GLO;
     else
         bd |= 1u << FL_B_GLO;
-    if (FL.fx_latch || FL.mods_latch)
+    if (FL.fx_latch || FL.mods_latch || FL.moves_latch)
         bb |= 1u << FL_B_HOME;
     else
         bd |= 1u << FL_B_HOME;
@@ -3055,6 +4245,17 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
 }
 
 /* ------------------------------------------------------------ for the view --- */
+int fl_seq_has_loops(void)
+{
+    int s, p;
+    for (s = 0; s < FL_NSEC; s++)
+        for (p = 0; p < FL_NPART; p++) {
+            const fl_track *T = &sec_tr[s][p];
+            if ((FL.sec_own >> s & 1u) && (T->bars || (T->rec == 2 && notes_of(T))))
+                return 1;
+        }
+    return 0;
+}
 int fl_seq_stage(int part)
 {
     const fl_track *T = &FL.tr[part];
@@ -3088,6 +4289,17 @@ int fl_seq_countin(void)
 const char *fl_seq_style_name(int part)
 {
     int s = FL.tr[part].style;
+    if ((part == FL_CHORDS || part == FL_LEAD) && ucopy(part == FL_CHORDS, s)) {      /* "U3 PATTERN" */
+        static char nm[2][16];
+        char *d = nm[part == FL_CHORDS];
+        const char *b = part == FL_CHORDS ? fl_cstyle_name(base_style(1, s)) : fl_lstyle_name(base_style(0, s));
+        int i = 3;
+        d[0] = 'U'; d[1] = (char)('1' + s - FL_USTYLE); d[2] = ' ';
+        while (*b && i < 15)
+            d[i++] = *b++;
+        d[i] = 0;
+        return d;
+    }
     switch (part) {
     case FL_DRUMS: return fl_beat_get(s)->name;
     case FL_BASS: return fl_line_get(s)->name;
@@ -3121,12 +4333,17 @@ static char *putn(char *d, int v)
 }
 const char *fl_seq_set_name(int row)
 {
-    static const char *const N[FL_NSET + FL_NDICE] = {"KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP",
-                                                      "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
-                                                      "ROLL", "HOLD", "RETURN"};
-    return N[row < 0 || row >= FL_NSET + FL_NDICE ? 0 : row];
+    static const char *const N[FL_NSET + FL_NDICE + FL_NSPV] = {
+        "KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
+        "ROLL", "HOLD", "RETURN",
+        "ECHO TIME", "REPEATS", "ROOM SIZE", "SHIMMER", "ECHO TONE", "WOBBLE", "DUCK", "ROOM TONE",
+        "DRUMS ECHO", "BASS ECHO", "CHORDS ECHO", "LEAD ECHO", "DRUMS ROOM", "BASS ROOM", "CHORDS ROOM", "LEAD ROOM"};
+    return N[row < 0 || row >= FL_NSET + FL_NDICE + FL_NSPV ? 0 : row];
 }
-int fl_seq_row(void) { return FL.setup == 2 ? FL_NSET + FL.dice_row : FL.setup_row; }
+int fl_seq_row(void)
+{
+    return FL.setup == 3 ? FL_NSET + FL_NDICE + FL.space_k : FL.setup == 2 ? FL_NSET + FL.dice_row : FL.setup_row;
+}
 const char *fl_seq_set_value(int row, char *buf)
 {
     static const char *const Q[4] = {"OFF", "1/32", "1/16", "1/8"};
@@ -3134,6 +4351,15 @@ const char *fl_seq_set_value(int row, char *buf)
     static const char *const K[3] = {"OFF", "AUTO", "ON"};
     static const char *const H[3] = {"1 TIME ROUND", "2 TIMES ROUND", "4 TIMES ROUND"};
     static const char *const R[4] = {"EVERY 2ND", "EVERY 4TH", "EVERY 8TH", "NEVER"};
+    if (row >= FL_NSET + FL_NDICE + FL_NSPACE && row < FL_NSET + FL_NDICE + FL_NSPV) {    /* a part's send */
+        int v = FL.space[row - FL_NSET - FL_NDICE];
+        if (!v || v == FL_SP_SEND_HOME || v >= FL_SP_ROOMONLY)
+            return !v ? "OFF" : v == FL_SP_SEND_HOME ? "AS MADE" : "ROOM ONLY";
+        putn(buf, v);
+        return buf;
+    }
+    if (row >= FL_NSET + FL_NDICE && row < FL_NSET + FL_NDICE + FL_NSPACE)
+        return fl_eng_space_val(row - FL_NSET - FL_NDICE, FL.space[row - FL_NSET - FL_NDICE], buf);
     switch (row) {
     case FL_NSET + FL_DICE_ROLL: putn(buf, FL.dice); return buf;
     case FL_NSET + FL_DICE_HOLD: return H[FL.hold % 3];
@@ -3141,7 +4367,7 @@ const char *fl_seq_set_value(int row, char *buf)
     case FL_SET_KEY: return fl_key_name(FL.key);
     case FL_SET_SCALE: return fl_scale_name(FL.scale);
     case FL_SET_METER: return fl_meter_get(FL.meter)->name;
-    case FL_SET_KEYS: return FL.in_key ? "IN KEY" : "PIANO";
+    case FL_SET_KEYS: return FL.in_key == 2 ? "CHORD" : FL.in_key ? "IN KEY" : "PIANO";
     case FL_SET_QUANT: return Q[FL.quant & 3];
     case FL_SET_COUNT: return C[FL.countin > 2 ? 2 : FL.countin];
     case FL_SET_LOOP: {
@@ -3177,11 +4403,18 @@ const char *fl_seq_msg_text(char *buf)
             put(d, fl_style_word(fl_seq_style_engine(p), 0, fl_seq_style_vals(p)[0], w));
         }
         return buf;
-    case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4" */
-        int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, v = fl_seq_style_vals(p)[k];
+    case FL_MSG_ROW: d = put(buf, fl_row_name(fl_seq_style_row(p))); put(d, " KNOBS"); return buf;
+    case FL_MSG_ROWHOME: d = put(buf, fl_row_name(FL.style_row)); put(d, " AS IT CAME"); return buf;
+    case FL_MSG_KEYSLATCH: return "KEYS STAY ON";
+    case FL_MSG_LASTBACK: return "LAST SONG BACK";
+    case FL_MSG_BAND: return "THE BAND PLAYS";
+    case FL_MSG_UNLATCH: return "KEYS LET GO";
+    case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
+        int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;
+        int v = row ? fl_seq_row_vals(p, row)[k] : fl_seq_style_vals(p)[k];
         char w[12];
-        const char *wd = fl_style_word(e, k, v, w);
-        d = put(buf, fl_style_knob(e, k));
+        const char *wd = row ? fl_row_word(row, k, v, w) : fl_style_word(e, k, v, w);
+        d = put(buf, row ? fl_row_knob(row, k) : fl_style_knob(e, k));
         d = put(d, " ");
         if (wd)
             put(d, wd);
@@ -3247,6 +4480,10 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_PARTY: return "HAT PARTY!";
     case FL_MSG_MUTE: return FL.tr[p].mute ? "ASLEEP" : "AWAKE";
     case FL_MSG_LATCH: return "STAYS ON";
+    case FL_MSG_MOVE: return fl_move_name(FL.msg_fx);
+    case FL_MSG_SPACENEW: return "SPACE AS MADE";
+    case FL_MSG_ARPKEPT: d = put(buf, "KEPT IN U"); d[0] = (char)('1' + (FL.msg_fx & 7)); d[1] = 0; return buf;
+    case FL_MSG_ARPNOKEEP: return "NO ARP TO KEEP";
     case FL_MSG_NOUNDO: return "NOTHING THERE";
     case FL_MSG_LOOP: d = putn(buf, FL.tr[p].bars); put(d, " BAR LOOP"); return buf;
     case FL_MSG_SAVED: return "SONG SAVED";
@@ -3360,13 +4597,16 @@ int fl_seq_save(uint8_t *b, int max)
             n += loop_save(&sec_tr[s][p], b + n);
         }
     }
-    {                                    /* each sound's own knobs ("KN", from 1.6): those not as the sound was made */
+    {                                    /* each sound's own knobs ("KN", from 1.6): those not as the sound was made;
+                                            not the sound that plays, whose knobs are above (and read from there:
+                                            kept here too, in steps of 1/254, the song came back a step off and was
+                                            written again) */
         int at = n + 2, cnt = 0, i2;
         uint8_t k4[FL_NKNOB];
         b[n++] = 'K'; b[n++] = 'N'; b[n++] = 0;
         for (p = 0; p < FL_NPART; p++)
             for (i2 = 0; i2 < fl_eng_npatch(p) && i2 < FL_KMEM; i2++)
-                if (fl_eng_knob_mem(p, i2, k4)) {
+                if (i2 != fl_eng_patch_now(p) && fl_eng_knob_mem(p, i2, k4)) {
                     b[n++] = (uint8_t)p; b[n++] = (uint8_t)i2;
                     for (k = 0; k < FL_NKNOB; k++)
                         b[n++] = k4[k];
@@ -3389,6 +4629,51 @@ int fl_seq_save(uint8_t *b, int max)
     for (s = 0; s < FL_NLSTYLE; s++)
         for (k = 0; k < 4; k++)
             b[n++] = FL.sval[0][s][k];
+    b[n++] = 'A'; b[n++] = 'X';                         /* the FEEL and ECHO rows ("AX", from the experimental 1.9) */
+    memcpy(b + n, FL.arow, 16);
+    n += 16;
+    b[n++] = 'S'; b[n++] = 'P'; b[n++] = FL_NSPV;       /* SPACE ("SP", its count: a later one may keep more) */
+    memcpy(b + n, FL.space, FL_NSPV);
+    n += FL_NSPV;
+    b[n++] = 'U'; b[n++] = 'S'; b[n++] = FL_NUSER;      /* the user arps as the song keeps them, and MUTATE's figures */
+    for (p = 0; p < 2; p++)
+        for (k = 0; k < FL_NUSER; k++) {
+            const fl_ucopy *u = &FL.ust[p][k];
+            b[n++] = u->base; b[n++] = u->len;
+            memcpy(b + n, u->v, 4);
+            n += 4;
+            b[n++] = (uint8_t)u->lane; b[n++] = (uint8_t)(u->lane >> 8);
+            b[n++] = (uint8_t)(u->lane >> 16); b[n++] = (uint8_t)(u->lane >> 24);
+        }
+    for (p = 0; p < 2; p++) {            /* (the figure of the kept arp each part plays, for a version that keeps one
+                                            figure a part: nothing moved on the machine's styles) */
+        const fl_ucopy *u = ucopy(p, FL.tr[p ? FL_CHORDS : FL_LEAD].style);
+        for (k = 0; k < 16; k++) {
+            b[n + p * 16 + k] = (uint8_t)(u ? u->semi[k] : 0);
+            b[n + 32 + p * 16 + k] = (uint8_t)(u ? u->from[k] : k);
+        }
+    }
+    n += 64;
+    {                                    /* each kept arp's own rows and figure ("UR", from 1.9): the copies the song
+                                            has, each its part and slot (a byte) and 40 */
+        int at = n + 2, cnt = 0;
+        b[n++] = 'U'; b[n++] = 'R'; b[n++] = 0;
+        for (p = 0; p < 2; p++)
+            for (k = 0; k < FL_NUSER; k++) {
+                const fl_ucopy *u = &FL.ust[p][k];
+                if (!ucopy_ok(p, u))
+                    continue;
+                b[n++] = (uint8_t)(p << 3 | k);
+                memcpy(b + n, u->row, 8);
+                n += 8;
+                memcpy(b + n, u->semi, 16);
+                n += 16;
+                memcpy(b + n, u->from, 16);
+                n += 16;
+                cnt++;
+            }
+        b[at] = (uint8_t)cnt;
+    }
     return n;
 }
 /* a style's values as a song has them (any that does not fit: as it comes) */
@@ -3425,14 +4710,50 @@ static void style_old(void)
             sval(0, FL_LS_ARP)[1] = l == 1 ? 1 : 3;
     }
 }
+static void ucopy_load(int c, int k, const uint8_t *b)    /* a user arp as a song keeps it (one that does not fit: none) */
+{
+    fl_ucopy *u = &FL.ust[c][k];
+    int e, i;
+    if (b[0] >= (c ? FL_NCSTYLE : FL_NLSTYLE))
+        return;
+    e = fl_style_engine(c, b[0]);
+    if (e == FL_SE_NONE)                 /* (BLOCK, OFF: no arp is kept as those) */
+        return;
+    for (i = 0; i < 4; i++)
+        if (b[2 + i] >= fl_style_n(e, i))
+            return;
+    u->base = b[0];
+    u->len = b[1];
+    memcpy(u->v, b + 2, 4);
+    u->lane = (uint32_t)b[6] | (uint32_t)b[7] << 8 | (uint32_t)b[8] << 16 | (uint32_t)b[9] << 24;
+}
+static void urow_load(fl_ucopy *u, const uint8_t *b)    /* a kept arp's own rows and figure (any that does not fit:
+                                                           as the song had them before) */
+{
+    int k, ok = 1;
+    for (k = 0; k < 4; k++)
+        ok &= b[k] < fl_row_n(FL_ROW_FEEL, k) && b[4 + k] < fl_row_n(FL_ROW_ECHO, k);
+    for (k = 0; k < 16; k++)
+        ok &= (int8_t)b[8 + k] >= -24 && (int8_t)b[8 + k] <= 24 && b[24 + k] < 16;
+    if (!ok)
+        return;
+    memcpy(u->row, b, 8);
+    memcpy(u->semi, b + 8, 16);
+    memcpy(u->from, b + 24, 16);
+}
+static int style_ok(int p, int st)      /* a track's style a song may have: the machine's, or a user arp (CHORDS, LEAD) */
+{
+    return st < nstyle(p) || ((p == FL_CHORDS || p == FL_LEAD) && st >= FL_USTYLE && st < FL_USTYLE + FL_NUSER);
+}
 int fl_seq_load(const uint8_t *b, int len)
 {
     int p, i, k, n = 0, s, got, styles = 0;
     if (len < 15 || b[0] != 'F' || b[1] != 'L' || b[2] != 'S' || b[3] != '1')
         return 0;
+    band_offer = 0;                      /* (a song of one's own: no band) */
     n = 4;
     FL.tempo = b[n++];
-    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n++] != 0;
+    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n] > 2 ? 1 : b[n]; n++;
     FL.meter = (uint8_t)((b[n] >> 4) < FL_NMETER ? b[n] >> 4 : 0);       /* (before the loops: their length is in its bars) */
     meter_apply();
     FL.quant = b[n++] & 3;
@@ -3448,6 +4769,9 @@ int fl_seq_load(const uint8_t *b, int len)
     FL.party = 1;
     dice_home();                         /* (a song from before 1.7: its loops as played) */
     sval_home();
+    memcpy(FL.space, SPPRE[0].v, FL_NSPACE);     /* (one from before SPACE: the echo and room it was made with) */
+    sends_home();
+    FL.space_pre = sp_base = 0;
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
     FL.sec = 0;
@@ -3467,7 +4791,7 @@ int fl_seq_load(const uint8_t *b, int len)
         fl_eng_level(p, (float)FL.level[p] * (1.0f / 32.0f));
         T->mute = b[n++] != 0;
         T->style = b[n++];
-        if (T->style >= nstyle(p))
+        if (!style_ok(p, T->style))
             T->style = 0;
         T->oct = (int8_t)b[n++];
         if (T->oct < -3 || T->oct > 3)
@@ -3509,7 +4833,8 @@ int fl_seq_load(const uint8_t *b, int len)
                 if (n + 5 > len)
                     return 0;
                 T->mute = b[n++] != 0;
-                T->style = b[n++] < nstyle(p) ? b[n - 1] : 0;
+                T->style = style_ok(p, b[n]) ? b[n] : 0;
+                n++;
                 T->oct = sec_tr[first][p].oct;
                 got = loop_load(T, b + n, len - n);
                 if (got < 0)
@@ -3556,12 +4881,68 @@ int fl_seq_load(const uint8_t *b, int len)
                         if (i < FL_NLSTYLE)
                             sval_put(0, i, b + n);
                     styles = 1;
+                    if (n + 18 <= len && b[n] == 'A' && b[n + 1] == 'X') {
+                        int c, r;
+                        n += 2;
+                        for (c = 0; c < 2; c++)
+                            for (r = 0; r < 2; r++)
+                                for (k = 0; k < 4; k++, n++)
+                                    if (b[n] < fl_row_n(r ? FL_ROW_ECHO : FL_ROW_FEEL, k))
+                                        FL.arow[c][r][k] = b[n];
+                        if (n + 3 <= len && b[n] == 'S' && b[n + 1] == 'P' && n + 3 + b[n + 2] <= len) {
+                            int ns = b[n + 2];
+                            n += 3;
+                            for (k = 0; k < ns; k++, n++)
+                                if (k < FL_NSPV && b[n] < fl_seq_space_n(k))
+                                    FL.space[k] = b[n];
+                            space_named();
+                            sp_base = FL.space_pre < FL_NSPPRE ? FL.space_pre : 0;
+                            if (n + 3 <= len && b[n] == 'U' && b[n + 1] == 'S' &&
+                                n + 3 + 2 * b[n + 2] * 10 + 64 <= len) {
+                                int nu = b[n + 2], c;
+                                n += 3;
+                                for (c = 0; c < 2; c++)
+                                    for (k = 0; k < nu; k++, n += 10)
+                                        if (k < FL_NUSER)
+                                            ucopy_load(c, k, b + n);
+                                for (c = 0; c < 2; c++)    /* (a song from before "UR": one figure and one
+                                                              pair of rows a part, every kept arp's) */
+                                    for (i = 0; i < FL_NUSER; i++) {
+                                        fl_ucopy *u = &FL.ust[c][i];
+                                        memcpy(u->row, FL.arow[c], sizeof u->row);
+                                        for (k = 0; k < 16; k++) {
+                                            int8_t sm = (int8_t)b[n + c * 16 + k];
+                                            uint8_t fr = b[n + 32 + c * 16 + k];
+                                            u->semi[k] = (int8_t)(sm >= -24 && sm <= 24 ? sm : 0);
+                                            u->from[k] = fr < 16 ? fr : (uint8_t)k;
+                                        }
+                                    }
+                                n += 64;
+                                if (n + 3 <= len && b[n] == 'U' && b[n + 1] == 'R' && n + 3 + b[n + 2] * 41 <= len) {
+                                    nu = b[n + 2];
+                                    n += 3;
+                                    for (i = 0; i < nu; i++, n += 41)
+                                        if (b[n] < 2 * FL_NUSER)
+                                            urow_load(&FL.ust[b[n] >> 3][b[n] & 7], b + n + 1);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+    space_apply();
     if (!styles)
         style_old();
+    for (s = 0; s < FL_NSEC; s++)        /* a kept arp the song has no copy of (one cut short): the style off */
+        for (p = FL_CHORDS; p <= FL_LEAD; p++) {
+            const fl_ucopy *u = ucopy(p == FL_CHORDS, sec_tr[s][p].style);
+            if (u && !ucopy_ok(p == FL_CHORDS, u))
+                sec_tr[s][p].style = 0;
+        }
+    mu_home(0, FL.tr[FL_LEAD].style);
+    mu_home(1, FL.tr[FL_CHORDS].style);
     fx_apply();
     tempo_apply();
     fl_eng_click_level((float)FL.click_lvl * 0.1f);
@@ -3572,10 +4953,18 @@ void fl_seq_init(void)
 {
     int p, k;
     memset(&FL, 0, sizeof FL);
+    band_offer = 0;
     dice_home();
     sval_home();
+    sends_home();
+    space_set(0);
     memset(&lp, 0, sizeof lp);
     lk_n = ll_n = 0;
+    lk_keys = 0;
+    eq_n = 0;
+    memset(mv, 0, sizeof mv);
+    for (p = 0; p < FL_NPART; p++)
+        last_note[p] = -1;
     wander_sig = 0xFFFFFFFFu;
     imp_steps = 0;
     imp_asks = IMP_ASKS;
@@ -3614,7 +5003,9 @@ void fl_seq_init(void)
     FL.prog_step = -1;
     clk_acc = 0;
     free_tick = 0;
-    bdown = bfired = sel_new = 0;
+    bfired = bdown;                      /* (a button still down, as when HOME brought the last song back: its letting
+                                            go is not a tap) */
+    sel_new = 0;
     chord_key = roll_key = -1;
     roll_period = pads = 0;
     prog_playing = -1;
@@ -3628,4 +5019,27 @@ void fl_seq_init(void)
     memset(drum_t, 0, sizeof drum_t);
     tempo_apply();
     fl_eng_click_level(0.6f);
+}
+
+/* (VIBE 2.5.0) the DAW's parameters: a value set from outside, as its knob or button would have set it */
+void fl_seq_set_level(int p, int v)
+{
+    FL.level[p] = (uint8_t)clampi(v, 0, 32);
+    fl_eng_level(p, (float)FL.level[p] * (1.0f / 32.0f));
+}
+void fl_seq_set_mute(int p, int on)
+{
+    if (!FL.tr[p].mute != !on)
+        mute_flip(p);
+}
+void fl_seq_set_space(int k, int v)
+{
+    if (k < 0 || k >= FL_NSPV)
+        return;
+    FL.space[k] = (uint8_t)clampi(v, 0, fl_seq_space_n(k) - 1);
+    if (k < FL_NSPACE) {
+        fl_eng_space(k, FL.space[k]);
+        space_named();
+    } else
+        send_apply((k - FL_NSPACE) % FL_NPART);
 }

@@ -107,6 +107,52 @@ static double loud_of(const int32_t *b, int from, int to)
     }
     return sqrt(best / w);
 }
+#define ET_PI 3.14159265358979323846
+/* a bass's loudness as the ear has it: a riff in the bass lines' own register (A1 to A2), 120 BPM, ITU-R BS.1770
+ * K-weighted, LUFS (as test/bass_cal.c, which sets each bass's level and its harmonics for small speakers) */
+typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biq;
+static double biq_run(biq *q, double x)
+{
+    double y = q->b0 * x + q->z1;
+    q->z1 = q->b1 * x - q->a1 * y + q->z2;
+    q->z2 = q->b2 * x - q->a2 * y;
+    return y;
+}
+static double bass_lufs(int idx)
+{
+    static const int L[16] = {33, 33, 45, 33, 40, 40, 43, 45, 38, 38, 50, 38, 36, 36, 43, 44};
+    int st, six = FL_SR / 8, at = 0, n = FL_SR * 4, i, c;
+    double A = pow(10, 3.99984 / 40), w = 2 * ET_PI * 1681.97 / FL_SR, al = sin(w) / (2 * 0.7071752), cw = cos(w), a0;
+    double acc = 0;
+    biq sh[2] = {{0}}, hp[2] = {{0}};
+    a0 = (A + 1) - (A - 1) * cw + 2 * sqrt(A) * al;
+    sh[0].b0 = A * ((A + 1) + (A - 1) * cw + 2 * sqrt(A) * al) / a0;
+    sh[0].b1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0;
+    sh[0].b2 = A * ((A + 1) + (A - 1) * cw - 2 * sqrt(A) * al) / a0;
+    sh[0].a1 = 2 * ((A - 1) - (A + 1) * cw) / a0;
+    sh[0].a2 = ((A + 1) - (A - 1) * cw - 2 * sqrt(A) * al) / a0;
+    w = 2 * ET_PI * 38.135 / FL_SR; al = sin(w) / (2 * 0.5003); cw = cos(w); a0 = 1 + al;
+    hp[0].b0 = (1 + cw) / 2 / a0; hp[0].b1 = -(1 + cw) / a0; hp[0].b2 = (1 + cw) / 2 / a0;
+    hp[0].a1 = -2 * cw / a0; hp[0].a2 = (1 - al) / a0;
+    sh[1] = sh[0];
+    hp[1] = hp[0];
+    fl_eng_init();
+    fl_eng_patch(FL_BASS, idx);
+    fl_eng_tempo(120.0f);
+    for (st = 0; st < 32; st++) {
+        fl_eng_sync((float)(st % 16) * 0.25f);
+        if (st % 2 == 0) fl_eng_note_on(FL_BASS, L[st / 2], 0.85f, 0, six * 3 / 2);
+        render(buf + 2 * at, six);
+        at += six;
+    }
+    render(buf + 2 * at, n - at);
+    for (i = 0; i < n; i++)
+        for (c = 0; c < 2; c++) {
+            double x = biq_run(&hp[c], biq_run(&sh[c], buf[2 * i + c] / 8388608.0));
+            acc += x * x;
+        }
+    return acc > 0 ? -0.691 + 10 * log10(acc / n) : -99;
+}
 static double db(double x);
 static void check(int ok, const char *what, const char *name, double got, double limit)
 {
@@ -309,6 +355,7 @@ int main(int argc, char **argv)
     static const int NOTE[4] = {0, 45, 57, 69};
     /* how loud each part's sounds are meant to be alone, dB (one bass or lead note, a chord of four), and each drum's peak */
     static const double TARGET[4] = {0, -12.0, -17.0, -16.0};   /* (the bass 3 dB up in 1.6: Evan found it too quiet) */
+    const double BASS_LUFS = -11.3;      /* (1.9) the bass by its riff's LUFS instead: bass_lufs() */
     static const double DTARGET[FL_NDRUM] = {-8, -8, -8, -9, -12, -17, -17, -18, -10, -10, -10, -14, -13, -12, -13, -10};
     FILE *cal = getenv("FL_CAL") ? fopen(getenv("FL_CAL"), "w") : 0;
     int part, i, k;
@@ -391,20 +438,35 @@ int main(int argc, char **argv)
                    db(s.rms), s.dc, s.step, tail / (double)FL_SR, loud);
             snprintf(name, sizeof name, "%s-%02d-%s", PN[part], i, fl_eng_patch_name(part, i));
             wav(dir, name, buf, FL_SR * 3);
-            if (cal)
-                fprintf(cal, "P %d %d %.3f\n", part, i, TARGET[part] - loud);
+            if (part != FL_BASS) {
+                if (cal)
+                    fprintf(cal, "P %d %d %.3f\n", part, i, TARGET[part] - loud);
+                check(fabs(loud - TARGET[part]) < 1.5, "loudness, dB", name, loud, TARGET[part]);
+            }
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
-            check(fabs(loud - TARGET[part]) < 1.5, "loudness, dB", name, loud, TARGET[part]);
             check(fabs(s.dc) < 0.02, "dc", name, s.dc, 0.02);
             check(t.peak < 0.001, "sound 4 s after the keys are let go", name, t.peak, 0.001);
             check(fl_eng_voices() == 0, "voices left on", name, fl_eng_voices(), 0);
+            if (part == FL_BASS) {
+                double lu = bass_lufs(i);
+                if (cal)
+                    fprintf(cal, "P %d %d %.3f\n", part, i, BASS_LUFS - lu);
+                check(fabs(lu - BASS_LUFS) < 1.0, "riff loudness, LUFS", name, lu, BASS_LUFS);
+            }
         }
 
     /* ---- every drum of every kit ---- */
     for (i = 0; i < fl_eng_npatch(FL_DRUMS); i++) {
-        int n = 0, d;
+        int n = 0, d, sampled = 0;
+        char kn[32];
         fl_eng_init();
         fl_eng_patch(FL_DRUMS, i);
+        for (d = 0; d < FL_NDRUM; d++)
+            sampled |= fl_eng_drum_sampled(d);
+        snprintf(kn, sizeof kn, "%s", fl_eng_patch_name(FL_DRUMS, i));
+        for (d = 0; kn[d]; d++)
+            if (kn[d] == ' ')
+                kn[d] = '_';
         printf("kit %-10s", fl_eng_patch_name(FL_DRUMS, i));
         for (d = 0; d < FL_NDRUM; d++) {
             stat s;
@@ -413,9 +475,10 @@ int main(int argc, char **argv)
             s = measure(buf, n, n + FL_SR * 3 / 4);
             printf(" %s %.0f", fl_eng_drum_name(d), db(s.peak));
             snprintf(name, sizeof name, "kit %d %s", i, fl_eng_drum_name(d));
-            if (cal && (i == 0 || i == 2 || i == 4))
-                fprintf(cal, "D %d %d %.3f\n", i, d, DTARGET[d] - db(s.peak));
-            if (i == 0 || i == 2 || i == 4)      /* the other two kits are the first two retuned and crushed */
+            /* kits 1 and 3 are 0 and 2 retuned and crushed; a sampled kit's other slots are its synth kit's drums */
+            if (cal && i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
+                fprintf(cal, "D %d %d %.3f %s\n", i, d, DTARGET[d] - db(s.peak), kn);
+            if (i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
                 check(fabs(db(s.peak) - DTARGET[d]) < 1.5, "peak, dB", name, db(s.peak), DTARGET[d]);
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             n += FL_SR * 3 / 4;
@@ -646,7 +709,7 @@ int main(int argc, char **argv)
     {
         const int S = FL_SR;
         double c;
-#define SLIDE_AT(x) (((x) + 0.5f) / 6.0f)                           /* SLIDE's knob: OFF SCOOP LEGATO STEPS FALL ALWAYS */
+#define SLIDE_AT(x) (((x) + 0.02f) / 5.99f)  /* SLIDE: OFF SCOOP LEGATO STEPS FALL ALWAYS (each at its quick left edge) */
         fl_eng_init();
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
         check(!strcmp(fl_eng_knob_name(FL_LEAD, 0), "VIB WAIT"), "KNOB 1 is VIB WAIT", "HERO knobs", 0, 0);
@@ -738,6 +801,126 @@ int main(int argc, char **argv)
         fl_eng_all_off(FL_LEAD);
         render(buf, S);
 #undef SLIDE_AT
+    }
+
+    /* ---- the echo's TIME as it is heard: a short lead note into the echo alone, one repeat, where it lands. Each
+     * time the line can hold (1.48 s) lands on its beat; a longer one is never shorter than the time before it ---- */
+    {
+        static const int TEMPO[4] = {40, 60, 120, 240};
+        static const double BEATS[6] = {0.25, 1.0 / 3.0, 0.5, 0.75, 1.0, 1.5};
+        static double ref[2048];         /* the note itself, from its start */
+        int ti, v, bad = 0, off = 0;
+        double late = 0, worst = 0;
+        for (v = -1; v < 6 * 4; v++) {
+            int at = 0, tv = v < 0 ? 0 : v % 6, lag, n = 0;
+            double best = 0, want;
+            ti = v < 0 ? 3 : v / 6;
+            fl_eng_init();
+            fl_eng_tempo((float)TEMPO[ti]);
+            fl_eng_space(FL_SP_TIME, tv);
+            fl_eng_space(FL_SP_REPEATS, 0);
+            fl_eng_send(FL_LEAD, 0, v < 0 ? 0.0f : 2.0f);
+            fl_eng_send(FL_LEAD, 1, 0.0f);
+            fl_eng_dry(FL_LEAD, v < 0 ? 1.0f : 0.0f);      /* (v -1: the note itself) */
+            render(buf, FL_SR);             /* (a second for its time to settle) */
+            fl_eng_note_on(FL_LEAD, 84, 1.0f, 1, 300);
+            render(buf, FL_SR * 5 / 2);
+            for (i = 0; i < FL_SR * 5 / 2; i++)
+                if (fabs((double)buf[2 * i]) > best) {
+                    best = fabs((double)buf[2 * i]);
+                    at = i;
+                }
+            if (v < 0) {
+                for (i = 0; i < 2048; i++)
+                    ref[i] = buf[2 * i] / 8388608.0;
+                off = at;
+                continue;
+            }
+            best = -1e30;                /* where the repeat matches the note best (its loudest sample alone can be
+                                            any cycle of it) */
+            for (lag = at - off - 441; lag <= at - off + 441; lag++) {
+                double c = 0;
+                if (lag < 0 || lag + 2048 > FL_SR * 5 / 2)
+                    continue;
+                for (i = 0; i < 2048; i++)
+                    c += ref[i] * (buf[2 * (lag + i)] / 8388608.0);
+                if (c > best) {
+                    best = c;
+                    n = lag;
+                }
+            }
+            want = BEATS[tv] * 60.0 / TEMPO[ti] * FL_SR;
+            if (want < FL_SR * 1.48 && fabs(n - want) > FL_SR * 0.002)    /* (a cycle of the note either way) */
+                bad++;
+            if (fabs(n - want) > fabs(worst) && want < FL_SR * 1.48)
+                worst = n - want;
+            if (tv && n < late - FL_SR / 1000)
+                bad++;
+            late = n;
+        }
+        printf("echo: every TIME the line holds lands on its beat (worst %+.2f ms), and none is shorter than the one before\n",
+               worst * 1000.0 / FL_SR);
+        check(!bad, "TIMEs off their beat, or shorter than the one before", "echo", bad, 0);
+    }
+
+    /* ---- the room always dies away: every part played loud into it (level and room send at the top) for ten
+     * seconds, then nothing. SIZE 0 to 10 with SHIMMER 10, every ROOM TONE, SHIMMER 9 (it used to ring a minute),
+     * and WASH locked at its biggest (a room bigger than SIZE 10) at each of its TONEs ---- */
+    {
+        static const int CHD[4][3] = {{60, 64, 67}, {57, 60, 64}, {65, 69, 72}, {67, 71, 74}};
+        double worst = 0, worst_space = 0, plain = 0;
+        int c;
+        for (c = 0; c < 18; c++) {
+            int size = c < 11 ? c : 10, shim = c == 13 ? 9 : c == 17 ? 0 : 10, rt = c == 11 ? 0 : c == 12 || c >= 14 ? 5 : 10;
+            int wash = c >= 14 && c < 17 ? 1 + (c - 14) * 16 : c == 17 ? 17 : 0, t, p;   /* (c 17: WASH without SHIMMER) */
+            double last = 0;
+            fl_eng_init();
+            fl_eng_tempo(120.0f);
+            fl_eng_space(FL_SP_SIZE, size);
+            fl_eng_space(FL_SP_SHIMMER, shim);
+            fl_eng_space(FL_SP_RTONE, rt);
+            for (p = 0; p < FL_NPART; p++) {
+                fl_eng_level(p, 1.0f);
+                fl_eng_send(p, 1, 2.0f);
+            }
+            if (wash) {
+                fl_eng_fx_par(FL_FX_WASH, 0, 32);
+                fl_eng_fx_par(FL_FX_WASH, 1, 32);
+                fl_eng_fx_par(FL_FX_WASH, 2, wash - 1);
+                fl_eng_fx(FL_FX_WASH, 1);
+            }
+            for (t = 0; t < 40; t++) {
+                const int *ch = CHD[(t / 4) & 3];
+                for (k = 0; k < 3; k++)
+                    fl_eng_note_on(FL_CHORDS, ch[k], 1.0f, 1, FL_SR / 5);
+                fl_eng_note_on(FL_LEAD, ch[t % 3] + 12 + (t & 4 ? 7 : 0), 1.0f, 1, FL_SR / 6);
+                fl_eng_note_on(FL_BASS, ch[0] - 24, 1.0f, 1, FL_SR / 6);
+                fl_eng_drum(t & 1 ? 2 : 0, 1.0f);
+                fl_eng_drum(4 + (t & 1), 1.0f);
+                render(buf, FL_SR / 4);
+            }
+            fl_eng_all_off(-1);
+            for (t = 0; t < 70; t++) {   /* 35 s after: the end of the last half second above -60 dBFS */
+                double pk = 0;
+                render(buf, FL_SR / 2);
+                for (i = 0; i < FL_SR; i++)
+                    if (fabs(buf[i] / 8388608.0) > pk)
+                        pk = fabs(buf[i] / 8388608.0);
+                if (db(pk) > -60.0)
+                    last = 0.5 * (t + 1);
+            }
+            if (c == 17)
+                plain = last;
+            else if (last > worst)
+                worst = last;
+            if (!wash && last > worst_space)
+                worst_space = last;
+            check(last <= 30.0, "seconds until it is under -60 dBFS after loud playing", wash ? "the room, WASH locked" : "the room",
+                  last, 30.0);
+        }
+        printf("the room after ten seconds played as loud as it goes: under -60 dBFS within %.1f s at any SIZE and SHIMMER, "
+               "%.1f s with WASH locked at its biggest (%.1f s without SHIMMER)\n", worst_space, worst, plain);
+        check(worst_space <= 10.0, "seconds until SPACE's biggest room with SHIMMER is under -60 dBFS", "the room", worst_space, 10.0);
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
