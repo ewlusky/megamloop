@@ -256,8 +256,8 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | SLIDE | how a note slides: off, a scoop up into every note, a slide only when notes overlap, the same in half steps, a fall when let go, or a slide into every note |
 | BRIGHT | the operators that bend the sound: softer to brighter |
 | PUNCH | the attack: each note starts with a snap of pitch and level, from soft to a kick-drum thump (drums: the hits stand out of the ring) |
-| PLUCK | how the FM's brightness moves: held steady, as made, then snapping shut after each attack |
-| FAT | the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus |
+| PLUCK | how the FM's brightness moves: held steady, as made, then snapping shut after each attack (a sound already held: as made at the left) |
+| FAT | the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus (a sound already pure: as made at the left) |
 | CHIP LFO | the chip's own LFO, as the Mega Drive's: a vibrato that grows, then a wobbling tone, then a fast growl |
 | GRIT | the Mega Drive's DAC: clean as a later model, the first model's crunch on quiet notes, then fewer bits |
 | TIMBRE | the bending operator's multiple, a whole step at a time: hollow, as made, then bell and metal |
@@ -1058,6 +1058,7 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
 | `tools/device_calls.py` | the firmware's sources call nothing of the C library but memset and memcpy, which is all the FM-1 has |
 | `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
+| `test/tail_check.c` | every sound ends cleanly with every knob anywhere: nothing held up after the sound's own release and then cut off, no voice cut dead, none that hangs on; a voice taken while it still sounds starts without a click |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
 | `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
