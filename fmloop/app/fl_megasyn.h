@@ -13,6 +13,10 @@ static const uint8_t OPN_B6[FL_OPN_BYTES] = {0, 7, 6, 1, 30, 26, 8, 5, 7, 2, 3, 
 static const uint8_t OPN_B7[FL_OPN_BYTES] = {6, 6, 4, 6, 20, 7, 1, 21, 8, 4, 0, 6, 2, 17, 26, 1, 15, 8, 3, 0, 4, 3, 19, 26, 1, 12, 8, 3, 0, 2, 5, 19, 26, 1, 15, 8, 3, 2};   /* Batman/Revenge of the Joker - 08 - Stage 4 ~Snowy Night~/ROT.6.syx */
 static const uint8_t OPN_B8[FL_OPN_BYTES] = {2, 7, 2, 0, 37, 31, 4, 0, 5, 1, 1, 24, 3, 47, 31, 9, 1, 2, 1, 1, 6, 6, 37, 31, 4, 3, 6, 1, 1, 2, 3, 10, 31, 10, 5, 8, 2, 1};   /* Streets of Rage 2/Beta - Walking Bottom/BWB.9.syx */
 static const uint8_t OPN_B9[FL_OPN_BYTES] = {2, 6, 2, 0, 35, 31, 5, 2, 1, 1, 1, 26, 3, 45, 25, 5, 2, 1, 1, 2, 6, 6, 38, 31, 5, 2, 1, 1, 1, 2, 3, 15, 20, 7, 2, 2, 7, 2};   /* Sonic the Hedgehog 2/07 - Aquatic Ruin Zone/ARZ.4.syx */
+static const uint8_t OPN_B10[FL_OPN_BYTES] = {4, 7, 1, 3, 0, 31, 0, 0, 0, 0, 0, 1, 3, 23, 31, 22, 0, 10, 15, 0, 1, 3, 10, 28, 15, 4, 10, 15, 0, 1, 3, 12, 23, 16, 22, 12, 9, 0};   /* Batman/02 - Introduction (VGM rip, the game's own registers) */
+static const uint8_t OPN_B11[FL_OPN_BYTES] = {0, 4, 4, 0, 32, 31, 16, 15, 0, 5, 2, 2, 6, 43, 24, 10, 8, 0, 5, 3, 1, 3, 20, 28, 4, 8, 0, 11, 3, 1, 3, 4, 31, 4, 8, 6, 11, 3};   /* Shinobi III/25 - Ground Zero (VGM rip, the game's own registers) */
+static const uint8_t OPN_B12[FL_OPN_BYTES] = {0, 3, 14, 6, 42, 30, 13, 0, 6, 3, 2, 1, 6, 34, 28, 8, 0, 6, 3, 3, 1, 6, 16, 28, 4, 3, 6, 3, 0, 2, 6, 17, 28, 1, 5, 6, 2, 2};   /* Sparkster/07 - Stage 1-1, 1-3 (VGM rip, the game's own registers) */
+static const uint8_t OPN_B13[FL_OPN_BYTES] = {3, 7, 2, 6, 20, 31, 4, 15, 7, 0, 3, 2, 3, 25, 31, 12, 11, 7, 0, 2, 1, 0, 39, 31, 14, 13, 7, 0, 1, 2, 6, 7, 31, 8, 5, 7, 0, 2};   /* Ristar - The Shooting Star/03 - Round 1-1 - Shooting Ristar (VGM rip, the game's own registers) */
 static const uint8_t OPN_C0[FL_OPN_BYTES] = {2, 7, 2, 3, 29, 25, 10, 0, 5, 1, 1, 10, 3, 15, 25, 11, 0, 8, 5, 1, 2, 6, 48, 28, 13, 0, 7, 2, 1, 2, 3, 10, 14, 4, 0, 6, 0, 1};   /* Streets of Rage 2/Back to the Industry/BTT.2.syx */
 static const uint8_t OPN_C1[FL_OPN_BYTES] = {2, 3, 4, 3, 18, 31, 22, 7, 8, 12, 3, 2, 2, 35, 26, 17, 16, 8, 15, 1, 2, 3, 21, 31, 9, 0, 8, 15, 1, 2, 3, 10, 31, 10, 23, 12, 5, 1};   /* Shinobi III/06 - Shinobi Walk/S_W.1.syx */
 static const uint8_t OPN_C2[FL_OPN_BYTES] = {3, 7, 10, 0, 30, 20, 2, 2, 11, 2, 0, 8, 3, 40, 15, 10, 2, 9, 2, 0, 4, 6, 46, 20, 2, 2, 9, 2, 0, 2, 3, 24, 8, 6, 7, 13, 2, 0};   /* Batman/03 - Stage 1 ~Gotham City Streets 1~/SGC.8.syx */
@@ -35,16 +39,20 @@ static const uint8_t OPN_L8[FL_OPN_BYTES] = {6, 6, 2, 0, 14, 28, 5, 1, 7, 0, 0, 
 static const uint8_t OPN_L9[FL_OPN_BYTES] = {2, 7, 2, 3, 24, 13, 9, 1, 2, 5, 2, 2, 3, 34, 7, 0, 2, 2, 0, 0, 2, 3, 24, 7, 0, 2, 2, 0, 0, 4, 3, 18, 18, 3, 0, 8, 2, 1};   /* Shinobi III/02 - Ninja Soul/N_S.2.syx */
 
 #define FL_MEGASYN_BASSES \
-    {.name = "WILY BASS", .wa = W_OPN, .opn = OPN_B0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .level = 1.717f, .kr = K4(BRIGHT, PLUCK, WEIGHT, GRIT)}, \
-    {.name = "VANIA PLUCK", .wa = W_OPN, .opn = OPN_B1, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .echo = 0.08f, .pres = 1.26f, .level = 3.736f, .kr = K4(LENGTH, BRIGHT, TIMBRE, VARY)}, \
-    {.name = "X3 BASS", .wa = W_OPN, .opn = OPN_B2, .ratio = 1, .sus = 1, .fb = 0.125f, .vib_rate = 5.8f, .level = 4.396f, .kr = K4(BRIGHT, FEEDBACK, LENGTH, PLUCK)}, \
+    {.name = "WILY BASS", .wa = W_OPN, .opn = OPN_B0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .level = 1.715f, .kr = K4(BRIGHT, PLUCK, SLIDE, GRIT)}, \
+    {.name = "VANIA PLUCK", .wa = W_OPN, .opn = OPN_B1, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .echo = 0.08f, .pres = 1.26f, .level = 3.743f, .kr = K4(LENGTH, BRIGHT, TIMBRE, VARY)}, \
+    {.name = "X3 BASS", .wa = W_OPN, .opn = OPN_B2, .ratio = 1, .sus = 1, .fb = 0.125f, .vib_rate = 5.8f, .level = 4.395f, .kr = K4(BRIGHT, FEEDBACK, LENGTH, PLUCK)}, \
     {.name = "GUNSTAR BUZZ", .wa = W_OPN, .opn = OPN_B3, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.194f, .kr = K4(FEEDBACK, BRIGHT, PLUCK, GRIT)}, \
-    {.name = "MOTAVIA POP", .wa = W_OPN, .opn = OPN_B4, .ratio = 1, .sus = 1, .fb = 0.0625f, .vib_rate = 5.8f, .level = 2.282f, .kr = K4(BRIGHT, LENGTH, FEEDBACK, PLUCK)}, \
-    {.name = "THUNDER WAH", .wa = W_OPN, .opn = OPN_B5, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .pres = 1.15f, .level = 1.885f, .kr = K4(BRIGHT, LFO, PLUCK, DRIVE)}, \
+    {.name = "MOTAVIA POP", .wa = W_OPN, .opn = OPN_B4, .ratio = 1, .sus = 1, .fb = 0.0625f, .vib_rate = 5.8f, .level = 2.281f, .kr = K4(BRIGHT, LENGTH, FEEDBACK, PLUCK)}, \
+    {.name = "THUNDER WAH", .wa = W_OPN, .opn = OPN_B5, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .pres = 1.15f, .level = 1.890f, .kr = K4(BRIGHT, LFO, PLUCK, DRIVE)}, \
     {.name = "NINJA BASS", .wa = W_OPN, .opn = OPN_B6, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(SCOOP), .glide = 0.03f, .level = 5.288f, .kr = K4(BRIGHT, FEEDBACK, PUNCH, TIMBRE)}, \
     {.name = "GOTHAM BASS", .wa = W_OPN, .opn = OPN_B7, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .wob = 0.155f, .level = 1.200f, .kr = K4(BRIGHT, LFO, LENGTH, PUNCH)}, \
     {.name = "STREETS BASS", .wa = W_OPN, .opn = OPN_B8, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.035f, .level = 1.140f, .kr = K4(BRIGHT, PUNCH, LENGTH, GRIT)}, \
-    {.name = "AQUATIC BASS", .wa = W_OPN, .opn = OPN_B9, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.574f, .kr = K4(BRIGHT, LENGTH, WEIGHT, LFO)}
+    {.name = "AQUATIC BASS", .wa = W_OPN, .opn = OPN_B9, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.574f, .kr = K4(BRIGHT, LENGTH, WEIGHT, LFO)}, \
+    {.name = "JOKER BASS", .wa = W_OPN, .opn = OPN_B10, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .level = 2.959f, .kr = K4(BRIGHT, LFO, PLUCK, GRIT)}, \
+    {.name = "SHINOBI BASS", .wa = W_OPN, .opn = OPN_B11, .ratio = 1, .sus = 1, .fb = 0.25f, .vib_rate = 5.8f, .pres = 0.68f, .level = 0.722f, .kr = K4(BRIGHT, PLUCK, TIMBRE, PUNCH)}, \
+    {.name = "SPARK BASS", .wa = W_OPN, .opn = OPN_B12, .ratio = 1, .sus = 1, .fb = 0.125f, .vib_rate = 5.8f, .level = 1.749f, .kr = K4(BRIGHT, LENGTH, PLUCK, LFO)}, \
+    {.name = "RISTAR BASS", .wa = W_OPN, .opn = OPN_B13, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .pres = 1.03f, .level = 1.023f, .kr = K4(BRIGHT, PLUCK, GRIT, VARY)}
 
 #define FL_MEGASYN_CHORDS \
     {.name = "STREETS PAD", .wa = W_OPN, .opn = OPN_C0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.45f, .verb = 0.32f, .level = 0.245f, .kr = K4(BRIGHT, PLUCK, MOTION, FAT)}, \
