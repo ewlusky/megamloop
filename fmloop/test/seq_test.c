@@ -140,7 +140,7 @@ static int pre21(const uint8_t *b, int n)
 /* the song's length as the experimental 1.9 first wrote it: without SPACE ("SP") either */
 static int pre20(const uint8_t *b, int n)
 {
-    int j = pre21(b, n) - (3 + FL_NSPACE);
+    int j = pre21(b, n) - (3 + FL_NSPV);
     return j >= 0 && b[j] == 'S' && b[j + 1] == 'P' ? j : -1;
 }
 /* the song's length as 1.8 wrote it: without the FEEL and ECHO rows ("AX") that the experimental 1.9 adds at the end */
@@ -2775,7 +2775,7 @@ static void t_exp_space(void)
        FL.space[FL_SP_TONE], 0);
     is("DUCK at its top", fl_seq_set_value(fl_seq_row(), buf), "10");
     turn(FL_E_SELECT, 5);
-    ok(FL.space_row == 1, "SELECT has two rows", FL.space_row, 1);
+    ok(FL.space_row == 3, "SELECT has four rows", FL.space_row, 3);
     turn(FL_E_SELECT, -5);
     turn(FL_E_K1, -20);
     is("TIME at its shortest: a sixteenth", fl_seq_set_value(fl_seq_row(), buf), "1/16");
@@ -2802,7 +2802,7 @@ static void t_exp_space(void)
     fresh();
     ok(fl_seq_load(song, n) == n, "a song with TAPE", 0, 0);
     is("comes back as TAPE", fl_seq_space_pre(FL.space_pre), "TAPE");
-    ok(fl_seq_load(song, pre20(song, n)) > 0, "the same song without SPACE (the experimental 1.9's)", pre20(song, n), pre21(song, n) - 3 - FL_NSPACE);
+    ok(fl_seq_load(song, pre20(song, n)) > 0, "the same song without SPACE (the experimental 1.9's)", pre20(song, n), pre21(song, n) - 3 - FL_NSPV);
     is("has the space it was made with", fl_seq_space_pre(FL.space_pre), "AS MADE");
 
     /* HOME held two seconds on SPACE: as made, and the page stays; HOME: back to the main page */
@@ -2816,6 +2816,68 @@ static void t_exp_space(void)
     tap(FL_B_HOME);
     ok(FL.setup == 0, "HOME: the main page", FL.setup, 0);
     is("the space stays as chosen", fl_seq_space_pre(FL.space_pre), "SLAPBACK");
+
+    /* the sends: SELECT's third row is each part's ECHO, its fourth each part's ROOM, ROOM ONLY at the top */
+    fresh();
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    ok(fl_eng_send_now(FL_LEAD, 0) == 1.0f && fl_eng_send_now(FL_DRUMS, 1) == 1.0f, "a new song: every send as the sound was made",
+       (long)(fl_eng_send_now(FL_LEAD, 0) * 100), 100);
+    turn(FL_E_SELECT, 2);
+    ok(FL.space_row == 2, "SELECT twice: ECHO SENDS", FL.space_row, 2);
+    turn(FL_E_K1, -5);
+    is("K1: the drums' echo", fl_seq_set_name(fl_seq_row()), "DRUMS ECHO");
+    is("off", fl_seq_set_value(fl_seq_row(), buf), "OFF");
+    ok(fl_eng_send_now(FL_DRUMS, 0) == 0.0f, "and the engine sends the drums nowhere", (long)(fl_eng_send_now(FL_DRUMS, 0) * 100), 0);
+    turn(FL_E_K4, 5);
+    near("K4: the lead's echo, twice as made", (long)(fl_eng_send_now(FL_LEAD, 0) * 100), 200, 1);
+    turn(FL_E_SELECT, 1);
+    turn(FL_E_K4, 20);
+    is("ROOM SENDS, K4 to the top: ROOM ONLY", fl_seq_set_value(fl_seq_row(), buf), "ROOM ONLY");
+    turn(FL_E_K3, -1);
+    is("K3: the chords' room, under as made", fl_seq_set_value(fl_seq_row(), buf), "4");
+    turn(FL_E_SELECT, 5);
+    ok(FL.space_row == 3, "and stops at the fourth", FL.space_row, 3);
+    turn(FL_E_PRESET, 4);
+    ok(FL.space[FL_NSPACE + FL_DRUMS] == 0 && FL.space[FL_NSPACE + FL_NPART + FL_LEAD] == FL_SP_ROOMONLY,
+       "PRESETS changes the space, not the sends", FL.space[FL_NSPACE + FL_DRUMS], 0);
+    is("and the space keeps its name", fl_seq_space_pre(FL.space_pre), "SLAPBACK");
+    n = fl_seq_save(song, (int)sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.space[FL_NSPACE + FL_NPART + FL_LEAD] == FL_SP_ROOMONLY && fl_eng_send_now(FL_LEAD, 1) == 2.0f &&
+       fl_eng_send_now(FL_DRUMS, 0) == 0.0f, "the song keeps its sends, and plays them", FL.space[FL_NSPACE + FL_NPART + FL_LEAD],
+       FL_SP_ROOMONLY);
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    hold(FL_B_HOME, 2100);
+    ok(FL.space[FL_NSPACE + FL_DRUMS] == FL_SP_SEND_HOME && FL.space[FL_NSPACE + FL_NPART + FL_LEAD] == FL_SP_SEND_HOME &&
+       fl_eng_send_now(FL_LEAD, 1) == 1.0f, "HOME held: the sends as made too", FL.space[FL_NSPACE + FL_DRUMS], FL_SP_SEND_HOME);
+    {                                    /* ROOM ONLY: the note itself is gone, its room stays */
+        double early[2], late[2];
+        int r, b, i2;
+        for (r = 0; r < 2; r++) {
+            fresh();
+            tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+            turn(FL_E_SELECT, 3);
+            if (r)
+                turn(FL_E_K4, 20);
+            early[r] = late[r] = 0;
+            fl_eng_note_on(FL_LEAD, 72, 1.0f, 0, FL_SR / 4);
+            for (b = 0; b < (int)(0.2 * FL_SR / BLOCK); b++) {
+                block();
+                for (i2 = 0; i2 < BLOCK; i2++)
+                    early[r] += (double)out[2 * i2] * out[2 * i2];
+            }
+            run_ms(400);
+            for (b = 0; b < (int)(0.6 * FL_SR / BLOCK); b++) {
+                block();
+                for (i2 = 0; i2 < BLOCK; i2++)
+                    late[r] += (double)out[2 * i2] * out[2 * i2];
+            }
+        }
+        printf("  ROOM ONLY: the first 0.2 s at %.1f %% of as made, the tail (0.6 to 1.2 s) at %.0f %%\n", 100 * early[1] / early[0],
+               100 * late[1] / late[0]);
+        ok(early[1] < early[0] * 0.25, "ROOM ONLY: the note itself gone (the first 0.2 s under a quarter)", (long)(100 * early[1] / early[0]), 25);
+        ok(late[1] > late[0], "and its room louder than as made", (long)(100 * late[1] / late[0]), 100);
+    }
 
     /* what it sounds like: the room's tail after a note, small and big */
     {

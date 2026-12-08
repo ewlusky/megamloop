@@ -467,12 +467,12 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup == 3) {                 /* SPACE: the space, and its eight settings */
+    if (FL.setup == 3) {                 /* SPACE: the space, its eight settings, the parts' sends */
         int k;
-        char buf[8];
+        char buf[16];
         fa_ts(t, "SPACE ");
         fa_ts(t, fl_seq_space_pre(FL.space_pre));
-        for (k = 0; k < FL_NSPACE; k++) {
+        for (k = 0; k < FL_NSPV; k++) {
             fa_ts(t, k ? ", " : ". ");
             fa_ts(t, fl_seq_set_name(FL_NSET + FL_NDICE + k));
             fa_ts(t, " ");

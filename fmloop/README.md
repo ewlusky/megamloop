@@ -772,13 +772,13 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| KNOB 1 |  | TIME / TONE | row one: the echo's TIME, a sixteenth to a dotted quarter. Row two: the echo's TONE, dark (0) to bright (10); each repeat darker by as much |
-| KNOB 2 |  | REPEATS / WOBBLE | row one: how many times the echo comes back, from once to nearly for ever. Row two: WOBBLE, the repeats bend in pitch like a worn tape (OFF to 10) |
-| KNOB 3 |  | SIZE / DUCK | row one: the room's SIZE, a booth to a cathedral. Row two: DUCK, the echo dips while the lead plays and swells up in its gaps (OFF to 10) |
-| KNOB 4 |  | SHIMMER / ROOM TONE | row one: SHIMMER, the room's tail climbs an octave and again (OFF to 10). Row two: the room's TONE, a dark hall (0) to a bright plate (10) |
-| SELECT |  | ROW | row one (ECHO AND ROOM) or row two (TONE AND MOTION) |
+| KNOB 1 |  | TIME / TONE / DRUMS | row one: the echo's TIME, a sixteenth to a dotted quarter. Row two: the echo's TONE, dark (0) to bright (10); each repeat darker by as much. Rows three and four: the drums' ECHO and ROOM sends |
+| KNOB 2 |  | REPEATS / WOBBLE / BASS | row one: how many times the echo comes back, from once to nearly for ever. Row two: WOBBLE, the repeats bend in pitch like a worn tape (OFF to 10). Rows three and four: the bass's sends |
+| KNOB 3 |  | SIZE / DUCK / CHORDS | row one: the room's SIZE, a booth to a cathedral. Row two: DUCK, the echo dips while the lead plays and swells up in its gaps (OFF to 10). Rows three and four: the chords' sends |
+| KNOB 4 |  | SHIMMER / ROOM TONE / LEAD | row one: SHIMMER, the room's tail climbs an octave and again (OFF to 10). Row two: the room's TONE, a dark hall (0) to a bright plate (10). Rows three and four: the lead's sends |
+| SELECT |  | ROW | ECHO AND ROOM, TONE AND MOTION, ECHO SENDS or ROOM SENDS. A send is how much of the part goes to the echo or the room: OFF to 10, AS MADE in the middle (as the sound was made). At the top of ROOM, ROOM ONLY: the part's own sound goes and only its room (and its echo) is heard, so an arpeggio becomes a wash of chords |
 | PRESETS |  | SPACE | eight spaces: AS MADE, SLAPBACK, DUB, TAPE, CATHEDRAL, SHIMMER, UNDERWATER, CLEAR ARPS. A space with a knob turned is OWN, and PRESETS from OWN goes back to the space it came from |
-| HOME held |  | AS MADE | held two seconds: the echo and room as a new song has them |
+| HOME held |  | AS MADE | held two seconds: the echo, the room and every send as a new song has them |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -848,14 +848,22 @@ dice that depend only on the song, ROLL, the part, the variation and the note: n
 
 ## The SPACE page (GLO a third time): the echo and the room
 
-The four parts share one echo and one room; each sound sends to them as much as its own ECHO and ROOM say. The SPACE
-page is how they sound. Press **GLO** on the DICE page to open it (GLO again or HOME goes back to the main page). The
+The four parts share one echo and one room. The SPACE page is how they sound, and how much of each part goes to
+them. Press **GLO** on the DICE page to open it (GLO again or HOME goes back to the main page). The
 keys go on playing, so you hear each turn of a knob.
 
 | Row | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 | --- | --- | --- | --- | --- |
 | ECHO AND ROOM | TIME: 1/16, 1/8T, 1/8, 1/8., 1/4, 1/4. | REPEATS: once to nearly for ever | SIZE: a booth to a cathedral | SHIMMER: the room's tail climbs in octaves |
-| TONE AND MOTION (SELECT) | TONE: each repeat darker (0) or brighter (10) | WOBBLE: the repeats bend like a worn tape | DUCK: the echo dips while the lead plays | ROOM TONE: a dark hall (0) to a bright plate (10) |
+| TONE AND MOTION | TONE: each repeat darker (0) or brighter (10) | WOBBLE: the repeats bend like a worn tape | DUCK: the echo dips while the lead plays | ROOM TONE: a dark hall (0) to a bright plate (10) |
+| ECHO SENDS | DRUMS | BASS | CHORDS | LEAD |
+| ROOM SENDS | DRUMS | BASS | CHORDS | LEAD |
+
+SELECT goes through the four rows. A send runs from OFF to 10, with AS MADE in the middle (as the sound was made, so
+a song sounds as before until you turn it). At the top of each ROOM send is **ROOM ONLY**: the part's own sound goes
+and only its room is heard (with its echo, as its ECHO send says), at twice the send, so an arpeggio turns into a wash
+of chords behind the band (Sound On Sound's trick of an arp fed only into a long reverb). On the bench, a lead note
+with ROOM ONLY kept 1.8 % of its energy in the first 0.2 s and all of its tail.
 
 **PRESETS** turns through eight spaces:
 
@@ -871,7 +879,7 @@ keys go on playing, so you hear each turn of a knob.
 | CLEAR ARPS | the echo only in the gaps between the lead's notes (full DUCK) |
 
 A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
-the space it came from. **HOME held two seconds** gives AS MADE. A new song starts AS MADE; the song keeps its space,
+the space it came from. PRESETS leaves the sends as they are. **HOME held two seconds** gives AS MADE, sends and all. A new song starts AS MADE; the song keeps its space,
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
 after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
 

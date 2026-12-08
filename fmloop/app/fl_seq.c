@@ -2916,11 +2916,28 @@ static int space_is(int pre)
         ;
     return k == FL_NSPACE;
 }
+int fl_seq_space_n(int k)
+{
+    return k < FL_NSPACE ? fl_eng_space_n(k) : k < FL_NSPACE + FL_NPART ? 11 : FL_SP_ROOMONLY + 1;
+}
+static void send_apply(int p)           /* a part's ECHO and ROOM sends (5: as the sound was made), ROOM ONLY */
+{
+    int e = FL.space[FL_NSPACE + p], r = FL.space[FL_NSPACE + FL_NPART + p];
+    fl_eng_send(p, 0, (float)e * (1.0f / FL_SP_SEND_HOME));
+    fl_eng_send(p, 1, r >= FL_SP_ROOMONLY ? 2.0f : (float)r * (1.0f / FL_SP_SEND_HOME));
+    fl_eng_dry(p, r >= FL_SP_ROOMONLY ? 0.0f : 1.0f);
+}
 static void space_apply(void)
 {
     int k;
     for (k = 0; k < FL_NSPACE; k++)
         fl_eng_space(k, FL.space[k]);
+    for (k = 0; k < FL_NPART; k++)
+        send_apply(k);
+}
+static void sends_home(void)
+{
+    memset(FL.space + FL_NSPACE, FL_SP_SEND_HOME, 2 * FL_NPART);
 }
 static uint8_t sp_base;                  /* the preset the values were last chosen from (OWN is that one, changed) */
 static void space_named(void)           /* the preset the values are, or OWN */
@@ -2940,15 +2957,18 @@ static void space_set(int pre)
 static void space_turn(int e, int d)    /* SPACE: SELECT the row of four, the knobs its values, PRESETS a space */
 {
     if (e == FL_E_SELECT)
-        FL.space_row = (uint8_t)clampi(FL.space_row + d, 0, 1);
+        FL.space_row = (uint8_t)clampi(FL.space_row + d, 0, FL_NSPV / 4 - 1);
     else if (e == FL_E_PRESET)           /* (from OWN, the first click either way: the preset it was made from) */
         space_set(FL.space_pre >= FL_NSPPRE ? sp_base : clampi(FL.space_pre + (d > 0 ? 1 : -1), 0, FL_NSPPRE - 1));
     else if (e >= FL_E_K1) {
         int k = FL.space_row * 4 + (e - FL_E_K1);
-        FL.space[k] = (uint8_t)clampi(FL.space[k] + d, 0, fl_eng_space_n(k) - 1);
+        FL.space[k] = (uint8_t)clampi(FL.space[k] + d, 0, fl_seq_space_n(k) - 1);
         FL.space_k = (uint8_t)k;
-        fl_eng_space(k, FL.space[k]);
-        space_named();
+        if (k < FL_NSPACE) {
+            fl_eng_space(k, FL.space[k]);
+            space_named();
+        } else
+            send_apply((k - FL_NSPACE) % FL_NPART);
     }
 }
 static void new_song(void)
@@ -2975,6 +2995,7 @@ static void new_song(void)
     FL.chain_n = 0;
     sval_home();
     dice_home();                         /* (a new song improvises on nothing, and has the echo and room it came with) */
+    sends_home();
     space_set(0);
     reset_latched();
     FL.edit = 0;
@@ -3469,6 +3490,7 @@ static void holds(uint32_t now, int32_t heard)
             bfired |= 1u << b;
         } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 3) {  /* SPACE: the echo and room as they came */
             bfired |= 1u << b;
+            sends_home();
             space_set(0);
             say(FL_MSG_SPACENEW);
         } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 2) {  /* DICE: every part plays its loop as played */
@@ -4192,11 +4214,12 @@ static char *putn(char *d, int v)
 }
 const char *fl_seq_set_name(int row)
 {
-    static const char *const N[FL_NSET + FL_NDICE + FL_NSPACE] = {
+    static const char *const N[FL_NSET + FL_NDICE + FL_NSPV] = {
         "KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
         "ROLL", "HOLD", "RETURN",
-        "ECHO TIME", "REPEATS", "ROOM SIZE", "SHIMMER", "ECHO TONE", "WOBBLE", "DUCK", "ROOM TONE"};
-    return N[row < 0 || row >= FL_NSET + FL_NDICE + FL_NSPACE ? 0 : row];
+        "ECHO TIME", "REPEATS", "ROOM SIZE", "SHIMMER", "ECHO TONE", "WOBBLE", "DUCK", "ROOM TONE",
+        "DRUMS ECHO", "BASS ECHO", "CHORDS ECHO", "LEAD ECHO", "DRUMS ROOM", "BASS ROOM", "CHORDS ROOM", "LEAD ROOM"};
+    return N[row < 0 || row >= FL_NSET + FL_NDICE + FL_NSPV ? 0 : row];
 }
 int fl_seq_row(void)
 {
@@ -4209,6 +4232,13 @@ const char *fl_seq_set_value(int row, char *buf)
     static const char *const K[3] = {"OFF", "AUTO", "ON"};
     static const char *const H[3] = {"1 TIME ROUND", "2 TIMES ROUND", "4 TIMES ROUND"};
     static const char *const R[4] = {"EVERY 2ND", "EVERY 4TH", "EVERY 8TH", "NEVER"};
+    if (row >= FL_NSET + FL_NDICE + FL_NSPACE && row < FL_NSET + FL_NDICE + FL_NSPV) {    /* a part's send */
+        int v = FL.space[row - FL_NSET - FL_NDICE];
+        if (!v || v == FL_SP_SEND_HOME || v >= FL_SP_ROOMONLY)
+            return !v ? "OFF" : v == FL_SP_SEND_HOME ? "AS MADE" : "ROOM ONLY";
+        putn(buf, v);
+        return buf;
+    }
     if (row >= FL_NSET + FL_NDICE && row < FL_NSET + FL_NDICE + FL_NSPACE)
         return fl_eng_space_val(row - FL_NSET - FL_NDICE, FL.space[row - FL_NSET - FL_NDICE], buf);
     switch (row) {
@@ -4479,9 +4509,9 @@ int fl_seq_save(uint8_t *b, int max)
     b[n++] = 'A'; b[n++] = 'X';                         /* the FEEL and ECHO rows ("AX", from the experimental 1.9) */
     memcpy(b + n, FL.arow, 16);
     n += 16;
-    b[n++] = 'S'; b[n++] = 'P'; b[n++] = FL_NSPACE;     /* SPACE ("SP", its count: a later one may keep more) */
-    memcpy(b + n, FL.space, FL_NSPACE);
-    n += FL_NSPACE;
+    b[n++] = 'S'; b[n++] = 'P'; b[n++] = FL_NSPV;       /* SPACE ("SP", its count: a later one may keep more) */
+    memcpy(b + n, FL.space, FL_NSPV);
+    n += FL_NSPV;
     b[n++] = 'U'; b[n++] = 'S'; b[n++] = FL_NUSER;      /* the user arps as the song keeps them, and MUTATE's figures */
     for (p = 0; p < 2; p++)
         for (k = 0; k < FL_NUSER; k++) {
@@ -4575,6 +4605,7 @@ int fl_seq_load(const uint8_t *b, int len)
     dice_home();                         /* (a song from before 1.7: its loops as played) */
     sval_home();
     memcpy(FL.space, SPPRE[0].v, FL_NSPACE);     /* (one from before SPACE: the echo and room it was made with) */
+    sends_home();
     FL.space_pre = sp_base = 0;
     memset(sec_tr, 0, sizeof sec_tr);
     FL.tr = sec_tr[0];
@@ -4697,7 +4728,7 @@ int fl_seq_load(const uint8_t *b, int len)
                             int ns = b[n + 2];
                             n += 3;
                             for (k = 0; k < ns; k++, n++)
-                                if (k < FL_NSPACE && b[n] < fl_eng_space_n(k))
+                                if (k < FL_NSPV && b[n] < fl_seq_space_n(k))
                                     FL.space[k] = b[n];
                             space_named();
                             sp_base = FL.space_pre < FL_NSPPRE ? FL.space_pre : 0;
@@ -4741,6 +4772,7 @@ void fl_seq_init(void)
     memset(&FL, 0, sizeof FL);
     dice_home();
     sval_home();
+    sends_home();
     space_set(0);
     memset(&lp, 0, sizeof lp);
     lk_n = ll_n = 0;
