@@ -55,6 +55,9 @@ check)
     echo "== the package's description fits (fm1-base takes 600 characters at most)"
     "${PYTHON:-python3}" -c 'import re,sys; d=re.search(r"^description\s*=\s*\"(.*)\"\s*$", open("app/fm1.toml").read(), re.M).group(1); sys.exit(0 if len(d) <= 600 and "\"description\": \"" + d + "\"" in open("firmware.json").read() else 1)' ||
         { echo "fmloop/build.sh: the description in app/fm1.toml is over 600 characters, or firmware.json's differs" >&2; exit 1; }
+    echo "== every hint on the screen fits it (letters 6 px apart, 240 px across), in both editions"
+    "${PYTHON:-python3}" -c 'import re,sys; b=[n for n, t in re.findall(r"#define (HINT_\w+) \"([^\"]*)\"", open("app/fl_view.c").read()) if len(t) * 6 - 1 > 240]; sys.exit(", ".join(b) or 0)' ||
+        { echo "fmloop/build.sh: a hint in app/fl_view.c is wider than the screen" >&2; exit 1; }
     echo "== dicebox (app/db_*.h) is the library as it is: copies from ewlusky/fingerpaint dicebox/, never edited here"
     sh app/dicebox-check.sh
     echo "== the generated files are current"

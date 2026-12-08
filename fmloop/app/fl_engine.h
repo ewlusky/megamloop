@@ -94,3 +94,6 @@ const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */
+/* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the
+ * loudest of the last block, let go over a few (the app writes the flash only when it has been under 0.001) */
+float fl_eng_loud(void);

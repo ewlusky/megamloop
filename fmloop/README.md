@@ -16,10 +16,11 @@ CHORD makes the white keys spell the chord that sounds and the eleven black keys
 seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
 part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
 sound's four knobs re-picked and measured; eight new drum kits (TABLA, METAL, 6 sampled); nine new beats with their own
-turns. The FM-1 starts with a new song, and HOME held brings the last one back. It passes its checks here (the
-player's 1,203, the adversarial player's 1,995, the app's 95, the simulator's seven scripts), and in the FM-1
-emulator the whole band with the shimmer at its fullest used at most 41 % of an audio block (1.8's band, with its own
-kit, 44 % in the same test), with no block late.
+turns. The FM-1 starts with a new song whose first PLAY plays the band, and HOME held brings the last one back. It
+passes its checks here (the player's 1,216, the adversarial player's 2,031, the app's 123, every sound's tails, the
+simulator's seven scripts), and in the FM-1 emulator its heaviest band (every part on a Mega Drive FM sound, the FM
+drum kit, the chords strumming, SPACE at its fullest) used at most 53 % of an audio block, about three quarters on
+the FM-1 itself, with no block late.
 
 Version 1.8, the chords strum and the parts arpeggiate: STRUM, PICK and STAB play the chords the way a guitarist
 does, ARP and CHIP arpeggiate them, and the lead gets the arpeggiator too. The strums were measured with the same
@@ -371,8 +372,10 @@ would rub against the chord is dark. When the chord changes the lights change wi
 
 With KEYS on CHORD (the setup page), the white keys of BASS and LEAD play the key's scale bent to the chord that
 sounds: under a borrowed chord (Bb in C, say) the white key that would clash plays the chord's note instead. The
-black keys stop being notes and become **moves** for the white keys you play while you hold them. Several held
-together add up; tap one twice and it stays on (HOME lets every move go). The loop keeps each note's moves.
+black keys stop being notes and become **moves** for the white keys you play while you hold them. Moves of different
+kinds held together add up: a harmony (3RD, 6TH, OCTAVE), a touch (GRACE, SLIDE, FALL), a figure (HOP, TRILL, PEDAL),
+ECHO and FLAT. Of one kind, the one furthest left plays (3RD and OCTAVE together: the 3RD). Tap one twice and it
+stays on (HOME lets every move go). The loop keeps each note's moves.
 
 | Black key (from the left) | Move | What it does |
 | --- | --- | --- |
@@ -405,6 +408,7 @@ FREE is none. The next three chords are shown beside the one sounding.
 | Odd time | HIDEOUT, in the manner of Dorian Concept's "Hide": a minor ninth chord, then the major chords a third, a fifth and a seventh above it (see "Meter") |
 | Long ones: five to eight chords | FIVE ALIVE (5), DRIFT (5), BLUE BOMBER (6, a Mega Man minor), SUNSET (6), ALL FIFTHS (7: every chord of the key round the circle), DESCENT (8: the bass walks down a step a bar, with inversions) |
 | Walks: eight chords, a new way each time round | WANDER (keeps mostly to the key), WANDER FAR (takes the film-score turns: C to Ab, C to E, C to Eb). See "The DICE page" |
+| After the walks: the Mega Man devices | MINOR FOUR (Cadd9, Fm6/C: the minor four over a C that stays), PEDAL RISE (D/C, E/C, F/C, Gsus4/C: the chords climb, the floor holds), SLASH WALK (6: C/E, Bb/D, Am/C, Ab/C, Bb, C: the bass walks down), GRAVITY (8: Am, F, Am, F, F, G, Am, Am) |
 
 **A long progression and the loop.** A progression of five, six or seven bars goes round in five, six or seven bars,
 and the band follows it. A loop you record closes on the bar line as always, so a two-bar drum loop simply goes round
@@ -452,10 +456,10 @@ and the song keeps them.
 
 | Shape | The figure |
 | --- | --- |
-| SHOUT AND FALL | the first half climbs through the upper notes, the second falls through the lower ones |
+| SHOUT | the first half climbs through the upper notes, the second falls through the lower ones |
 | HOP | one note (the fifth) again and again, and a melody an octave up between |
 | BUILD | four rising, each time from one note higher; the last quarter of the phrase twice as fast |
-| ARROW, ARROW OPEN | up, down, up a little less, down a little less; ending on the third (it settles) or the second (it stays open) |
+| ARROW, ARROW 2 | up, down, up a little less, down a little less; ARROW ends on the third (it settles), ARROW 2 on the second (it stays open) |
 | WAIT | the root all phrase long; only the last two steps move |
 | BUMP | the root, then a run that comes sooner each quarter of the phrase |
 | HORROR | the fifth and the half step above it, again and again; the last two steps resolve |
@@ -464,12 +468,12 @@ and the song keeps them.
 | SEQUENCE | a falling cell of four, each beat from one note lower (the Baroque sequence) |
 
 **The FEEL and ECHO rows.** With ARP held, PRESETS turns from the style's own four knobs to two rows every arpeggio
-style of the part shares. FEEL: K1 GATE (how long each note), K2 SWING, K3 MUTATE (once round, each step may move a
-fifth up, a fourth down, an octave, or swap with a neighbour, by the MiniFreak's odds, and the moves build up so the
-figure drifts; it comes back as it was each RETURN of the DICE page), K4 ACCENT. ECHO: the echo voice of the NES
-games (measured over 156 tracks of Mega Man 1 to 3, Castlevania, Ninja Gaiden and others: a quieter copy of each note
-half a step to three steps later, at about 0.64 of its level): K1 DELAY (OFF as it comes), K2 LEVEL, K3 PITCH, K4
-REPEATS. HOME on a row puts that row back as it came.
+style of the part shares (a kept arp, U1 to U8, has its own). FEEL: K1 GATE (how long each note), K2 SWING, K3 MUTATE
+(once round, each step may move a fifth up, a fourth down, an octave, or swap with a neighbour, by the MiniFreak's
+odds, and the moves build up so the figure drifts; it comes back as it was each RETURN of the DICE page), K4 ACCENT.
+ECHO: the echo voice of the NES games (measured over 156 tracks of Mega Man 1 to 3, Castlevania, Ninja Gaiden and
+others: a quieter copy of each note half a step to three steps later, at about 0.64 of its level): K1 DELAY (OFF as
+it comes), K2 LEVEL, K3 PITCH, K4 REPEATS. HOME on a row puts that row back as it came.
 
 **LATCH.** Tap ARP while you hold the lead's keys and they keep playing after you let go; new keys replace them. A
 drum fill doubles the arpeggios' rate for its bar, so one tap builds the whole band into the next section.
@@ -511,12 +515,13 @@ its notes are arpeggiated each time round. With no keys and no lead loop, while 
 arpeggiates the chord by itself.
 
 **Your own arps (U1 to U8).** When an arp sounds right, hold **ARP** and tap **SAVE**: the screen says KEPT IN U1.
-What is kept is the arp as it plays at that moment: its style and four values, its FEEL and ECHO rows, PATTERN's
-run (the very notes, whatever ROLL says later) and the figure MUTATE has drifted to. The slots come after the
-machine's styles when you turn SELECT with ARP held, on the chords and on the lead alike (a strum is offered only to
-the chords). SAVE while a part plays a slot keeps over that slot; otherwise the first free one, and with all eight
-full, round from U1. The eight belong to the FM-1, kept in the flash for every song; a song that picks one keeps
-its own copy, so changing the slot later does not change the song.
+What is kept is the arp as it plays at that moment: its style and four values, its FEEL and ECHO rows, PATTERN's run
+(the very notes, whatever ROLL says later) and the figure MUTATE has drifted to. The slots come after the machine's
+styles when you turn SELECT with ARP held, on the chords and on the lead alike (a strum is offered only to the
+chords). SAVE while a part plays a slot keeps over that slot; otherwise the first free one, and with all eight full,
+round from U1. The eight belong to the FM-1, kept in the flash for every song; a song that picks one keeps its own
+copy, so changing the slot later does not change the song. The copy plays with its own FEEL and ECHO rows and its own
+figure, in every section that picks it; the part's other styles keep theirs, and play no kept figure.
 
 **How a strum is made, and how it was checked.** The numbers come from Evan's own guitar loops, measured onset by
 onset (the low strings' band against the high strings'): a strummed chord rises in 52 to 62 ms, a downstroke reaches
@@ -734,12 +739,12 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
 | HOME |  | RESET | everything locked or latched lets go: effects, chord changes, moves, the lead's held keys; the octaves go home |
-| HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
+| HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back); on a song with no loops yet: the last song back |
 | FX held |  | FX | while held: the white keys are the sixteen effect keys, the four knobs are the four levels |
 | OCT- |  | OCT- | the chosen part an octave lower |
 | OCT+ |  | OCT+ | the chosen part an octave higher |
 | SELECT |  | TEMPO | the tempo, 40 to 240 beats a minute |
-| ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none. The last two, WANDER and WANDER FAR, walk a new way each time round and always come home (the DICE page says how) |
+| ALGORITHM |  | CHORDS | the chord progression that plays by itself; FREE: none. WANDER and WANDER FAR, after DESCENT, walk a new way each time round and always come home (the DICE page says how); MINOR FOUR, PEDAL RISE, SLASH WALK and GRAVITY come after them |
 | PRESETS |  | SOUND | the chosen part's sound; each sound keeps its knobs as you left them, and the song keeps them too |
 | MASTER |  | VOLUME | the volume |
 | KNOB 1 |  | VALUE 1 | the chosen sound's first value: each sound has four of its own, named on the screen (see The sounds and their knobs) |
@@ -749,7 +754,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | white keys | drums | PADS | the sixteen drums |
 | black keys | drums | ROLLS | held: the last drum rolls, a different speed on each black key |
 | white keys | bass | NOTES | play the bass |
-| black keys | bass | NOTES / MOVES | the notes between. KEYS = CHORD (setup): held, a move for the white keys, from the left GRACE, SLIDE, 3RD, 6TH, OCTAVE, HOP, TRILL, FALL, ECHO, PEDAL, FLAT; several held together add up, and the loop keeps each note's moves |
+| black keys | bass | NOTES / MOVES | the notes between. KEYS = CHORD (setup): held, a move for the white keys, from the left GRACE, SLIDE, 3RD, 6TH, OCTAVE, HOP, TRILL, FALL, ECHO, PEDAL, FLAT; moves of different kinds held together add up (a harmony: 3RD, 6TH, OCTAVE; a touch: GRACE, SLIDE, FALL; a figure: HOP, TRILL, PEDAL; ECHO; FLAT), of one kind the leftmost plays, and the loop keeps each note's moves |
 | black keys tapped twice | bass | LATCH | KEYS = CHORD: a move stays on until tapped again (HOME lets every move go) |
 | white keys | chords | CHORDS | each white key is a chord of the key you are in |
 | black keys | chords | CHANGE | held: changes the chord, each black key its own way: from the left INV 1, INV 2, WIDE, FLIP, 7TH, SUS4, ADD9, FLAT, SUS2, 6TH, DIM; held together they add up |
@@ -788,7 +793,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | --- | --- | --- | --- |
 | SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round; on the chords and the lead, then the arps kept in U1 to U8 that the part can play (a strum is not offered to the lead) |
 | PRESETS |  | ROW | the arpeggio styles' row of knobs: VALUES (the style's own four), FEEL (GATE, SWING, MUTATE, ACCENT) or ECHO (DELAY, LEVEL, PITCH, REPEATS: the NES echo voice, a quieter copy of each note a step or so later) |
-| KNOB 1 | chords | RHYTHM / ORDER / SHAPE / HITS / LENGTH | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM, WALK). SHAPES: the figure (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT, BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE). EUCLID: HITS. PATTERN: its LENGTH, 2 to 16 steps (another length, another run). On the FEEL row GATE, on the ECHO row DELAY |
+| KNOB 1 | chords | RHYTHM / ORDER / SHAPE / HITS / LENGTH | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM, WALK). SHAPES: the figure (SHOUT, HOP, BUILD, ARROW, ARROW 2, WAIT, BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE). EUCLID: HITS. PATTERN: its LENGTH, 2 to 16 steps (another length, another run). On the FEEL row GATE, on the ECHO row DELAY |
 | KNOB 2 | chords | STROKE / RATE / STEPS | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). The arpeggio styles: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames. EUCLID: STEPS, 2 to 16. On the FEEL row SWING, on the ECHO row LEVEL |
 | KNOB 3 | chords | FEEL / RANGE / LENGTH / TURN | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP, PATTERN: over 1 to 4 octaves. SHAPES: its phrase, 1, 2 or 4 bars. EUCLID: TURN, the rhythm moved round. On the FEEL row MUTATE (the figure drifts by the MiniFreak's odds), on the ECHO row PITCH |
 | KNOB 4 | chords | DICE / RATE / SPICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say (0: as set). EUCLID: its RATE. PATTERN: SPICE, rests, octave jumps and longer or shorter notes. On the FEEL row ACCENT, on the ECHO row REPEATS |
@@ -921,7 +926,7 @@ its loop exactly as you played it, note for note; that is how every song starts,
 - Under the rows, **NOW** says what each part plays this time round: AS PLAYED, or a die and the variation's number.
   On the main page an improvising creature steps from side to side on the beat, throws a die now and then and a few
   when a new variation starts, and has a die beside its name.
-- **WANDER and WANDER FAR**, the last two progressions (ALGORITHM), are eight chords, a bar each, that leave the key's
+- **WANDER and WANDER FAR** (ALGORITHM, after DESCENT) are eight chords, a bar each, that leave the key's
   own chord one step at a time and always end a step from home, so the loop closes. A step keeps two of a chord's
   three notes and moves one (the neo-Riemannian moves P, L and R), or, as a pair, goes up or down a fifth (WANDER) or
   to a chord a third away (WANDER FAR). Each time round is another walk, as HOLD, RETURN and ROLL say. On the bench,
@@ -971,10 +976,16 @@ with ROOM ONLY kept 1.8 % of its energy in the first 0.2 s and all of its tail.
 A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
 the space it came from. PRESETS leaves the sends as they are. **HOME held two seconds** gives AS MADE, sends and all. A new song starts AS MADE; the song keeps its space,
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
-after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
+after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
 How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
-Valhalla Shimmer), high-passed and scaled so the tail never grows however long the room; WOBBLE moves the echo's time
+Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
+times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
+so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the
+room, it is under -60 dBFS within 5 s at any SIZE and SHIMMER, and within 22 s even with WASH locked at its biggest
+room (20 s there without SHIMMER). The echo's line runs at half the rate, so it holds 1.48 s and every TIME is the
+time it says; at the slowest tempos a time longer than that plays as the longest one under it that fits (below 61
+BPM 1/4. plays as 1/4; at 40 BPM 1/4 and 1/4. play as 1/8.). WOBBLE moves the echo's time
 with two slow oscillators that do not repeat together (wow and flutter); DUCK follows the lead's level and lowers the
 echo's return while it plays (as a dub engineer rides the send); the repeats go round as they were, only what is
 heard dips.
@@ -994,14 +1005,17 @@ heard dips.
 ## The song is kept
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
-levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. It is there when the FM-1 is
-switched on again, and opens in section A. The writing is done only when nothing sounds, because writing to this
-memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
+levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. The FM-1 is
+switched on with a new song, whose first PLAY plays the band; the kept song is a HOME hold away (the screen says HOME
+HELD: YOUR LAST SONG, and LAST SONG BACK when it is), and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
+and the echo's repeats and the room's tail under -60 dBFS for half a second; it waits for them), because writing to
+this memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
 it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
 sounds other than those playing are as they were made.
 
-**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them.
+**HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them. On a
+song with no loops in any section (a new one), it brings the last song back instead; held again, a new song.
 
 The song's place in the memory is FMLOOP's own choice, and another firmware may use the same place. After another
 firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP then starts a new one.
@@ -1011,8 +1025,10 @@ firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP th
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
 picture shows: where things stand when the reader starts to listen, the part chosen and its sound, a value once it
 settles, a recording as it starts and closes, a chord played by hand, an effect as it comes on, a held effect key's
-value, its lock and the effect put on it, a change of section, the setup page's row. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
-which only that page shows. While no reader listens nothing is sent.
+value, its lock and the effect put on it, a change of section, the setup page's row; on the SPACE page the space
+PRESETS chose and the row SELECT chose, with its four values. Asked to say everything while the setup page is open, it also says the load, the voices and the late blocks,
+which only that page shows; on the SPACE page it says the space and the row the knobs turn first, as a reader is sent
+240 characters at a time. While no reader listens nothing is sent.
 
 ## MIDI
 
@@ -1028,7 +1044,7 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | under half a block, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 % |
+| Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9 in the FM-1 emulator, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): at most 53 % (the longest block 3.1 ms of its 5.8), about 74 % on the hardware at the emulator's usual 1.4 times; no late block |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
 | Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |
@@ -1099,7 +1115,7 @@ game-music forms", and his playtest of 1.8.
 
 **The arps and the forms**
 
-- **Three new styles** for the chords and the lead: **SHAPES** (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT,
+- **Three new styles** for the chords and the lead: **SHAPES** (SHOUT, HOP, BUILD, ARROW, ARROW 2, WAIT,
   BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE: each knows where it is in its phrase of 1, 2 or 4 bars), **EUCLID** (HITS
   over 2 to 16 STEPS, TURN, RATE) and **PATTERN** (a dice-rolled run of 2 to 16 steps, the MiniFreak's rule, kept as
   places in the chord; SPICE adds rests, octave jumps and longer or shorter notes). ORDER gains **WALK** (next 50 %,
@@ -1113,7 +1129,7 @@ game-music forms", and his playtest of 1.8.
   that uses one keeps its own copy.
 - **KEYS = CHORD** (setup page): the white keys play the scale with the sounding chord's own notes in it, and the
   eleven black keys are moves: GRACE, SLIDE, 3RD, 6TH, OCTAVE, HOP, TRILL, FALL, ECHO, PEDAL, FLAT. Hold one, or tap it
-  twice to latch it; several add up; HOME lets them go; a loop keeps each note's moves.
+  twice to latch it; moves of different kinds add up; HOME lets them go; a loop keeps each note's moves.
 - **Ten more scales** (MAJ PENTA, MIN PENTA, BLUES, LOCRIAN, MELODIC minor, PHRYG DOM, HUNGARIAN minor, DOUBLE HARM,
   HIRAJOSHI, IN SEN), **four more progressions** (MINOR FOUR, PEDAL RISE, SLASH WALK, GRAVITY) and **two bass lines**
   (PEDAL, APPROACH).
@@ -1122,7 +1138,7 @@ game-music forms", and his playtest of 1.8.
 
 - **The SPACE page** (GLO a third time): a tempo echo and a room (four delay lines and two all-passes) that the four
   parts share. Row 1 ECHO TIME, REPEATS, ROOM SIZE, SHIMMER (an octave-up voice fed back into the room); row 2 ECHO
-  TONE, WOBBLE, DUCK (the echo bows out while the band plays), ROOM TONE; rows 3 and 4 each part's echo and room
+  TONE, WOBBLE, DUCK (the echo bows out while the lead plays), ROOM TONE; rows 3 and 4 each part's echo and room
   send, as the sound made it at 5, ROOM ONLY at the top. PRESETS turns through eight spaces, AS MADE to CLEAR ARPS.
   The ECHO and WASH effect keys throw into the same echo and room.
 - **DICE page, HOME held**: every die back to 0 at once, the arp styles' DICE and SPICE and both MUTATEs too.
@@ -1196,7 +1212,7 @@ like repeats just tossed in that don't do much", "the drum kits could use a bit 
 
 - **The DICE page** (GLO twice): four knobs, how far each part improvises on its own loop (0: as played); ROLL,
   HOLD, RETURN; HOME held two seconds: everything as played. See "The DICE page".
-- **WANDER and WANDER FAR**: two progressions at the end of the list that walk a new way each time round and come
+- **WANDER and WANDER FAR**: two progressions after DESCENT in the list that walk a new way each time round and come
   home. Songs keep their progressions by place, so older songs are unchanged.
 - **GLO on the setup page** now opens the DICE page; HOME is the way back from both pages (GLO a third time too).
 - **Creatures** that improvise step to the beat, throw dice and wear a die beside their names.

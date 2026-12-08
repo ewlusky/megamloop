@@ -131,10 +131,21 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length before each kept arp had its own rows and figure: without them ("UR", 41 bytes a copy) at the end */
+static int pre22(const uint8_t *b, int n)
+{
+    int c;
+    for (c = 0; c <= 2 * FL_NUSER; c++) {
+        int j = n - (3 + 41 * c);
+        if (j >= 0 && b[j] == 'U' && b[j + 1] == 'R' && b[j + 2] == c)
+            return j;
+    }
+    return -1;
+}
 /* the song's length before the user arps: without them ("US") at the end */
 static int pre21(const uint8_t *b, int n)
 {
-    int j = n - (3 + 2 * FL_NUSER * 10 + 64);
+    int j = pre22(b, n) - (3 + 2 * FL_NUSER * 10 + 64);
     return j >= 0 && b[j] == 'U' && b[j + 1] == 'S' ? j : -1;
 }
 /* the song's length as the experimental 1.9 first wrote it: without SPACE ("SP") either */
@@ -3012,7 +3023,8 @@ static void t_exp_user(void)
         turn(FL_E_SELECT, 1);
     is("another song, ARP held, SELECT to the end: U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
     arp_held(0);
-    ok(FL.arow[0][0][FL_AF_GATE] == 3, "its FEEL row came with it", FL.arow[0][0][FL_AF_GATE], 3);
+    ok(fl_seq_row_vals(FL_LEAD, FL_ROW_FEEL)[FL_AF_GATE] == 3, "its FEEL row came with it", fl_seq_row_vals(FL_LEAD, FL_ROW_FEEL)[FL_AF_GATE], 3);
+    ok(FL.arow[0][0][FL_AF_GATE] == 6, "(its own: the machine's styles keep theirs)", FL.arow[0][0][FL_AF_GATE], 6);
     tap(FL_B_PLAY);
     run_to(3 * FL_BAR + 100);
     n = bar_notes(2, nt);
@@ -3076,7 +3088,10 @@ static void t_exp_user(void)
     ok(fl_seq_load(song, n) == n, "the song back", 0, 0);
     is("its lead on U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
     ok(FL.ust[0][0].v[3] == 5 && FL.ust[0][0].lane != 99, "as the song had it, not as the slot is now", FL.ust[0][0].v[3], 5);
-    ok(fl_seq_load(song, pre21(song, n)) > 0 && FL.tr[FL_LEAD].style >= FL_USTYLE, "(a song without the chunk still opens)", 0, 0);
+    ok(fl_seq_load(song, pre22(song, n)) > 0 && FL.tr[FL_LEAD].style == FL_USTYLE && FL.ust[0][0].v[3] == 5,
+       "(a song without its kept arps' own rows still opens, on U1)", FL.tr[FL_LEAD].style, FL_USTYLE);
+    ok(fl_seq_load(song, pre21(song, n)) > 0 && FL.tr[FL_LEAD].style == 0,
+       "a song cut before its kept arps opens with the lead's style off, not on a U1 it has no copy of", FL.tr[FL_LEAD].style, 0);
 
     /* the bank as bytes, and back; a slot that is not one is left empty */
     nb = fl_seq_bank_save(bank, (int)sizeof bank);
@@ -3087,6 +3102,8 @@ static void t_exp_user(void)
     bank[4 + 52 + 2] = 99;               /* (U2's style: none there is) */
     ok(fl_seq_bank_load(bank, nb) == 1 && !fl_bank[1].used && fl_bank[0].used && fl_bank[2].used, "a slot that is not one: empty, the others kept",
        fl_bank[1].used, 0);
+    bank[4 + 2 * 52 + 2] = 0;            /* (U3's style BLOCK: no arp is kept as that) */
+    ok(fl_seq_bank_load(bank, nb) == 1 && !fl_bank[2].used && fl_bank[0].used, "a slot kept as BLOCK or OFF: empty", fl_bank[2].used, 0);
     ok(!fl_seq_bank_load(bank, 30), "a bank cut short: not one", 0, 0);
 
     /* all eight full: the ninth goes round from U1 */
@@ -3115,8 +3132,12 @@ static void t_exp_user(void)
     run_to(6 * FL_BAR + 100);
     arp_held(1);
     tap(FL_B_SAVE);
+    turn(FL_E_PRESET, 1);                /* U1's own FEEL row: MUTATE 0 */
+    turn(FL_E_K3, -10);
+    turn(FL_E_PRESET, -1);
     arp_held(0);
-    FL.arow[0][0][FL_AF_MUTATE] = 0;
+    ok(FL.ust[0][0].row[0][FL_AF_MUTATE] == 0 && FL.arow[0][0][FL_AF_MUTATE] == 10, "(MUTATE 0 on U1's row, the machine's left alone)",
+       FL.ust[0][0].row[0][FL_AF_MUTATE], 0);
     run_to(9 * FL_BAR + 100);
     n = bar_notes(6, nt);
     {
