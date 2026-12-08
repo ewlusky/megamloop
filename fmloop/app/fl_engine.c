@@ -451,6 +451,17 @@ static const fl_drum KIT_FM[FL_NDRUM] = {
     {"BELL", W_SINE, 1046, 1046, 0, 0.55f, 0.205f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 2.0f},
     {"ZAP", W_PULSE, 2400, 120, 0.090f, 0.16f, 0.261f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 };
+/* (1.9) a drum the game itself played: 8-bit samples from its sound driver, at the rate it played them (FM-1 only) */
+typedef struct {
+    const char *name;                    /* on screen, in place of the slot's synth drum's */
+    const int8_t *pcm;                   /* 0: the slot plays the kit's synth drum */
+    uint16_t n, rate;                    /* its length, and the rate the game played it at, Hz */
+    int8_t semis;                        /* played this many half steps up (three toms from one) */
+    float gain;                          /* to the slot's level (tools/dac_kits/gains.json) */
+} fl_samp;
+#ifndef FL_VIBE
+#include "fl_dacs.h"                     /* tools/dac_kits/dac_kits.py: the games' drum kits */
+#endif
 typedef struct {
     const char *name;
     const fl_drum *d;
@@ -458,14 +469,23 @@ typedef struct {
     float crush;                         /* its bus quantised to this many levels a side (0: clean) */
     float verb, echo, drive;             /* the sends and the drive with the knobs untouched */
     uint8_t kr[FL_NKNOB];
+    const fl_samp *smp;                  /* its sampled slots, or 0 */
 } fl_kit;
 static const fl_kit KITS[] = {
-    {"CHIP KIT",  KIT_CHIP,  0, 1.0f, 0, 0.06f, 0, 0, K4(TONE, LENGTH, PITCH, PUNCH)},
-    {"MICRO KIT", KIT_CHIP,  5, 0.6f, 12, 0.0f, 0.10f, 0, K4(BITS, LENGTH, PITCH, PUNCH)},
-    {"SYNTH KIT", KIT_SYNTH, 0, 1.0f, 0, 0.108f, 0, 0, K4(TONE, SNAP, DRIVE, PUNCH)},
-    {"DUST KIT",  KIT_SYNTH, -3, 0.8f, 24, 0.15f, 0, 0.15f, K4(BITS, LENGTH, TONE, PUNCH)},
-    {"SEGA KIT",  KIT_FM,    0, 1.0f, 0, 0.08f, 0, 0, K4(TONE, LENGTH, PITCH, CRUNCH)},
+    {"CHIP KIT",  KIT_CHIP,  0, 1.0f, 0, 0.06f, 0, 0, K4(TONE, LENGTH, PITCH, PUNCH), 0},
+    {"MICRO KIT", KIT_CHIP,  5, 0.6f, 12, 0.0f, 0.10f, 0, K4(BITS, LENGTH, PITCH, PUNCH), 0},
+    {"SYNTH KIT", KIT_SYNTH, 0, 1.0f, 0, 0.108f, 0, 0, K4(TONE, SNAP, DRIVE, PUNCH), 0},
+    {"DUST KIT",  KIT_SYNTH, -3, 0.8f, 24, 0.15f, 0, 0.15f, K4(BITS, LENGTH, TONE, PUNCH), 0},
+    {"SEGA KIT",  KIT_FM,    0, 1.0f, 0, 0.08f, 0, 0, K4(TONE, LENGTH, PITCH, CRUNCH), 0},
+#ifdef FL_DAC_KITS
+    FL_DAC_KITS,
+#endif
 };
+static const fl_samp *kit_samp(int kit, int drum)
+{
+    const fl_samp *s = KITS[kit].smp;
+    return s && s[drum & 15].pcm ? &s[drum & 15] : 0;
+}
 #define NKIT ((int)(sizeof KITS / sizeof KITS[0]))
 
 /* ---- the punch-in effects: what each is called and what its three knobs turn ----
@@ -582,6 +602,8 @@ typedef struct {
     uint32_t lfsr;
     uint32_t age;
     uint32_t serial;
+    const fl_samp *s;                    /* a sampled drum: its sample, where it is, its smoothing, its level */
+    float sp, slp, sx, se;
 } fl_dvoice;
 
 typedef struct {
@@ -732,7 +754,12 @@ const char *fl_eng_patch_name(int part, int idx)
         return "";
     return part == FL_DRUMS ? KITS[idx].name : patch_of(part, idx)->name;
 }
-const char *fl_eng_drum_name(int drum) { return KITS[P[FL_DRUMS].patch].d[drum & 15].name; }
+int fl_eng_drum_sampled(int drum) { return kit_samp(P[FL_DRUMS].patch, drum) != 0; }
+const char *fl_eng_drum_name(int drum)
+{
+    const fl_samp *s = kit_samp(P[FL_DRUMS].patch, drum);
+    return s ? s->name : KITS[P[FL_DRUMS].patch].d[drum & 15].name;
+}
 const fl_fxdef *fl_eng_fx_def(int type) { return &FXDEF[type < 0 || type >= FL_NFXT ? 0 : type]; }
 const char *fl_eng_fx_name(int type) { return fl_eng_fx_def(type)->name; }
 const char *fl_eng_fx_val(int type, int k, int v, char *buf)
@@ -1421,6 +1448,12 @@ void fl_eng_drum(int drum, float vel)
     v->natt = d->natt > 0.0f ? 0.0f : 1.0f;
     v->burst = d->burst;
     v->serial = ++serial;
+    v->s = kit_samp(P[FL_DRUMS].patch, drum);
+    if (v->s) {                          /* the game's own drum in place of the synth one */
+        v->te = v->ne = 0.0f;
+        v->burst = 0;
+        v->se = 1.0f;
+    }
 }
 void fl_eng_click(int accent)
 {
@@ -2180,6 +2213,40 @@ static void voice_run(fl_voice *v)
         v->env = 0.0f;
         v->stage = 2;
     }
+}
+
+/* a sampled drum's chunk: the sample at its rate (PITCH moves it), held between its points as the DAC held them, a
+ * pole above that rounds the steps as the console's output did; TONE past halfway sharpens the steps again */
+static void samp_run(fl_dvoice *v)
+{
+    const fl_samp *s = v->s;
+    fl_part *pp = &P[FL_DRUMS];
+    float *o = bus[FL_DRUMS];
+    float inc = (float)s->rate * semi_ratio(pp->tune + (float)s->semis) * (1.0f / SRF);
+    float c = 1.0f - exp_neg(6.2832f * fl_clamp(0.45f * inc * SRF, 200.0f, 18000.0f) / SRF);
+    float edge = pp->tone > 0.5f ? (pp->tone - 0.5f) * 3.0f : 0.0f;
+    float g = s->gain * v->vel * (1.0f / 127.0f), e0 = v->se, e1 = e0, de;
+    float sp = v->sp, lp = v->slp, x1 = v->sx, end = (float)s->n;
+    int i;
+    if (v->on == 2)                      /* cut (a hat by the other): a quick fade */
+        e1 = e0 * 0.5f;
+    de = (e1 - e0) * (1.0f / CHF);
+    for (i = 0; i < CH && sp < end; i++) {
+        float x = (float)s->pcm[(int32_t)sp], y;
+        sp += inc;
+        lp += c * (x - lp);
+        y = lp + edge * (x - x1);
+        x1 = x;
+        e0 += de;
+        o[i] += y * g * e0;
+    }
+    v->sp = sp;
+    v->slp = lp;
+    v->sx = x1;
+    v->se = e1;
+    v->age++;
+    if (sp >= end || e1 < 0.002f)
+        v->on = 0;
 }
 
 /* one drum voice's chunk */
@@ -2983,8 +3050,12 @@ static void chunk(float *l, float *r)
             pp->wpm = pp->wam = 0.0f;
     }
     for (i = 0; i < ND; i++)
-        if (DV[i].on)
-            drum_run(&DV[i]);
+        if (DV[i].on) {
+            if (DV[i].s)
+                samp_run(&DV[i]);
+            else
+                drum_run(&DV[i]);
+        }
     for (i = 0; i < NV; i++)
         if (V[i].on)
             voice_run(&V[i]);
