@@ -3214,6 +3214,21 @@ int fl_seq_bank_load(const uint8_t *b, int n)  /* (a slot that does not fit this
     }
     return 1;
 }
+/* HOME held on the DICE page: not only the parts' IMPROVISE but every style's DICE and PATTERN's SPICE (the song's own
+ * kept arps too) and both parts' MUTATE, at 0: one press and nothing random is left (EUCLID's fourth knob is RATE) */
+static void dice_styles_off(void)
+{
+    int c, st;
+    for (c = 0; c < 2; c++) {
+        for (st = 0; st < FL_NSTYLE_MAX + FL_NUSER; st++) {
+            int s2 = st < FL_NSTYLE_MAX ? st : FL_USTYLE + st - FL_NSTYLE_MAX, e = seng(c, s2);
+            if (e == FL_SE_RHYTHM || e == FL_SE_ARP || e == FL_SE_SHAPE || e == FL_SE_PATTERN)
+                sval(c, s2)[3] = 0;
+        }
+        FL.arow[c][0][FL_AF_MUTATE] = 0;
+        mu_home(c);
+    }
+}
 static void style_pick(int d)           /* ARP held, SELECT: the machine's styles, then the kept arps this part can play */
 {
     fl_track *T = &FL.tr[FL.part];
@@ -3496,6 +3511,7 @@ static void holds(uint32_t now, int32_t heard)
         } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 2) {  /* DICE: every part plays its loop as played */
             bfired |= 1u << b;
             memset(FL.imp, 0, sizeof FL.imp);
+            dice_styles_off();
             say(FL_MSG_ASPLAYED);
         } else if (b == FL_B_HOME && t >= 2000u && !FL.setup) {   /* (on SETUP, HOME is BACK only: a long press
                                                              * there must not wipe the song) */

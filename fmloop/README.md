@@ -335,6 +335,30 @@ The chord that is sounding is written large on the screen. On BASS and LEAD the 
 root is bright, its other notes half bright, the notes of the scale that sit well beside them dim, and a note that
 would rub against the chord is dark. When the chord changes the lights change with it.
 
+### KEYS = CHORD: the black keys are moves
+
+With KEYS on CHORD (the setup page), the white keys of BASS and LEAD play the key's scale bent to the chord that
+sounds: under a borrowed chord (Bb in C, say) the white key that would clash plays the chord's note instead. The
+black keys stop being notes and become **moves** for the white keys you play while you hold them. Several held
+together add up; tap one twice and it stays on (HOME lets every move go). The loop keeps each note's moves.
+
+| Black key (from the left) | Move | What it does |
+| --- | --- | --- |
+| 1 | GRACE | a quick note under it first |
+| 2 | SLIDE | slides in from the last note |
+| 3 | 3RD | a third above with it (the scale's) |
+| 4 | 6TH | a sixth above with it |
+| 5 | OCTAVE | an octave above with it |
+| 6 | HOP | hops an octave each eighth |
+| 7 | TRILL | trills with the note above |
+| 8 | FALL | falls away when let go |
+| 9 | ECHO | three echoes behind it |
+| 10 | PEDAL | taps the key's note under it |
+| 11 | FLAT | a half step down |
+
+With the lead's style on, FLAT, 3RD, 6TH, OCTAVE and HOP change what the arpeggio plays (HOP on one held key: the
+arpeggio hops octaves on that note instead of filling in the chord).
+
 ### Progressions
 
 **ALGORITHM** picks a progression that the chords part plays by itself, in the key and scale of the setup page.
@@ -372,9 +396,9 @@ and the song keeps them.
 | Part | Styles |
 | --- | --- |
 | DRUMS | FOUR FLOOR, BACKBEAT, BOOM BAP, BREAK, HALF TIME, CHIP RUN, SHUFFLE, TRIBAL, DISCO |
-| BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP, CLIMB (all follow the chord sounding) |
-| CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP: how every chord is played, by hand, by a chords loop or by the progression |
-| LEAD | OFF, ARP, CHIP, TWINKLE: the lead's own arpeggiator |
+| BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP, CLIMB, PEDAL (the key's note whatever the chord), APPROACH (roots, and the half step under the next root before each change); all follow the chord sounding |
+| CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP, SHAPES, EUCLID, PATTERN: how every chord is played, by hand, by a chords loop or by the progression; then the arps you kept (U1 to U8) |
+| LEAD | OFF, ARP, CHIP, TWINKLE, SHAPES, EUCLID, PATTERN: the lead's own arpeggiator; then the arps you kept |
 
 **The chords.** BLOCK is the chord as it comes, all notes at once, held. The others:
 
@@ -386,6 +410,37 @@ and the song keeps them.
   (1 to 4 octaves), K4 DICE. A new chord starts it from the bottom again.
 - **CHIP**: one voice that changes its note with every frame of an old console, 60 times a second (or 30): the
   chord as a buzz, as in Mega Man.
+- **SHAPES** (chords and lead): a figure that knows where it is in its phrase of 1, 2 or 4 bars (K3 LENGTH), so it
+  builds, waits and resolves. K1 SHAPE, K2 RATE, K4 DICE. The figures are below.
+- **EUCLID**: K1 HITS spread as evenly as they go over K2 STEPS (2 to 16, the bar or not: 3 of 8 is the tresillo,
+  5 of 8 the cinquillo), turned round by K3 TURN, at K4 RATE; each hit is the next note up.
+- **PATTERN**: a run of K1 LENGTH steps (2 to 16) rolled by the dice, the lowest note twice as likely (the MiniFreak's
+  rule), kept as places in the chord so the figure keeps its shape when the chord changes. Another LENGTH or another
+  ROLL, another run. K2 RATE, K3 RANGE, K4 SPICE (rests, octave jumps, longer or shorter notes).
+
+| Shape | The figure |
+| --- | --- |
+| SHOUT AND FALL | the first half climbs through the upper notes, the second falls through the lower ones |
+| HOP | one note (the fifth) again and again, and a melody an octave up between |
+| BUILD | four rising, each time from one note higher; the last quarter of the phrase twice as fast |
+| ARROW, ARROW OPEN | up, down, up a little less, down a little less; ending on the third (it settles) or the second (it stays open) |
+| WAIT | the root all phrase long; only the last two steps move |
+| BUMP | the root, then a run that comes sooner each quarter of the phrase |
+| HORROR | the fifth and the half step above it, again and again; the last two steps resolve |
+| PRELUDE | the bass, then three upper notes rising, those three again (1 3 5 8 10 5 8 10) |
+| PEDAL | the lowest note between each of the others |
+| SEQUENCE | a falling cell of four, each beat from one note lower (the Baroque sequence) |
+
+**The FEEL and ECHO rows.** With ARP held, PRESETS turns from the style's own four knobs to two rows every arpeggio
+style of the part shares. FEEL: K1 GATE (how long each note), K2 SWING, K3 MUTATE (once round, each step may move a
+fifth up, a fourth down, an octave, or swap with a neighbour, by the MiniFreak's odds, and the moves build up so the
+figure drifts; it comes back as it was each RETURN of the DICE page), K4 ACCENT. ECHO: the echo voice of the NES
+games (measured over 156 tracks of Mega Man 1 to 3, Castlevania, Ninja Gaiden and others: a quieter copy of each note
+half a step to three steps later, at about 0.64 of its level): K1 DELAY (OFF as it comes), K2 LEVEL, K3 PITCH, K4
+REPEATS. HOME on a row puts that row back as it came.
+
+**LATCH.** Tap ARP while you hold the lead's keys and they keep playing after you let go; new keys replace them. A
+drum fill doubles the arpeggios' rate for its bar, so one tap builds the whole band into the next section.
 
 | Rhythm | Strokes in a bar (D down, U up, d u soft, x a muted scratch, - the strings damped) |
 | --- | --- |
@@ -409,6 +464,7 @@ and the song keeps them.
 | ALBERTI, STAIRS | low, high, middle, high; two up and one back |
 | TRAVIS | the thumb's two bass notes alternating under the fingers' notes |
 | RANDOM | any of the chord's notes, at random (the same in every pass of a variation, as DICE plays) |
+| WALK | from the note before: the next one half the time, the same one or the one before a quarter each (the MiniFreak's) |
 
 RATE is 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, or CHIP 30 and CHIP 60 (a console's frames). The arpeggio plays the
 chord's notes above its bass (the bass line has the bass); THUMB and TRAVIS take the bass too.
@@ -762,7 +818,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 4 |  | LEAD | how far the lead improvises, as the bass does |
 | SELECT |  | ROW | ROLL, HOLD or RETURN |
 | PRESETS |  | VALUE | change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never |
-| HOME held |  | AS PLAYED | held two seconds: all four back to 0, every loop as it was played |
+| HOME held |  | AS PLAYED | held two seconds: nothing random left. All four back to 0 (every loop as it was played), and every style's DICE, PATTERN's SPICE and both parts' MUTATE at 0 |
 | GLO |  | SPACE | the SPACE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -789,9 +845,9 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | Row | Values | What it is |
 | --- | --- | --- |
 | KEY | C to B | the key the chords, the progression and the key lights are in |
-| SCALE | MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MIXOLYDIAN, HARMONIC | its scale |
+| SCALE | MAJOR, MINOR, DORIAN, PHRYGIAN, LYDIAN, MIXOLYDIAN, HARMONIC, MAJ PENTA, MIN PENTA, BLUES, LOCRIAN, MELODIC (minor), PHRYG DOM, HUNGARIAN (minor), DOUBLE HARM, HIRAJOSHI, IN SEN | its scale. The five- and six-note scales light and play only their own notes; the chords still come from the seven-note scale they belong to |
 | METER | 4/4, 3/4, 5/4, 7/8 | how long a bar is and how it is counted (see "Meter"). It changes only while the song has no loops |
-| KEYS | IN KEY, PIANO | IN KEY (as it comes): the white keys of BASS and LEAD play the scale of the key, whatever the key, and a black key the half step above its neighbour. PIANO: the keys are the notes printed on them |
+| KEYS | IN KEY, CHORD, PIANO | IN KEY (as it comes): the white keys of BASS and LEAD play the scale of the key, whatever the key, and a black key the half step above its neighbour. CHORD: the white keys play the scale with the sounding chord's own notes in it (a borrowed chord's flat or sharp), and the eleven black keys are moves (see "KEYS = CHORD"). PIANO: the keys are the notes printed on them |
 | SNAP | OFF, 1/32, 1/16, 1/8 | recorded notes are moved to the nearest step, or left where they were played |
 | COUNT IN | OFF, 1 BAR, 2 BARS | the count before a recording from a stop |
 | CLICK | OFF, AUTO, ON | the metronome while the song plays. AUTO (as it comes): it clicks until drums give the time (a beat, or a drum loop, that is awake) and comes back when they stop. The count before a recording always clicks |
@@ -827,7 +883,8 @@ its loop exactly as you played it, note for note; that is how every song starts,
   an idea). A part that records, or whose notes the editor has open, plays its loop as played.
 - **ROLL** (1 to 99) picks the dice. The same song with the same ROLL plays the same improvising every time it is
   played from the top; another ROLL, other variations.
-- **HOME held two seconds** on the DICE page puts all four back to 0: everything as you played it.
+- **HOME held two seconds** on the DICE page leaves nothing random: all four back to 0 (everything as you played it),
+  and every style's DICE, PATTERN's SPICE and both parts' MUTATE at 0 as well (the song's own kept arps too).
 - Under the rows, **NOW** says what each part plays this time round: AS PLAYED, or a die and the variation's number.
   On the main page an improvising creature steps from side to side on the beat, throws a die now and then and a few
   when a new variation starts, and has a die beside its name.
