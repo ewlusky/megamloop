@@ -2,8 +2,8 @@
 
 `dac_kits.py` cuts the drum samples Mega Drive games play through the YM2612's DAC out of VGM rips and writes
 `app/fl_dacs.h`: the samples as signed 8-bit, and six sampled kits (SONIC, RAGE, GUNSTAR, SHINOBI, NINJA, MOTAVIA)
-that the FM-1 build appends to its kit list. The VIBE edition carries no samples (the SDK keeps samples on the host's
-media), so it has only the synth kits. Run it again only to change the picks or their gains.
+that both editions append to their kit lists (the VIBE edition has them built into its .wasm, as other VIBE
+firmwares carry their sounds, so nothing has to be loaded). Run it again only to change the picks or their gains.
 
     python3 tools/dac_kits/dac_kits.py RAW_DIR              # write app/fl_dacs.h
     python3 tools/dac_kits/dac_kits.py RAW_DIR --list GUN   # a game's samples by rank, to pick from
