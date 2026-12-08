@@ -457,9 +457,16 @@ int main(int argc, char **argv)
 
     /* ---- every drum of every kit ---- */
     for (i = 0; i < fl_eng_npatch(FL_DRUMS); i++) {
-        int n = 0, d;
+        int n = 0, d, sampled = 0;
+        char kn[32];
         fl_eng_init();
         fl_eng_patch(FL_DRUMS, i);
+        for (d = 0; d < FL_NDRUM; d++)
+            sampled |= fl_eng_drum_sampled(d);
+        snprintf(kn, sizeof kn, "%s", fl_eng_patch_name(FL_DRUMS, i));
+        for (d = 0; kn[d]; d++)
+            if (kn[d] == ' ')
+                kn[d] = '_';
         printf("kit %-10s", fl_eng_patch_name(FL_DRUMS, i));
         for (d = 0; d < FL_NDRUM; d++) {
             stat s;
@@ -469,9 +476,9 @@ int main(int argc, char **argv)
             printf(" %s %.0f", fl_eng_drum_name(d), db(s.peak));
             snprintf(name, sizeof name, "kit %d %s", i, fl_eng_drum_name(d));
             /* kits 1 and 3 are 0 and 2 retuned and crushed; a sampled kit's other slots are its synth kit's drums */
-            if (cal && (i == 0 || i == 2 || i == 4 || fl_eng_drum_sampled(d)))
-                fprintf(cal, "D %d %d %.3f\n", i, d, DTARGET[d] - db(s.peak));
-            if (i == 0 || i == 2 || i == 4 || fl_eng_drum_sampled(d))
+            if (cal && i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
+                fprintf(cal, "D %d %d %.3f %s\n", i, d, DTARGET[d] - db(s.peak), kn);
+            if (i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
                 check(fabs(db(s.peak) - DTARGET[d]) < 1.5, "peak, dB", name, db(s.peak), DTARGET[d]);
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             n += FL_SR * 3 / 4;

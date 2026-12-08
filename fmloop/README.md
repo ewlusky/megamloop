@@ -91,7 +91,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT; the games' own drums (FM-1 only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; the games' own drums (FM-1 only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT |
 | ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS, JOKER BASS, SHINOBI BASS, SPARK BASS, RISTAR BASS; 808 BOOM, REESE, SID BASS, DPCM BASS, WAVE BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
 | EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
@@ -144,10 +144,14 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | drums | SYNTH KIT | TONE | SNAP | DRIVE | PUNCH |
 | drums | DUST KIT | BITS | LENGTH | TONE | PUNCH |
 | drums | SEGA KIT | TONE | LENGTH | PITCH | CRUNCH |
+| drums | TABLA KIT | PITCH | LENGTH | SNAP | TONE |
+| drums | METAL KIT | TONE | LENGTH | CRUNCH | DRIVE |
 | drums | SONIC KIT | PITCH | TONE | PUNCH | CRUNCH |
 | drums | RAGE KIT | PITCH | PUNCH | DRIVE | TONE |
 | drums | GUNSTAR KIT | PITCH | CRUNCH | PUNCH | TONE |
 | drums | SHINOBI KIT | PITCH | TONE | DRIVE | PUNCH |
+| drums | NINJA KIT | TONE | PITCH | CRUNCH | DRIVE |
+| drums | MOTAVIA KIT | PITCH | DRIVE | TONE | CRUNCH |
 | bass | TRI BASS | PUNCH | GLIDE | DRIVE | BITS |
 | bass | PULSE BASS | WIDTH | LENGTH | PWM | DRIVE |
 | bass | SUB | BLEND | PUNCH | SLIDE | DRIVE |
@@ -1078,9 +1082,9 @@ makes the `.fwsc` package.
 
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
-no code or samples of either are used. Every sound is made by the firmware, except in the FM-1 edition's four sampled
+no code or samples of either are used. Every sound is made by the firmware, except in the FM-1 edition's six sampled
 kits: their drums are the samples the games themselves play (Sonic the Hedgehog 2, Streets of Rage 2, Gunstar Heroes,
-Shinobi III), cut from the games' VGM rips by `tools/dac_kits`.
+Shinobi III, Revenge of Shinobi, Phantasy Star IV), cut from the games' VGM rips by `tools/dac_kits`.
 
 ## Changes in 1.9 (forms, space, sounds, kits)
 

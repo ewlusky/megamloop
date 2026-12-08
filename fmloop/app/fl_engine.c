@@ -451,6 +451,46 @@ static const fl_drum KIT_FM[FL_NDRUM] = {
     {"BELL", W_SINE, 1046, 1046, 0, 0.55f, 0.205f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 2.0f},
     {"ZAP", W_PULSE, 2400, 120, 0.090f, 0.16f, 0.261f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 };
+/* (1.9) a tabla and its company: the bayan's bending GE, the dayan's ringing NA, TIT, TE and TUN, dhol and dholak,
+ * ghungroo bells, manjira cymbals, a gong (the slots keep their jobs: KICK is GE, SNARE is NA, the toms are drums) */
+static const fl_drum KIT_TABLA[FL_NDRUM] = {
+    {"GE", W_SINE, 82, 118, 0.10f, 0.45f, 0.409f, 0, 0, 0, 3000, 3000, 0, 0.006f, 0.049f, 200, 0, 0, 0, 0, 0},
+    {"KE", W_SINE, 150, 95, 0.012f, 0.05f, 0.311f, 0, 0, 0, 6000, 6000, 0, 0.010f, 0.094f, 500, 0, 0, 0, 0, 0},
+    {"NA", W_SINE, 523, 523, 0, 0.30f, 0.247f, 0, 0, 0, 9000, 9000, 0, 0.008f, 0.163f, 2500, 0, 0, 0, 2.0f, 1.1f},
+    {"TIT", W_SINE, 740, 700, 0.010f, 0.05f, 0.245f, 0, 0, 0, 12000, 12000, 0, 0.012f, 0.204f, 3000, 0, 0, 0, 1.5f, 1.8f},
+    {"TE", W_SINE, 392, 370, 0.010f, 0.07f, 0.194f, 0, 0, 0, 7000, 7000, 0, 0.010f, 0.065f, 1500, 0, 0, 0, 1.0f, 0.6f},
+    {"GHUNGROO", W_SINE, 5200, 5200, 0, 0.05f, 0.110f, 0, 0, 0, 30000, 30000, 0, 0.050f, 0.655f, 7000, 0.003f, 2, 1, 1.41f, 2.5f},
+    {"MANJIRA", W_SINE, 2960, 2960, 0, 0.90f, 0.102f, 0, 0, 0, 24000, 24000, 0, 0.400f, 0.082f, 5000, 0, 0, 1, 2.76f, 1.8f},
+    {"SHAKER", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 15000, 15000, 0, 0.070f, 0.157f, 4500, 0.010f, 0, 0, 0, 0},
+    {"DHOL", W_SINE, 95, 72, 0.060f, 0.35f, 0.241f, 0, 0, 0, 4000, 4000, 0, 0.025f, 0.073f, 300, 0, 0, 0, 0, 0},
+    {"DHOLAK", W_SINE, 185, 150, 0.050f, 0.22f, 0.271f, 0, 0, 0, 6000, 6000, 0, 0.012f, 0.063f, 800, 0, 0, 0, 1.5f, 0.4f},
+    {"TUN", W_SINE, 262, 262, 0, 0.60f, 0.309f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2.0f, 0.3f},
+    {"GONG", W_SINE, 196, 175, 0.90f, 1.40f, 0.063f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.41f, 2.8f},
+    {"BELL", W_SINE, 880, 880, 0, 1.00f, 0.151f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 1.4f},
+    {"GE BEND", W_SINE, 70, 165, 0.22f, 0.60f, 0.183f, 0, 0, 0, 3000, 3000, 0, 0.006f, 0.024f, 200, 0, 0, 0, 0, 0},
+    {"CHIME", W_SINE, 1568, 1568, 0, 0.70f, 0.123f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4.0f, 1.0f},
+    {"HANDS", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 8000, 8000, 0, 0.090f, 0.196f, 800, 0, 3, 0, 0, 0},
+};
+/* (1.9) metal struck and scraped: two operators at ratios that are not whole numbers (a pipe's, a sheet's), the
+ * kick and the hit driven hard by the index, as a shooter's boss stage */
+static const fl_drum KIT_METAL[FL_NDRUM] = {
+    {"KICK", W_SINE, 190, 44, 0.035f, 0.32f, 0.305f, 0, 0, 0, 5000, 5000, 0, 0.004f, 0.047f, 0, 0, 0, 0, 1.0f, 4.0f},
+    {"STOMP", W_SINE, 130, 40, 0.050f, 0.40f, 0.328f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5f, 3.0f},
+    {"CLANG", W_SINE, 330, 300, 0.020f, 0.20f, 0.123f, 0, 0, 0, 14000, 14000, 0, 0.150f, 0.132f, 1500, 0, 0, 0, 1.73f, 3.5f},
+    {"SPARK", W_SINE, 2500, 2500, 0, 0.05f, 0.056f, 0, 0, 0, 9000, 9000, 0, 0.120f, 0.184f, 1200, 0, 3, 0, 1.41f, 2.0f},
+    {"PIPE", W_SINE, 800, 800, 0, 0.12f, 0.202f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2.76f, 1.0f},
+    {"TICK", W_SINE, 6000, 6000, 0, 0.02f, 0.107f, 0, 0, 0, 40000, 40000, 0, 0.020f, 0.128f, 8000, 0, 0, 1, 1.47f, 4.0f},
+    {"SIZZLE", W_SINE, 6000, 6000, 0, 0.30f, 0.101f, 0, 0, 0, 40000, 40000, 0, 0.300f, 0.123f, 8000, 0, 0, 1, 1.47f, 4.0f},
+    {"CHAIN", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 12000, 12000, 0, 0.060f, 0.087f, 3000, 0, 3, 0, 0, 0},
+    {"LOW DRUM", W_SINE, 110, 95, 0.080f, 0.30f, 0.223f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.41f, 1.5f},
+    {"MID DRUM", W_SINE, 165, 140, 0.080f, 0.28f, 0.217f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.41f, 1.5f},
+    {"HIGH DRUM", W_SINE, 230, 200, 0.070f, 0.25f, 0.226f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.41f, 1.5f},
+    {"SHEET", W_SINE, 1800, 1700, 0.50f, 1.20f, 0.074f, 0, 0, 0, 24000, 24000, 0, 1.000f, 0.074f, 3000, 0, 0, 0, 1.43f, 6.0f},
+    {"BELL", W_SINE, 1200, 1200, 0, 0.30f, 0.111f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.41f, 1.0f},
+    {"HIT", W_SINE, 220, 220, 0, 0.35f, 0.167f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.0f, 5.0f},
+    {"TUBE", W_SINE, 523, 523, 0, 1.40f, 0.150f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 1.6f},
+    {"SWEEP", W_PULSE, 4000, 60, 0.20f, 0.25f, 0.163f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+};
 /* (1.9) a drum the game itself played: 8-bit samples from its sound driver, at the rate it played them (FM-1 only) */
 typedef struct {
     const char *name;                    /* on screen, in place of the slot's synth drum's */
@@ -477,6 +517,8 @@ static const fl_kit KITS[] = {
     {"SYNTH KIT", KIT_SYNTH, 0, 1.0f, 0, 0.108f, 0, 0, K4(TONE, SNAP, DRIVE, PUNCH), 0},
     {"DUST KIT",  KIT_SYNTH, -3, 0.8f, 24, 0.15f, 0, 0.15f, K4(BITS, LENGTH, TONE, PUNCH), 0},
     {"SEGA KIT",  KIT_FM,    0, 1.0f, 0, 0.08f, 0, 0, K4(TONE, LENGTH, PITCH, CRUNCH), 0},
+    {"TABLA KIT", KIT_TABLA, 0, 1.0f, 0, 0.10f, 0, 0, K4(PITCH, LENGTH, SNAP, TONE), 0},
+    {"METAL KIT", KIT_METAL, 0, 1.0f, 0, 0.06f, 0, 0.10f, K4(TONE, LENGTH, CRUNCH, DRIVE), 0},
 #ifdef FL_DAC_KITS
     FL_DAC_KITS,
 #endif

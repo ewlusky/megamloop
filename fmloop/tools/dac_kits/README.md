@@ -1,7 +1,7 @@
 # dac_kits: the games' own drums
 
 `dac_kits.py` cuts the drum samples Mega Drive games play through the YM2612's DAC out of the games' VGM rips and
-writes `app/fl_dacs.h`: the samples as signed 8-bit, and the four sampled kits (SONIC, RAGE, GUNSTAR, SHINOBI) that
+writes `app/fl_dacs.h`: the samples as signed 8-bit, and the six sampled kits (SONIC, RAGE, GUNSTAR, SHINOBI, NINJA from Revenge of Shinobi, MOTAVIA from Phantasy Star IV) that
 FMLOOP's FM-1 edition appends to its kit list. The VIBE edition carries no samples (`#ifndef FL_VIBE`).
 
     python3 tools/dac_kits/dac_kits.py RAW_DIR              # write app/fl_dacs.h

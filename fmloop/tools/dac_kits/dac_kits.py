@@ -29,6 +29,8 @@ GAMES = {
     'SOR': 'Streets of Rage 2 (Bare Knuckle II)',
     'GUN': 'Gunstar Heroes',
     'SH3': 'Shinobi III',
+    'ROS': 'Revenge of Shinobi',
+    'PS4': 'Phantasy Star IV',
 }
 
 # a sample: (game, rank, crc of its first 48 bytes, start, cut)
@@ -67,6 +69,20 @@ SAMPLES = {
     'SH3_TAIKO': ('SH3', 2, 0x81096bfd, 0, 0),
     'SH3_CRACK': ('SH3', 14, 0xd4d17dfd, 0, 0),
     'SH3_BELL': ('SH3', 12, 0x6947fb50, 0, 0),
+    'ROS_KICK': ('ROS', 0, 0x6bb570cb, 0, 60),
+    'ROS_BOOM': ('ROS', 3, 0x1fa1e8ed, 0, 0),
+    'ROS_SNARE': ('ROS', 1, 0x77d4a503, 0, 0),
+    'ROS_RIM': ('ROS', 2, 0xc1913d37, 0, 0),
+    'ROS_HAT': ('ROS', 10, 0x9a511954, 0, 0),
+    'ROS_OPEN': ('ROS', 5, 0xbedfcc35, 0, 0),
+    'ROS_TOM': ('ROS', 11, 0xb3dfda60, 0, 0),
+    'PS4_KICK': ('PS4', 0, 0x465a5214, 0, 0),
+    'PS4_PUNCH': ('PS4', 5, 0x227d03a2, 95, 0),
+    'PS4_SNARE': ('PS4', 1, 0x7e980982, 0, 0),
+    'PS4_GHOST': ('PS4', 14, 0xa445442c, 0, 0),
+    'PS4_HAT': ('PS4', 7, 0xeb9148c1, 0, 0),
+    'PS4_CRASH': ('PS4', 6, 0xdbbbafe1, 0, 0),
+    'PS4_SLAP': ('PS4', 10, 0xa3965b90, 0, 0),
 }
 
 # (Streets of Rage 2's hats are left out: the game plays them 5 steps loud, two bits of noise; the FM hats play there)
@@ -93,6 +109,14 @@ KITS = [
         3: ('CLAP', 'SH3_CLAP', 0), 4: ('RIM', 'SH3_RIM', 0), 7: ('SHAKER', 'SH3_SHAKER', 0),
         8: ('LOW TAIKO', 'SH3_TAIKO', -5), 9: ('TAIKO', 'SH3_TAIKO', 0), 10: ('HI TAIKO', 'SH3_TAIKO', 4),
         13: ('CRACK', 'SH3_CRACK', 0), 14: ('BELL', 'SH3_BELL', 0)}),
+    ('NINJA KIT', 'KIT_FM', {
+        0: ('KICK', 'ROS_KICK', 0), 1: ('BOOM', 'ROS_BOOM', -4), 2: ('SNARE', 'ROS_SNARE', 0),
+        4: ('RIM', 'ROS_RIM', 0), 5: ('HAT', 'ROS_HAT', 0), 6: ('OPEN HAT', 'ROS_OPEN', 0),
+        8: ('LOW TOM', 'ROS_TOM', -3), 9: ('MID TOM', 'ROS_TOM', 1), 10: ('HIGH TOM', 'ROS_TOM', 5)}),
+    ('MOTAVIA KIT', 'KIT_FM', {
+        0: ('KICK', 'PS4_KICK', 0), 1: ('PUNCH', 'PS4_PUNCH', 0), 2: ('SNARE', 'PS4_SNARE', 0),
+        4: ('GHOST', 'PS4_GHOST', 0), 5: ('HAT', 'PS4_HAT', 0), 11: ('CRASH', 'PS4_CRASH', 0),
+        13: ('SLAP', 'PS4_SLAP', 0)}),
 ]
 
 
@@ -193,18 +217,17 @@ def main():
                 tag, r, zlib.crc32(g['b'][:48]), int(statistics.median(g['rates'])), len(g['b']), g['n'], len(g['tracks'])))
         return
     gains = json.load(open(GAINS)) if os.path.exists(GAINS) else {}
-    if '--cal' in sys.argv:                       # eng_test's FL_CAL: "D kit slot dB" (dB to add to reach the target)
+    if '--cal' in sys.argv:                       # eng_test's FL_CAL: "D kit slot dB KIT_NAME" (dB to the target)
         names = {}
         for line in open(sys.argv[sys.argv.index('--cal') + 1]):
             p = line.split()
-            if len(p) == 4 and p[0] == 'D':
-                names[(int(p[1]), int(p[2]))] = float(p[3])
-        first = int(sys.argv[sys.argv.index('--first') + 1]) if '--first' in sys.argv else 5
-        for k, (kname, base, slots) in enumerate(KITS):
+            if len(p) == 5 and p[0] == 'D':
+                names[(p[4].replace('_', ' '), int(p[2]))] = float(p[3])
+        for kname, base, slots in KITS:
             for s in slots:
-                if (first + k, s) in names:
+                if (kname, s) in names:
                     key = '%s/%d' % (kname, s)
-                    gains[key] = round(gains.get(key, 1.0) * 10 ** (names[(first + k, s)] / 20.0), 4)
+                    gains[key] = round(gains.get(key, 1.0) * 10 ** (names[(kname, s)] / 20.0), 4)
         json.dump(gains, open(GAINS, 'w'), indent=1, sort_keys=True)
     ranked = {}
     pcm = {}
@@ -261,6 +284,8 @@ KNOBS = {
     'RAGE KIT': 'PITCH, PUNCH, DRIVE, TONE',
     'GUNSTAR KIT': 'PITCH, CRUNCH, PUNCH, TONE',
     'SHINOBI KIT': 'PITCH, TONE, DRIVE, PUNCH',
+    'NINJA KIT': 'TONE, PITCH, CRUNCH, DRIVE',
+    'MOTAVIA KIT': 'PITCH, DRIVE, TONE, CRUNCH',
 }
 
 if __name__ == '__main__':
