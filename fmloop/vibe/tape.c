@@ -2,7 +2,9 @@
  *
  * K3 tapped: armed; it records from the next bar line (from a stop the song starts and one bar is counted in);
  * tapped again it closes at the next bar line and plays round, in whole bars, as the note loops do; then each tap
- * switches adding a layer on and off. Held a second: wiped. With SHIFT: muted.
+ * switches adding a layer on and off. Held a second: wiped. With SHIFT: muted. K3 acts when it comes up (so that
+ * K3 held with the knobs sets the levels without a tap), but a tap that went down before a bar line and came up
+ * just after it (a tenth of a second at most) counts at that line: the take starts there, or the loop closes there.
  *
  * Where the sound is: the engine makes 44.1 kHz in chunks of 32 frames; fl_vibe_tape is called in each chunk after the
  * four parts, so the TAPE goes through the room, the echo and the punch-in effects. IN 1 comes at the host's rate: it
@@ -33,7 +35,8 @@ static int run_was, skip, tail;
 static int32_t tick_was, bar_was;
 static int32_t barc, origin;
 static double L, pos, rate_fix = 1.0, barlen;
-static uint64_t rec_e0, chunk_e0;
+static uint64_t rec_e0, chunk_e0, bar_e0;
+static int bar_ok;                      /* (bar_e0 is the last bar line of the song as it runs now) */
 static int64_t tail_end;
 static float tempo_rec, g;
 
@@ -100,6 +103,8 @@ static float in_at(uint64_t e)          /* IN 1 at engine frame e, DH host frame
     const float *k;
     if (hf < 16.0)
         return 0.0f;
+    if ((int64_t)ih_n - i > (int64_t)IHN - 40)
+        return 0.0f;                    /* (gone from the ring) */
     if (pass)
         return i < (int64_t)ih_n ? IH[(uint64_t)i & (IHN - 1u)] : 0.0f;
     if (i + 16 >= (int64_t)ih_n)
@@ -115,14 +120,49 @@ static int16_t to16(float x)
     return (int16_t)(x * 32767.0f);
 }
 
-void tape_cmd(int cmd)
+static void rec_from(uint64_t e)        /* the first take starts at engine frame e (a bar line) */
+{
+    TP.state = TAPE_REC;
+    TP.bars_so_far = 0;
+    rec_e0 = e;
+    origin = barc;
+    tempo_rec = (float)FL.tempo;
+    barlen = (double)FL.bar * 2756.25 / (double)FL.tempo;
+}
+static void close_loop(void);
+#define GRACE 4410u                     /* a tenth of a second at the engine's rate */
+static int64_t wlag_now(void) { return (int64_t)((double)(DH + TP.lrt) * bstep + 0.5); }
+static int late(int held_ms)            /* K3 went down before the last bar line and came up just after it */
+{
+    uint64_t since = ef - bar_e0;
+    return FL.run == 2 && bar_ok && since <= GRACE && since <= (uint64_t)(held_ms > 0 ? held_ms : 0) * 441u / 10u + 64u;
+}
+void tape_cmd(int cmd, int held_ms)
 {
     switch (cmd) {
     case TAPE_TAP:
         switch (TP.state) {
-        case TAPE_EMPTY: TP.state = TAPE_ARMED; skip = FL.run != 2; break;
+        case TAPE_EMPTY:
+            if (late(held_ms)) {         /* the take from that bar line: what came in since is written at once */
+                int64_t w = wlag_now(), at;
+                uint64_t e;
+                rec_from(bar_e0);
+                for (e = bar_e0; e < ef; e++)
+                    if ((at = (int64_t)(e - rec_e0) - w) >= 0)
+                        T[at] = to16(in_at(e));
+            } else {
+                TP.state = TAPE_ARMED;
+                skip = FL.run != 2;
+            }
+            break;
         case TAPE_ARMED: TP.state = TAPE_EMPTY; break;
-        case TAPE_REC: TP.state = TAPE_CLOSING; break;
+        case TAPE_REC:
+            if (late(held_ms) && TP.bars_so_far > 0) {   /* closed at that bar line: it plays from there */
+                close_loop();
+                pos = (double)(ef - bar_e0);
+            } else
+                TP.state = TAPE_CLOSING;
+            break;
         case TAPE_PLAY: TP.state = TAPE_DUB; break;
         case TAPE_DUB: TP.state = TAPE_PLAY; break;
         default: break;
@@ -153,18 +193,15 @@ static void close_loop(void)            /* at a bar line: the take becomes the l
 static void bar_line(void)
 {
     double want, d;
+    bar_e0 = chunk_e0;
+    bar_ok = 1;
     switch (TP.state) {
     case TAPE_ARMED:
         if (skip) {                     /* (from a stop: the first bar is counted in) */
             skip = 0;
             break;
         }
-        TP.state = TAPE_REC;
-        TP.bars_so_far = 0;
-        rec_e0 = chunk_e0;
-        origin = barc;
-        tempo_rec = (float)FL.tempo;
-        barlen = (double)FL.bar * 2756.25 / (double)FL.tempo;
+        rec_from(chunk_e0);
         break;
     case TAPE_REC:
     case TAPE_CLOSING:
@@ -215,6 +252,7 @@ void fl_vibe_tape(float *l, float *r, float *verb_in, int n)
         bar_was = bi;
         tick_was = FL.tick;
     } else if (run_was) {               /* the song stopped: a first take is lost, a layer ends, an armed TAPE waits */
+        bar_ok = 0;
         if (TP.state == TAPE_REC || TP.state == TAPE_CLOSING) {
             TP.state = TAPE_EMPTY;
             TP.bars_so_far = 0;
