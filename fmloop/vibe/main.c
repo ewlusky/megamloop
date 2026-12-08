@@ -807,7 +807,9 @@ static void draw_pads(int x0, int y0, int w, int h, int big)
                 vg_frame(x + 1, y + 1, w - 2, h - 2, 2, C_RED);
             vg_text(PART[p], x + w / 2, y + h / 2 - vg_font_height(big ? VG_BIG : VG_BOLD) / 2 - (big ? 8 : 0), big ? VG_BIG : VG_BOLD, on ? C_INK : mute ? C_DIM : C_TEXT, VG_CENTER);
             if (big)
-                vg_text(mute ? "MUTED" : fl_seq_stage(p) ? "LOOP" : "EGG", x + w / 2, y + h / 2 + 16, VG_SMALL, on ? C_INK : C_DIM, VG_CENTER);
+                vg_text(mute ? "MUTED" : fl_seq_stage(p) ? "LOOP" : FL.tr[p].style ? fl_seq_style_name(p) : "EGG",
+                        x + w / 2, y + h / 2 + 16, VG_SMALL, on ? C_INK : C_DIM, VG_CENTER);  /* (no loop but a style:
+                                                                                                  what plays) */
         } else {
             int k = p - 4, on = (int)(FL.fx_held >> k & 1u), lock = (int)(FL.fx_latch >> k & 1u);
             uint32_t c = FL.fx_slot[k].type < FL_FX_NTAPE ? 0xFF8A3Du : 0x58C8FFu;
