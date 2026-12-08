@@ -515,9 +515,8 @@ typedef struct {
     int8_t semis;                        /* played this many half steps up (three toms from one) */
     float gain;                          /* to the slot's level (tools/dac_kits/gains.json) */
 } fl_samp;
-/* the sampled kits: app/fl_dacs.h is made by tools/dac_kits/dac_kits.py from VGM rips. The VIBE edition carries no
- * samples (the SDK has the host's media hold them), so its kits are the synth ones. */
-#if !defined(FL_VIBE) && defined(__has_include)
+/* the sampled kits: app/fl_dacs.h is made by tools/dac_kits/dac_kits.py from VGM rips, in both editions (107 KB) */
+#if defined(__has_include)
 #if __has_include("fl_dacs.h")
 #include "fl_dacs.h"
 #endif

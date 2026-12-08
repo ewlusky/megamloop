@@ -27,8 +27,9 @@ that build, wait and resolve over a phrase), EUCLID and PATTERN, with FEEL and E
 your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by every song, kept in `bank.fl`); ten more
 scales, four more progressions, two more bass lines; KEYS = CHORD with eleven black-key moves; and **K2** a third
 time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
-and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, two new drum kits
-(TABLA, METAL), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a DAW
+and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, eight new drum kits
+(TABLA, METAL, and SONIC, RAGE, GUNSTAR, SHINOBI, NINJA and MOTAVIA, which play the Mega Drive games' own drum
+samples), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a DAW
 project expects to come back as it was saved. See [the SPACE
 page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
 styles](../README.md#the-band-and-the-styles-arp).
@@ -51,7 +52,8 @@ four knobs of its own, new Mega Drive FM sounds and a SEGA KIT, eleven chord cha
 (K1 held), a LOOP length on the setup page, progressions of up to eight chords, creatures that show their knobs and
 earn hats, and a scene for each section.
 
-*Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
+*Built with the VIBE FM SDK.* All sounds are made by the firmware, except the drums of the six sampled kits: 8-bit
+samples built into the firmware (107 KB), so they play in the Playground and the plugin with nothing to load.
 
 ## The first minute
 

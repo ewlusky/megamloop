@@ -95,7 +95,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; sampled (FM-1 only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; sampled: SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT |
 | ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS, JOKER BASS, SHINOBI BASS, SPARK BASS, RISTAR BASS; 808 BOOM, REESE, SID BASS, DPCM BASS, WAVE BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
 | EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
@@ -1102,9 +1102,9 @@ makes the `.fwsc` package.
 
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
-no code or samples of either are used. Every sound is made by the firmware, except the FM-1 edition's six sampled
-kits: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
-`tools/dac_kits` into `app/fl_dacs.h`. The VIBE edition carries no samples.
+no code or samples of either are used. Every sound is made by the firmware, except the six sampled kits in both
+editions: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
+`tools/dac_kits` into `app/fl_dacs.h`.
 
 ## Changes in 1.9 (forms, space, sounds, kits)
 
@@ -1175,11 +1175,11 @@ like repeats just tossed in that don't do much", "the drum kits could use a bit 
 - **Two new drum kits**, made by the firmware like every sound: TABLA KIT (the bayan's GE that bends up, the
   dayan's ringing NA, TIT, TE and TUN, dhol, dholak, ghungroo bells, manjira, a gong) and METAL KIT (pipes, sheets
   and tubes struck, two operators at ratios that are not whole numbers; a kick driven by its index).
-- **Six kits of the games' own drums** (FM-1 edition only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT
+- **Six kits of the games' own drums** (both editions): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT
   and MOTAVIA KIT, 46 samples cut from the games' sound drivers by `tools/dac_kits` and played as the Mega Drive's
   DAC played them, at each game's own rate, through the console's output filter. PITCH, TONE, PUNCH, CRUNCH and
-  DRIVE in six different sets; each kit's other slots play a synth kit's drums. They cost the FM-1 no more than the
-  synth kits.
+  DRIVE in six different sets; each kit's other slots play a synth kit's drums. They cost no more than the synth
+  kits.
 - **Nine new beats** (RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA, ONE DROP, THUNDER) and **four new
   fills** (LIFT, GAP, CLAPS, HITS). The beats' turn into every fourth bar was the same three snare hits in every beat;
   now most beats have their own, and land on a crash, an open hat or nothing.
