@@ -106,6 +106,12 @@ expect saves >0
 expect savefails 0
 reboot
 wait 700
+# a new song at power-on; HOME held brings the last one back
+expect bars3 0
+press HOME
+wait 2100
+release HOME
+wait 200
 expect meter 3
 expect key 3
 expect prog 30

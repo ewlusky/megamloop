@@ -33,6 +33,19 @@ static void restart(void)
     app_init();
     app_ui_init();
 }
+static void home_held(void)              /* HOME held two seconds: a new song, or, with no loops, the kept one back */
+{
+    st_btn |= 1u << B_HOME;
+    run(2300);
+    st_btn = 0;
+    run(100);
+}
+static void restart_back(void)           /* off and on, and the song left brought back */
+{
+    restart();
+    run(50);
+    home_held();
+}
 /* a two-bar drum loop: REC from a stop, one bar counted in, eight hits, REC again */
 static void make_loop(void)
 {
@@ -83,11 +96,21 @@ int main(void)
     run(20000);
     ok(fa_sv.saves == 1, "and not again while nothing changes", fa_sv.saves, 1);
 
-    printf("off and on again: the loop is back\n");
+    printf("off and on again: a new song; HOME held brings the loop back\n");
     seq0 = fa_sv.seq;
     restart();
+    run(50);
     ok(fa_sv.have && fa_sv.seq == seq0, "the song found", fa_sv.seq, seq0);
-    ok(FL.tr[0].bars == 2 && fl_seq_notes(0) == 8, "the loop as it was", fl_seq_notes(0), 8);
+    ok(FL.tr[0].bars == 0 && FL.part == FL_LEAD && FL.tempo == 120, "but a new song plays: nothing left on the parts",
+       FL.tr[0].bars, 0);
+    ok(FL.last_song == 1, "and the screen says HOME held brings the last one", FL.last_song, 1);
+    seq0 = (uint32_t)st_erases;
+    run(8000);
+    ok(st_erases == (long)seq0 && fa_sv.saves == 0, "the new song, with nothing in it, is not written over it", st_erases, (long)seq0);
+    seq0 = fa_sv.seq;
+    home_held();
+    ok(FL.tr[0].bars == 2 && fl_seq_notes(0) == 8, "HOME held: the loop as it was", fl_seq_notes(0), 8);
+    ok(FL.msg == FL_MSG_LASTBACK, "it says so", FL.msg, FL_MSG_LASTBACK);
     ok(FL.part == FL_DRUMS, "the chosen part too", FL.part, FL_DRUMS);
     run(10000);
     ok(fa_sv.saves == 0, "nothing to write: the flash has it", fa_sv.saves, 0);
@@ -108,12 +131,12 @@ int main(void)
     }
     run(12000);
     ok(fa_sv.saves == 1 && fa_sv.seq == seq0 + 1u, "then written", fa_sv.seq, seq0 + 1u);
-    restart();
+    restart_back();
     ok(FL.tempo == 130 && FL.tr[0].bars == 2, "the newer song after a restart", FL.tempo, 130);
 
     printf("the newer copy damaged: the older one counts\n");
     st_flash[fa_sv.cur + 40] ^= 0x55;
-    restart();
+    restart_back();
     ok(fa_sv.have && fa_sv.seq == seq0 && FL.tempo == 120, "the older song", FL.tempo, 120);
     ok(FL.tr[0].bars == 2, "with its loop", FL.tr[0].bars, 2);
 
@@ -124,15 +147,16 @@ int main(void)
     ok(fa_sv.fails == 1 && fa_sv.saves == 0, "one try", fa_sv.fails, 1);
     st_flash_fail = 0;
 
-    printf("a new song (HOME held): the empty song is written, and is there after a restart\n");
-    st_btn |= 1u << B_HOME;
-    run(2300);
-    st_btn = 0;
-    run(100);
+    printf("a new song (HOME held): not written; HOME held again brings the song back\n");
+    home_held();
     ok(FL.tr[0].bars == 0, "the loop is gone", FL.tr[0].bars, 0);
+    seq0 = fa_sv.saves;
     run(10000);
-    restart();
-    ok(fa_sv.have && FL.tr[0].bars == 0, "still gone after a restart", FL.tr[0].bars, 0);
+    ok(fa_sv.saves == seq0, "a song with no loops is not written", fa_sv.saves, seq0);
+    home_held();
+    ok(FL.tr[0].bars == 2, "HOME held again: the song kept, back", FL.tr[0].bars, 2);
+    home_held();
+    ok(FL.tr[0].bars == 0, "and once more: a new song", FL.tr[0].bars, 0);
 
     printf("a song that version 1.1 left in its second place: found, and not written over while it counts\n");
     {
@@ -151,7 +175,7 @@ int main(void)
         st_btn |= 1u << B_HOME;          /* (what is in RAM now is not what is found) */
         run(2300);
         st_btn = 0;
-        restart();
+        restart_back();
         ok(fa_sv.have && fa_sv.cur == FA_SONG_OLD_B, "found where 1.1 kept it", fa_sv.cur, FA_SONG_OLD_B);
         ok(FL.tr[0].bars == 2 && FL.sec == 0 && FL.sec_own == 1, "its loop, in section A", FL.tr[0].bars, 2);
         st_enc[EN_SELECT] = 3;
@@ -161,13 +185,9 @@ int main(void)
         st_enc[EN_SELECT] = 3;
         run(12000);
         ok(fa_sv.saves == 2 && fa_sv.cur == FA_SONG_A, "the one after that to the first place", fa_sv.cur, FA_SONG_A);
-        restart();
+        restart_back();
         ok(fa_sv.cur == FA_SONG_A && FL.tr[0].bars == 2, "the newest counts after a restart", fa_sv.cur, FA_SONG_A);
-        st_btn |= 1u << B_HOME;          /* (a new song again for what follows) */
-        run(2300);
-        st_btn = 0;
-        run(10000);
-        restart();
+        restart();                       /* (a new song again for what follows) */
     }
 
     printf("the screen reader: silent until one listens, then where things stand, then what changes\n");

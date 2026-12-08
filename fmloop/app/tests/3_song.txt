@@ -118,6 +118,12 @@ shot 04-saved.png
 # off and on: the loop, the tempo, the scale, the sound and the level are back
 reboot
 wait 700
+# a new song at power-on; HOME held brings the last one back
+expect bars3 0
+press HOME
+wait 2100
+release HOME
+wait 200
 expect bars3 1
 expect notes3 4
 expect tempo 130
