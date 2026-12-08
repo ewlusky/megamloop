@@ -1999,10 +1999,18 @@ static void band(int32_t t0, int32_t dt)
                 if (ch != '.')
                     drum_hit(bt->row[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.45f);
             }
-            if (bar % 4 == 3 && left <= 3)       /* a fill into every fourth bar, and a crash out of it */
-                drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
-            if (bar % 4 == 0 && stp == 0 && bar > 0)
-                drum_hit(11, 0.5f);
+            if (bar % 4 == 3 && left <= 4) {     /* a turn into every fourth bar: the beat's own, or the snare's three */
+                if (bt->turn[0].steps) {
+                    for (r = 0; r < 2 && bt->turn[r].steps; r++) {
+                        char ch = bt->turn[r].steps[4 - left];
+                        if (ch != '.')
+                            drum_hit(bt->turn[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.5f);
+                    }
+                } else if (left <= 3)
+                    drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
+            }
+            if (bar % 4 == 0 && stp == 0 && bar > 0 && bt->land >= 0)   /* and what lands out of it (the crash) */
+                drum_hit(bt->land ? bt->land : 11, 0.5f);
         }
     }
     k = crossed(t0, t1, 240, 0);

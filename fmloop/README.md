@@ -135,6 +135,10 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | drums | SYNTH KIT | TONE | SNAP | DRIVE | PUNCH |
 | drums | DUST KIT | BITS | LENGTH | TONE | PUNCH |
 | drums | SEGA KIT | TONE | LENGTH | PITCH | CRUNCH |
+| drums | SONIC KIT | PITCH | TONE | PUNCH | CRUNCH |
+| drums | RAGE KIT | PITCH | PUNCH | DRIVE | TONE |
+| drums | GUNSTAR KIT | PITCH | CRUNCH | PUNCH | TONE |
+| drums | SHINOBI KIT | PITCH | TONE | DRIVE | PUNCH |
 | bass | TRI BASS | PUNCH | GLIDE | DRIVE | BITS |
 | bass | PULSE BASS | WIDTH | LENGTH | PWM | DRIVE |
 | bass | SUB | BLEND | PUNCH | SLIDE | DRIVE |
@@ -146,7 +150,7 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | bass | SLAP | FM | FEEDBACK | LENGTH | PUNCH |
 | bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
 | bass | ZAP BASS | PUNCH | WIDTH | LENGTH | DRIVE |
-| bass | WILY BASS | BRIGHT | PLUCK | WEIGHT | GRIT |
+| bass | WILY BASS | BRIGHT | PLUCK | SLIDE | GRIT |
 | bass | VANIA PLUCK | LENGTH | BRIGHT | TIMBRE | VARY |
 | bass | X3 BASS | BRIGHT | FEEDBACK | LENGTH | PLUCK |
 | bass | GUNSTAR BUZZ | FEEDBACK | BRIGHT | PLUCK | GRIT |
@@ -156,6 +160,15 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | bass | GOTHAM BASS | BRIGHT | CHIP LFO | LENGTH | PUNCH |
 | bass | STREETS BASS | BRIGHT | PUNCH | LENGTH | GRIT |
 | bass | AQUATIC BASS | BRIGHT | LENGTH | WEIGHT | CHIP LFO |
+| bass | JOKER BASS | BRIGHT | CHIP LFO | PLUCK | GRIT |
+| bass | SHINOBI BASS | BRIGHT | PLUCK | TIMBRE | PUNCH |
+| bass | SPARK BASS | BRIGHT | LENGTH | PLUCK | CHIP LFO |
+| bass | RISTAR BASS | BRIGHT | PLUCK | GRIT | VARY |
+| bass | 808 BOOM | SWEEP | LENGTH | DRIVE | SLIDE |
+| bass | REESE | DETUNE | CUTOFF | RESO | DRIVE |
+| bass | SID BASS | PWM | CUTOFF | RESO | BITE |
+| bass | DPCM BASS | RATE | LENGTH | PUNCH | DRIVE |
+| bass | WAVE BASS | SHAPE | LENGTH | PUNCH | VARY |
 | chords | SOFT PAD | CUTOFF | ATTACK | MOTION | BREATH |
 | chords | PULSE PAD | PWM | CUTOFF | MOTION | ATTACK |
 | chords | E PIANO | FM | LENGTH | TREMOLO | PLUCK |
@@ -241,6 +254,8 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | CRUNCH | the kit through an old sampler: its rate and its bits come down |
 | BREATH | air in the tone, as a flute's or a bow's: a breath, a chiff at each start, at the end mostly wind |
 | VARY | each note a little different, as played by hand: its pitch, brightness, level and length roll each time |
+| SHAPE | the wave channel's shape, 32 steps of 4 bits: saw, square, sine, triangle, hump, hollow, octave, buzz |
+| RATE | the NES delta channel's rate: its fastest, smooth, down to its slowest, a gritty slur |
 
 | Knob | What it does |
 | --- | --- |
