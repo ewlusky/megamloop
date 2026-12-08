@@ -20,6 +20,12 @@ lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style 
 **encoders 1 to 4** its four values, **RETURN** turns it off. See
 [the band and the styles](../README.md#the-band-and-the-styles-arp).
 
+**New in the experimental edition** (the FM-1 edition's, see [the SPACE page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room)
+and [the band and the styles](../README.md#the-band-and-the-styles-arp)): new styles (SHAPES, EUCLID, PATTERN) with
+FEEL and ECHO rows (**K4 held**, then **B**), your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by
+every song), ten more scales, KEYS = CHORD with eleven black-key moves, and **K2** a third time: the SPACE page, the
+shared echo and room (eight spaces on **B**, four rows on **A**, each part's ECHO and ROOM sends, ROOM ONLY).
+
 **New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
 improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
 part improvises on its own loop: your own notes, in your own order, at the loop's own times, with the loop as you
@@ -83,11 +89,12 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **K1 KEEP** | the last pass you played with REC off, added as a layer |
 | **K1 held** | the note editor: encoders 1 to 4 pick a note, move it, make it longer or shorter, change its pitch; REC deletes it (held: back); K1 or RETURN: done |
 | **K2 SETUP** | key, scale, meter, keys, snap, count-in, loop, click, latency, hat party; **A** chooses the row, **B** the value, **encoders 1 to 4** the four parts' levels |
-| **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: all as played; K2 a third time or RETURN: back |
+| **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: nothing random left (every DICE, SPICE and MUTATE at 0 too); RETURN: back |
+| **K2** a third time: **SPACE** | the shared echo and room: **A** the row (ECHO AND ROOM, TONE AND MOTION, ECHO SENDS, ROOM SENDS), **encoders 1 to 4** its values, **B** eight spaces; **RETURN** held 2 s: as made; K2 again or RETURN: back |
 | **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
 | K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
 | **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio |
-| **K4 held** | the style page: **A** the style, **encoders 1 to 4** its own values (a strum's rhythm, stroke, feel, dice; an arpeggio's order, rate, range, dice), **RETURN** off |
+| **K4 held** | the style page: **A** the style (then your kept arps, U1 to U8), **B** the row (the style's own values, FEEL, ECHO), **encoders 1 to 4** its values, **K1** keeps the arp in a slot, **RETURN** off |
 | **K5 FX** held + white keys | all sixteen effects on the keys (pads 5 to 16 hold the first twelve). With K5 held, encoders 1 to 4 are the four parts' levels |
 | **K6 SEQ** | tapped: the other section, with a fill. Held + pads 1 to 4: A, B, C, FILL |
 | **OCT − / +** | the keys an octave down or up |

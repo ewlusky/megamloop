@@ -1687,11 +1687,21 @@ static void t_dice(void)
 
     /* HOME held two seconds on the DICE page: all four back to 0; HOME: back to the main page */
     FL.imp[FL_DRUMS] = 3;
+    FL.sval[0][FL_LS_ARP][3] = 5;        /* (and the styles' own dice) */
+    FL.sval[1][FL_CS_STRUM][3] = 4;
+    FL.sval[1][FL_CS_PATTERN][3] = 7;
+    FL.sval[0][FL_LS_EUCLID][3] = 2;
+    FL.arow[1][0][FL_AF_MUTATE] = 6;
+    FL.ust[0][2].base = FL_LS_SHAPES;
+    FL.ust[0][2].v[3] = 8;
     tap(FL_B_GLO);
     tap(FL_B_GLO);
     ok(FL.setup == 2, "the DICE page", FL.setup, 2);
     hold(FL_B_HOME, 2100);
     ok(!FL.imp[0] && !FL.imp[1] && !FL.imp[2] && !FL.imp[3], "HOME held: everything as played", FL.imp[FL_LEAD], 0);
+    ok(!FL.sval[0][FL_LS_ARP][3] && !FL.sval[1][FL_CS_STRUM][3] && !FL.sval[1][FL_CS_PATTERN][3] && !FL.arow[1][0][FL_AF_MUTATE] &&
+       !FL.ust[0][2].v[3], "and every style's DICE, SPICE and MUTATE at 0, a kept arp's too", FL.sval[1][FL_CS_PATTERN][3], 0);
+    ok(FL.sval[0][FL_LS_EUCLID][3] == 2, "EUCLID's RATE left as it was", FL.sval[0][FL_LS_EUCLID][3], 2);
     is("and the screen says so", fl_seq_msg_text(buf), "AS PLAYED");
     ok(FL.setup == 2 && FL.tr[FL_LEAD].bars == 2, "the page stays, and the song", FL.setup, 2);
     tap(FL_B_GLO);
