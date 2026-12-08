@@ -131,10 +131,16 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
+/* the song's length as the experimental 1.9 first wrote it: without SPACE ("SP") at the end */
+static int pre20(const uint8_t *b, int n)
+{
+    int j = n - (3 + FL_NSPACE);
+    return j >= 0 && b[j] == 'S' && b[j + 1] == 'P' ? j : -1;
+}
 /* the song's length as 1.8 wrote it: without the FEEL and ECHO rows ("AX") that the experimental 1.9 adds at the end */
 static int pre19(const uint8_t *b, int n)
 {
-    int j = n - 18;
+    int j = pre20(b, n) - 18;
     return j >= 0 && b[j] == 'A' && b[j + 1] == 'X' ? j : -1;
 }
 /* the song's length as 1.7 wrote it: without each style's values ("SV") that 1.8 adds at the end */
@@ -1683,7 +1689,9 @@ static void t_dice(void)
     is("and the screen says so", fl_seq_msg_text(buf), "AS PLAYED");
     ok(FL.setup == 2 && FL.tr[FL_LEAD].bars == 2, "the page stays, and the song", FL.setup, 2);
     tap(FL_B_GLO);
-    ok(FL.setup == 0, "GLO a third time: the main page", FL.setup, 0);
+    ok(FL.setup == 3, "GLO a third time: the SPACE page", FL.setup, 3);
+    tap(FL_B_GLO);
+    ok(FL.setup == 0, "GLO a fourth time: the main page", FL.setup, 0);
     play_passes(len);
     collect(FL_LEAD, len);
     for (k = 0, back = 1; k < NPASS; k++)
@@ -2691,6 +2699,127 @@ static void t_exp_harmony(void)
     tap(FL_B_PLAY);
 }
 
+/* experimental: SPACE, GLO's fourth page: the echo and the room the four parts share */
+static double tail_energy(int pre)       /* a lead note of a quarter second, then the sum of squares from 0.6 to 1.4 s */
+{
+    double e = 0;
+    int i, b;
+    fresh();
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    for (i = 0; i < FL_NSPPRE; i++)
+        turn(FL_E_PRESET, -1);
+    for (i = 0; i < pre; i++)
+        turn(FL_E_PRESET, 1);
+    fl_eng_note_on(FL_LEAD, 72, 1.0f, 0, FL_SR / 4);
+    run_ms(600);
+    for (b = 0; b < (int)(0.8 * FL_SR / BLOCK); b++) {
+        block();
+        for (i = 0; i < BLOCK; i++)
+            e += (double)out[2 * i] * out[2 * i];
+    }
+    return e;
+}
+static void t_exp_space(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    char buf[24];
+    int k, n, same;
+    uint8_t dub[FL_NSPACE];
+    printf("experimental: SPACE: the shared echo and room, its two rows and eight spaces\n");
+    fresh();
+    is("a new song: the echo and room as made", fl_seq_space_pre(FL.space_pre), "AS MADE");
+    for (k = 0, same = 1; k < FL_NSPACE; k++)
+        same &= FL.space[k] == fl_eng_space_home(k);
+    ok(same, "and the values are the engine's own", same, 1);
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    ok(FL.setup == 3, "GLO three times: the SPACE page", FL.setup, 3);
+
+    /* PRESET turns through the eight spaces and stops at either end */
+    turn(FL_E_PRESET, -1);
+    is("PRESET down from the first: still AS MADE", fl_seq_space_pre(FL.space_pre), "AS MADE");
+    turn(FL_E_PRESET, 1);
+    is("PRESET up: SLAPBACK", fl_seq_space_pre(FL.space_pre), "SLAPBACK");
+    ok(FL.space[FL_SP_TIME] == 0 && FL.space[FL_SP_REPEATS] == 1, "a sixteenth, one repeat", FL.space[FL_SP_TIME], 0);
+    turn(FL_E_PRESET, 1);
+    is("and DUB", fl_seq_space_pre(FL.space_pre), "DUB");
+    ok(FL.space[FL_SP_DUCK] > 0 && FL.space[FL_SP_TONE] < 5, "dark repeats that dip under the lead", FL.space[FL_SP_DUCK], 4);
+    memcpy(dub, FL.space, FL_NSPACE);
+    for (k = 0; k < 10; k++)
+        turn(FL_E_PRESET, 1);
+    is("and on to the last", fl_seq_space_pre(FL.space_pre), "CLEAR ARPS");
+    for (k = 0; k < 5; k++)
+        turn(FL_E_PRESET, -1);
+    is("five back: DUB", fl_seq_space_pre(FL.space_pre), "DUB");
+
+    /* the knobs: row one is TIME REPEATS SIZE SHIMMER, SELECT the other row: TONE WOBBLE DUCK ROOM TONE */
+    turn(FL_E_K2, 1);
+    ok(FL.space[FL_SP_REPEATS] == dub[FL_SP_REPEATS] + 1, "K2: REPEATS", FL.space[FL_SP_REPEATS], dub[FL_SP_REPEATS] + 1);
+    is("a space changed is OWN", fl_seq_space_pre(FL.space_pre), "OWN");
+    ok(fl_seq_row() == FL_NSET + FL_NDICE + FL_SP_REPEATS, "the row the screen reader names: REPEATS", fl_seq_row(),
+       FL_NSET + FL_NDICE + FL_SP_REPEATS);
+    is("its name", fl_seq_set_name(fl_seq_row()), "REPEATS");
+    turn(FL_E_K2, -1);
+    is("turned back: DUB again", fl_seq_space_pre(FL.space_pre), "DUB");
+    turn(FL_E_K4, 3);
+    turn(FL_E_SELECT, 1);
+    turn(FL_E_K1, -20);
+    turn(FL_E_K3, 20);
+    ok(FL.space[FL_SP_SHIMMER] == dub[FL_SP_SHIMMER] + 3, "K4 on row one: SHIMMER", FL.space[FL_SP_SHIMMER], dub[FL_SP_SHIMMER] + 3);
+    ok(FL.space[FL_SP_TONE] == 0 && FL.space[FL_SP_DUCK] == 10, "SELECT, then K1 is TONE and K3 DUCK (each stops at its end)",
+       FL.space[FL_SP_TONE], 0);
+    is("DUCK at its top", fl_seq_set_value(fl_seq_row(), buf), "10");
+    turn(FL_E_SELECT, 5);
+    ok(FL.space_row == 1, "SELECT has two rows", FL.space_row, 1);
+    turn(FL_E_SELECT, -5);
+    turn(FL_E_K1, -20);
+    is("TIME at its shortest: a sixteenth", fl_seq_set_value(fl_seq_row(), buf), "1/16");
+    turn(FL_E_K1, 20);
+    is("and its longest: a dotted quarter", fl_seq_set_value(fl_seq_row(), buf), "1/4.");
+    turn(FL_E_PRESET, 1);
+    is("PRESET from OWN: back to the space it was made from", fl_seq_space_pre(FL.space_pre), "DUB");
+    ok(!memcmp(FL.space, dub, FL_NSPACE), "all eight as DUB has them", FL.space[FL_SP_TIME], dub[FL_SP_TIME]);
+
+    /* the song keeps its space; one from before SPACE has the one it was made with */
+    turn(FL_E_K3, 2);
+    memcpy(dub, FL.space, FL_NSPACE);
+    n = fl_seq_save(song, (int)sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && !memcmp(FL.space, dub, FL_NSPACE), "a song saved with its own space: it comes back", FL.space[FL_SP_SIZE],
+       dub[FL_SP_SIZE]);
+    is("named OWN", fl_seq_space_pre(FL.space_pre), "OWN");
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    turn(FL_E_PRESET, 1);
+    is("PRESET from a loaded OWN: AS MADE", fl_seq_space_pre(FL.space_pre), "AS MADE");
+    for (k = 0; k < 3; k++)
+        turn(FL_E_PRESET, 1);
+    n = fl_seq_save(song, (int)sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n, "a song with TAPE", 0, 0);
+    is("comes back as TAPE", fl_seq_space_pre(FL.space_pre), "TAPE");
+    ok(fl_seq_load(song, pre20(song, n)) > 0, "the same song without SPACE (the experimental 1.9's)", pre20(song, n), n - 3 - FL_NSPACE);
+    is("has the space it was made with", fl_seq_space_pre(FL.space_pre), "AS MADE");
+
+    /* HOME held two seconds on SPACE: as made, and the page stays; HOME: back to the main page */
+    fl_seq_load(song, n);
+    tap(FL_B_GLO); tap(FL_B_GLO); tap(FL_B_GLO);
+    hold(FL_B_HOME, 2100);
+    is("HOME held: AS MADE", fl_seq_space_pre(FL.space_pre), "AS MADE");
+    is("and the screen says so", fl_seq_msg_text(buf), "SPACE AS MADE");
+    ok(FL.setup == 3, "the page stays", FL.setup, 3);
+    turn(FL_E_PRESET, 4);
+    tap(FL_B_HOME);
+    ok(FL.setup == 0, "HOME: the main page", FL.setup, 0);
+    is("the space stays as chosen", fl_seq_space_pre(FL.space_pre), "SLAPBACK");
+
+    /* what it sounds like: the room's tail after a note, small and big */
+    {
+        double slap = tail_energy(1), cath = tail_energy(4), shim = tail_energy(5);
+        printf("  the tail of a lead note 0.6 to 1.4 s after it: SLAPBACK %.3g, CATHEDRAL %.3g, SHIMMER %.3g\n", slap, cath, shim);
+        ok(cath > 4 * slap, "CATHEDRAL rings far longer than SLAPBACK", (long)(cath / (slap + 1)), 4);
+        ok(shim > slap, "and SHIMMER too", (long)(shim / (slap + 1)), 1);
+    }
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -2714,6 +2843,7 @@ int main(void)
     t_exp_harmony();
     t_exp_arps();
     t_exp_keys();
+    t_exp_space();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

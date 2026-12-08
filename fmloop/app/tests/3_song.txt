@@ -105,6 +105,9 @@ wait 2100
 release HOME
 expect imp3 0
 expect setup 2
+# GLO again: the SPACE page (the shared echo and room); once more: the main page
+tap GLO
+expect setup 3
 tap GLO
 expect setup 0
 # stop; a few seconds of quiet later the song is in the flash

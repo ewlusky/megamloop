@@ -3,7 +3,8 @@
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
  * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), STYLE (while ARP is
- *          held), SEQ (while SEQ is held), SETUP (the GLO page), DICE (GLO again), EDIT (the note editor, KEEP held)
+ *          held), SEQ (while SEQ is held), SETUP (the GLO page), DICE (GLO again), SPACE (GLO a third time),
+ *          EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
  * gesture  TAP, HOLD (held down: 0.6 s for REC, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
@@ -128,7 +129,20 @@ CTL(DICE, K4,     TURN, ANY,    IMP_LEAD,     "LEAD",     "how far the lead impr
 CTL(DICE, SELECT, TURN, ANY,    DICE_ROW,     "ROW",      "ROLL, HOLD or RETURN")
 CTL(DICE, PRESET, TURN, ANY,    DICE_VALUE,   "VALUE",    "change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never")
 CTL(DICE, HOME,   HOLD, ANY,    DICE_CLEAR,   "AS PLAYED", "held two seconds: all four back to 0, every loop as it was played")
-CTL(DICE, GLO,    TAP,  ANY,    DICE_CLOSE,   "BACK",     "back to the main page")
+CTL(DICE, GLO,    TAP,  ANY,    SPACE_OPEN,   "SPACE",    "the SPACE page (the next table)")
 CTL(DICE, HOME,   TAP,  ANY,    DICE_HOME,    "BACK",     "back to the main page")
 CTL(DICE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
 CTL(DICE, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
+
+/* ---- SPACE: GLO a third time (the keys go on playing): the echo and the room the four parts share ------- */
+CTL(SPACE, K1,     TURN, ANY,    SP_K1,        "TIME / TONE", "row one: the echo's TIME, a sixteenth to a dotted quarter. Row two: the echo's TONE, dark (0) to bright (10); each repeat darker by as much")
+CTL(SPACE, K2,     TURN, ANY,    SP_K2,        "REPEATS / WOBBLE", "row one: how many times the echo comes back, from once to nearly for ever. Row two: WOBBLE, the repeats bend in pitch like a worn tape (OFF to 10)")
+CTL(SPACE, K3,     TURN, ANY,    SP_K3,        "SIZE / DUCK", "row one: the room's SIZE, a booth to a cathedral. Row two: DUCK, the echo dips while the lead plays and swells up in its gaps (OFF to 10)")
+CTL(SPACE, K4,     TURN, ANY,    SP_K4,        "SHIMMER / ROOM TONE", "row one: SHIMMER, the room's tail climbs an octave and again (OFF to 10). Row two: the room's TONE, a dark hall (0) to a bright plate (10)")
+CTL(SPACE, SELECT, TURN, ANY,    SP_ROW,       "ROW",      "row one (ECHO AND ROOM) or row two (TONE AND MOTION)")
+CTL(SPACE, PRESET, TURN, ANY,    SP_PRESET,    "SPACE",    "eight spaces: AS MADE, SLAPBACK, DUB, TAPE, CATHEDRAL, SHIMMER, UNDERWATER, CLEAR ARPS. A space with a knob turned is OWN, and PRESETS from OWN goes back to the space it came from")
+CTL(SPACE, HOME,   HOLD, ANY,    SP_CLEAR,     "AS MADE",  "held two seconds: the echo and room as a new song has them")
+CTL(SPACE, GLO,    TAP,  ANY,    SPACE_CLOSE,  "BACK",     "back to the main page")
+CTL(SPACE, HOME,   TAP,  ANY,    SPACE_HOME,   "BACK",     "back to the main page")
+CTL(SPACE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(SPACE, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")

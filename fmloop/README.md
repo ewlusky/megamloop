@@ -753,6 +753,22 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SELECT |  | ROW | ROLL, HOLD or RETURN |
 | PRESETS |  | VALUE | change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never |
 | HOME held |  | AS PLAYED | held two seconds: all four back to 0, every loop as it was played |
+| GLO |  | SPACE | the SPACE page (the next table) |
+| HOME |  | BACK | back to the main page |
+| PLAY |  | PLAY | start from the top, or stop |
+| MASTER |  | VOLUME | the volume |
+
+### The SPACE page (GLO a third time)
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| KNOB 1 |  | TIME / TONE | row one: the echo's TIME, a sixteenth to a dotted quarter. Row two: the echo's TONE, dark (0) to bright (10); each repeat darker by as much |
+| KNOB 2 |  | REPEATS / WOBBLE | row one: how many times the echo comes back, from once to nearly for ever. Row two: WOBBLE, the repeats bend in pitch like a worn tape (OFF to 10) |
+| KNOB 3 |  | SIZE / DUCK | row one: the room's SIZE, a booth to a cathedral. Row two: DUCK, the echo dips while the lead plays and swells up in its gaps (OFF to 10) |
+| KNOB 4 |  | SHIMMER / ROOM TONE | row one: SHIMMER, the room's tail climbs an octave and again (OFF to 10). Row two: the room's TONE, a dark hall (0) to a bright plate (10) |
+| SELECT |  | ROW | row one (ECHO AND ROOM) or row two (TONE AND MOTION) |
+| PRESETS |  | SPACE | eight spaces: AS MADE, SLAPBACK, DUB, TAPE, CATHEDRAL, SHIMMER, UNDERWATER, CLEAR ARPS. A space with a knob turned is OWN, and PRESETS from OWN goes back to the space it came from |
+| HOME held |  | AS MADE | held two seconds: the echo and room as a new song has them |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -779,7 +795,7 @@ blocks that came late.
 
 ## The DICE page (GLO again): the band improvises
 
-Press **GLO** on the setup page and the DICE page opens (GLO a third time, or HOME, goes back). Its four knobs say how
+Press **GLO** on the setup page and the DICE page opens (HOME goes back; GLO a third time opens SPACE). Its four knobs say how
 far each part **improvises** on its own loop, 0 to 10, drawn as bars like the MIX of the setup page. At 0 a part plays
 its loop exactly as you played it, note for note; that is how every song starts, and how every older song opens.
 
@@ -819,6 +835,41 @@ a variable-order Markov model read straight from your loop (after François Pach
 IDyOM), Riemann's moves on the 24 major and minor chords for the walks (after Richard Cohn and Dmitri Tymoczko), and a
 form that holds, returns and repeats (after the deja vu of Mutable Instruments Marbles). Every choice is a roll of
 dice that depend only on the song, ROLL, the part, the variation and the note: nothing random is kept, nothing grows.
+
+## The SPACE page (GLO a third time): the echo and the room
+
+The four parts share one echo and one room; each sound sends to them as much as its own ECHO and ROOM say. The SPACE
+page is how they sound. Press **GLO** on the DICE page to open it (GLO again or HOME goes back to the main page). The
+keys go on playing, so you hear each turn of a knob.
+
+| Row | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+| --- | --- | --- | --- | --- |
+| ECHO AND ROOM | TIME: 1/16, 1/8T, 1/8, 1/8., 1/4, 1/4. | REPEATS: once to nearly for ever | SIZE: a booth to a cathedral | SHIMMER: the room's tail climbs in octaves |
+| TONE AND MOTION (SELECT) | TONE: each repeat darker (0) or brighter (10) | WOBBLE: the repeats bend like a worn tape | DUCK: the echo dips while the lead plays | ROOM TONE: a dark hall (0) to a bright plate (10) |
+
+**PRESETS** turns through eight spaces:
+
+| Space | What it is |
+| --- | --- |
+| AS MADE | the echo and room every song had before SPACE: a dotted eighth, a medium room |
+| SLAPBACK | one quick repeat and a small bright room: rockabilly, chip leads |
+| DUB | long dark repeats that dip under the lead |
+| TAPE | a worn tape echo: its repeats bend |
+| CATHEDRAL | a huge room, a little shimmer |
+| SHIMMER | the room climbs an octave and again behind the music |
+| UNDERWATER | dark, slow, wobbling |
+| CLEAR ARPS | the echo only in the gaps between the lead's notes (full DUCK) |
+
+A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
+the space it came from. **HOME held two seconds** gives AS MADE. A new song starts AS MADE; the song keeps its space,
+and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
+after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
+
+How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
+Valhalla Shimmer), high-passed and scaled so the tail never grows however long the room; WOBBLE moves the echo's time
+with two slow oscillators that do not repeat together (wow and flutter); DUCK follows the lead's level and lowers the
+echo's return while it plays (as a dub engineer rides the send); the repeats go round as they were, only what is
+heard dips.
 
 ## What the lights say
 

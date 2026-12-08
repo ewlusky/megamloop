@@ -365,7 +365,19 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
 {
     int p, any = 0;
     fa_ts(t, APP_NAME ". ");
-    if (FL.setup == 2) {                 /* DICE: the row, and how far each part improvises */
+    if (FL.setup == 3) {                 /* SPACE: the space, and its eight settings */
+        int k;
+        char buf[8];
+        fa_ts(t, "SPACE ");
+        fa_ts(t, fl_seq_space_pre(FL.space_pre));
+        for (k = 0; k < FL_NSPACE; k++) {
+            fa_ts(t, k ? ", " : ". ");
+            fa_ts(t, fl_seq_set_name(FL_NSET + FL_NDICE + k));
+            fa_ts(t, " ");
+            fa_ts(t, fl_seq_set_value(FL_NSET + FL_NDICE + k, buf));
+        }
+        fa_ts(t, ". ");
+    } else if (FL.setup == 2) {          /* DICE: the row, and how far each part improvises */
         fa_ts(t, "DICE. ");
         fa_speak_row(t);
         fa_ts(t, ". IMPROVISE");
@@ -497,7 +509,7 @@ static void fa_speak(uint32_t now)
         }
         if (FL.setup != fa_sp.setup && !said) {
             if (FL.setup) {
-                fa_ts(&t, FL.setup == 2 ? "DICE. " : "SETUP. ");
+                fa_ts(&t, FL.setup == 3 ? "SPACE. " : FL.setup == 2 ? "DICE. " : "SETUP. ");
                 fa_speak_row(&t);
             } else
                 fa_ts(&t, "MAIN PAGE");
