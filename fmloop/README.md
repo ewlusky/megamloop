@@ -595,7 +595,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SEQ |  | A / B | to the section you were in before (B the first time) at the next bar line, with a drum fill up to it when the drums play; again before the line: called off. Stopped: at once. A chain playing: it lets go, and the song stays where it is |
 | SEQ held |  | SECTIONS | while held: the four part buttons are sections A, B and C and the fill; two or more sections tapped in turn are a chain (held and let go with nothing pressed: only a look) |
 | GLO |  | SETUP | open the setup page |
-| HOME |  | RESET | everything locked or latched lets go: effects, chord changes; the octaves go home |
+| HOME |  | RESET | everything locked or latched lets go: effects, chord changes, moves, the lead's held keys; the octaves go home |
 | HOME held |  | NEW SONG | held two seconds: all four loops wiped, the band and the progression off (REC held brings a loop back) |
 | FX held |  | FX | while held: the white keys are the sixteen effect keys, the four knobs are the four levels |
 | OCT- |  | OCT- | the chosen part an octave lower |
@@ -611,12 +611,14 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | white keys | drums | PADS | the sixteen drums |
 | black keys | drums | ROLLS | held: the last drum rolls, a different speed on each black key |
 | white keys | bass | NOTES | play the bass |
-| black keys | bass | NOTES | the notes between |
+| black keys | bass | NOTES / MOVES | the notes between. KEYS = CHORD (setup): held, a move for the white keys, from the left GRACE, SLIDE, 3RD, 6TH, OCTAVE, HOP, TRILL, FALL, ECHO, PEDAL, FLAT; several held together add up, and the loop keeps each note's moves |
+| black keys tapped twice | bass | LATCH | KEYS = CHORD: a move stays on until tapped again (HOME lets every move go) |
 | white keys | chords | CHORDS | each white key is a chord of the key you are in |
 | black keys | chords | CHANGE | held: changes the chord, each black key its own way: from the left INV 1, INV 2, WIDE, FLIP, 7TH, SUS4, ADD9, FLAT, SUS2, 6TH, DIM; held together they add up |
 | black keys tapped twice | chords | LATCH | a chord change stays on until tapped again |
-| white keys | lead | NOTES | play the lead |
-| black keys | lead | NOTES | the notes between |
+| white keys | lead | NOTES | play the lead; with its style on, ARP tapped while keys are down keeps them playing (LATCH) until ARP is tapped with keys down again |
+| black keys | lead | NOTES / MOVES | the notes between; KEYS = CHORD: a move, as for the bass (with the lead's style on, FLAT, 3RD, 6TH, OCTAVE and HOP change what it plays) |
+| black keys tapped twice | lead | LATCH | KEYS = CHORD: a move stays on until tapped again |
 
 ### While FX is held
 

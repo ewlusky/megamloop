@@ -31,11 +31,40 @@ static const int8_t WI[FL_NKEY] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -
 static const uint8_t WK[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 /* a black key by its note: what it does to a chord, and how fast it rolls a drum (ticks) */
 /* the chord change a key holds: each black key its own (fl_music.c: fl_black_mod), 0 for a white key */
-static unsigned modbit(int k)
+static int black_i(int k)                /* a black key's place from the left, 0..10; -1 a white key */
 {
     static const int8_t B[FL_NKEY] = {-1, 0, -1, 1, -1, 2, -1, -1, 3, -1, 4, -1, -1, 5, -1, 6, -1, 7, -1, -1, 8, -1, 9,
                                       -1, -1, 10, -1};       /* F3 .. G5 */
-    return k < 0 || k >= FL_NKEY || B[k] < 0 ? 0u : fl_black_mod(B[k]);
+    return k < 0 || k >= FL_NKEY ? -1 : B[k];
+}
+static unsigned modbit(int k)
+{
+    int b = black_i(k);
+    return b < 0 ? 0u : fl_black_mod(b);
+}
+/* A key as played on BASS or LEAD (a frame: its MIDI note, with FLAT in the top bit) to the note that sounds: KEYS
+ * IN KEY puts the white keys on the scale, KEYS CHORD on the chord's spelling of it too (fl_chord_alter) */
+#define FRAME_FLAT 0x80u
+#define WHITE_PCS 0xAB5u                 /* C D E F G A B */
+static int is_white(int frame) { return WHITE_PCS >> ((frame & 127) % 12) & 1u; }
+static int map_key(int frame)
+{
+    int f = frame & 127, n = fl_map_note(f, FL.key, FL.scale, FL.in_key);
+    if (FL.in_key == 2 && FL.chord_on && is_white(f))
+        n = fl_chord_alter(&FL.chord, FL.key, FL.scale, n);
+    if (frame & FRAME_FLAT)
+        n--;
+    return n < 0 ? 0 : n > 127 ? 127 : n;
+}
+/* the white key s white keys above (below, s < 0) the white key f, FLAT kept */
+static int white_step(int frame, int s)
+{
+    static const int8_t W7[12] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6}, PC7[7] = {0, 2, 4, 5, 7, 9, 11};
+    int f = frame & 127, w = f / 12 * 7 + W7[f % 12] + s, n;
+    if (w < 0)
+        w = 0;
+    n = w / 7 * 12 + PC7[w % 7];
+    return (n > 127 ? n - 12 : n) | (frame & FRAME_FLAT);
 }
 /* a chord's changes kept with its note: the first six in flags, the next four in the top of note (the white key is
  * 0..15), the last in the top of vel (0..127). Songs from before 1.5 have none of them set */
@@ -92,7 +121,7 @@ void fl_seq_turn(int enc, int clicks)
 }
 
 /* ------------------------------------------------------------------ state --- */
-enum { R_NONE, R_NOTE, R_DRUM, R_CHORD, R_MOD, R_FX, R_ROLL };
+enum { R_NONE, R_NOTE, R_DRUM, R_CHORD, R_MOD, R_FX, R_ROLL, R_MOVE };
 typedef struct {
     uint8_t kind;                       /* 0 nothing to finish, 1 a note of a loop, 2 a note of the memory */
     uint8_t part, note, take;
@@ -102,7 +131,10 @@ typedef struct {
 } fl_ref;
 typedef struct {
     uint8_t role, part;
-    uint16_t note;                      /* (R_MOD: the chord change, an FL_M_* bit) */
+    uint16_t note;                      /* (R_MOD: the chord change, an FL_M_* bit; R_MOVE: the move's bit) */
+    uint8_t frame;                      /* R_NOTE: the key as played (FLAT in its top bit) */
+    uint8_t extra;                      /* the LEAD's style: a second note it put into the set (a 3RD, a HOP), 0 none */
+    uint8_t job;                        /* its moves' job + 1, 0 none */
     fl_ref ref;
 } fl_held;
 static fl_held held[FL_NKEY];
@@ -659,7 +691,7 @@ static int32_t arp_due(const fl_cplay *c, int32_t p, int32_t r)
 /* the echo voice (the ECHO row): each note again DELAY steps later, LEVEL as loud (and that again, REPEATS times), at
  * the same pitch, the next note up, or an octave away: the NES's second pulse a few frames behind the first. The
  * repeats keep to a clock of their own, so they ring on past a chord change */
-#define EQ_N 24
+#define EQ_N 32
 static struct {
     int32_t due, gate;
     float vel;
@@ -668,6 +700,18 @@ static struct {
 static uint8_t eq_n;
 static int32_t ft0;                     /* the never-stopping clock at the start of the block the players play */
 static int32_t pl_g0;                   /* where the player that plays now was at the start of it */
+static void eq_add(int32_t due, int32_t gt, float vel, int part, int src, int note)
+{
+    if (eq_n == EQ_N)
+        return;
+    eq[eq_n].due = due;
+    eq[eq_n].gate = gt;
+    eq[eq_n].vel = vel;
+    eq[eq_n].part = (uint8_t)part;
+    eq[eq_n].src = (uint8_t)src;
+    eq[eq_n].note = (uint8_t)note;
+    eq_n++;
+}
 static void echo_push(const fl_cplay *c, int note, int next, float vel, int32_t len, int32_t at, int32_t r)
 {
     const uint8_t *e = arow(c->chords, FL_ROW_ECHO);
@@ -682,13 +726,8 @@ static void echo_push(const fl_cplay *c, int note, int next, float vel, int32_t 
         vel *= lv;
         if (vel < 0.03f || eq_n == EQ_N)
             break;
-        eq[eq_n].due = (ft0 + (at - pl_g0) + (int32_t)(d * (float)r * (float)k)) & 0x3FFFFFFF;
-        eq[eq_n].gate = gate(len);
-        eq[eq_n].vel = vel;
-        eq[eq_n].part = c->part;
-        eq[eq_n].src = (uint8_t)(c->part == FL_LEAD ? 2 : c->src);    /* (the lead's own glide stays its own) */
-        eq[eq_n].note = (uint8_t)note;
-        eq_n++;
+        eq_add((ft0 + (at - pl_g0) + (int32_t)(d * (float)r * (float)k)) & 0x3FFFFFFF, gate(len), vel, c->part,
+               c->part == FL_LEAD ? 2 : c->src, note);    /* (the lead's own glide stays its own) */
     }
 }
 static void echo_run(int32_t now)
@@ -700,6 +739,223 @@ static void echo_run(int32_t now)
                 fl_eng_note_on(eq[i].part, eq[i].note, eq[i].vel, eq[i].src, eq[i].gate);
             eq[i--] = eq[--eq_n];
         }
+}
+
+/* The moves (KEYS = CHORD), each note that has some a job of its own on the never-stopping clock: GRACE starts it on
+ * the scale's note under it for 35 ms, SLIDE from the part's last note a half step each 15 ms (an NES pitch table
+ * stepped by hand), FALL lets it go a half step down each 25 ms, five times. The figures alternate it with a second
+ * note: HOP with its octave each eighth, TRILL with the scale's note above it each 32nd (legato, one voice), PEDAL with
+ * the key's note under it each sixteenth (Mega Man's bass). 3RD, 6TH and OCTAVE sound a second note with it (the
+ * scale's third or sixth above, as the chord spells it), ECHO three repeats a dotted eighth apart, each 0.64 as loud
+ * (the NES's echo voice: the median of 35 tracks). A note without moves never makes a job */
+#define MV_N 8
+enum { MV_IN, MV_BODY, MV_FALL };
+typedef struct {
+    int32_t t0, end, nx;                /* free_tick it began at; ticks it lasts (0: until its key comes up); its next change */
+    float vel;
+    uint8_t on, part, src, hsrc, key;   /* key: the key that holds it + 1, 0 a loop's note */
+    uint8_t frame, p, cur, alt, harm, touch, fig, stage, k;
+} mv_job;
+static mv_job mv[MV_N];
+static int16_t last_note[FL_NPART];     /* each part's last note (SLIDE comes from it), -1 none */
+static int32_t ms_t(int ms)             /* milliseconds in ticks, at the tempo */
+{
+    int32_t t = (int32_t)ms * FL.tempo * 16 / 1000;
+    return t < 1 ? 1 : t;
+}
+static const int16_t MV_PER[4] = {0, 480, 120, 240};    /* (none) HOP TRILL PEDAL */
+static int harm_note(int frame, int h)  /* 1 3RD, 2 6TH, 3 OCTAVE above the key's note (a third, a sixth: the scale's) */
+{
+    int p = map_key(frame);
+    if (h == 3)
+        return top_fold(p + 12);
+    return top_fold(map_key(white_step(frame & 127, h == 1 ? 2 : 5)));  /* (FLAT or not: the scale's) */
+}
+static int step_note(int frame, int s)  /* the scale's next note above (s 1) or under (s -1), another than the key's */
+{
+    int p = map_key(frame), i, n = p;
+    for (i = 1; i < 4 && n == p; i++)
+        n = map_key(white_step(frame & 127, s * i));
+    return n == p ? p + s : n;
+}
+static void mv_end(mv_job *j)           /* it stops now */
+{
+    if (!j->on)
+        return;
+    fl_eng_note_off(j->part, j->cur, j->src);
+    if (j->harm)
+        fl_eng_note_off(j->part, j->harm, j->hsrc);
+    j->on = 0;
+}
+static void mv_cut(int part, int src)   /* a new bass note from the same player: the bass plays one at a time */
+{
+    int i;
+    if (part != FL_BASS)
+        return;
+    for (i = 0; i < MV_N; i++)
+        if (mv[i].on && mv[i].part == part && mv[i].src == src)
+            mv_end(&mv[i]);
+}
+static void mv_body(mv_job *j, int32_t el)
+{
+    j->stage = MV_BODY;
+    j->nx = j->fig ? el + MV_PER[j->fig] : 0x3FFFFFFF;
+}
+static int mv_start(int part, int frame, unsigned fl, int vel8, int src, int key, int32_t len)
+{
+    mv_job *j = 0;
+    int i, start, p = top_fold(map_key(frame)), hm = (int)(fl & 3u);
+    float v = (float)(vel8 & 127) * (1.0f / 127.0f);
+    mv_cut(part, src);
+    for (i = 0; i < MV_N && !j; i++)
+        if (!mv[i].on)
+            j = &mv[i];
+    if (!j) {                            /* (all busy: the oldest gives way) */
+        j = &mv[0];
+        for (i = 1; i < MV_N; i++)
+            if (((mv[i].t0 - j->t0) & 0x3FFFFFFF) >= 0x20000000)
+                j = &mv[i];
+        mv_end(j);
+    }
+    memset(j, 0, sizeof *j);
+    j->on = 1;
+    j->part = (uint8_t)part;
+    j->src = (uint8_t)src;
+    j->hsrc = (uint8_t)(part == FL_BASS ? 3 : src);
+    j->key = (uint8_t)key;
+    j->t0 = free_tick;
+    j->end = len;
+    j->vel = v;
+    j->frame = (uint8_t)frame;
+    j->p = (uint8_t)p;
+    j->touch = (uint8_t)(fl >> 2 & 3u);
+    j->fig = (uint8_t)(fl >> 4 & 3u);
+    j->alt = (uint8_t)(j->fig == 1 ? top_fold(p + 12) : j->fig == 2 ? top_fold(step_note(frame, 1)) :
+                       j->fig == 3 ? clampi(p - 1 - (p - 1 - FL.key + 120) % 12, 0, NOTE_TOP) : 0);
+    start = p;
+    if (j->touch == 1)                   /* GRACE */
+        start = step_note(frame, -1);
+    else if (j->touch == 2 && last_note[part] >= 0 && last_note[part] != p)     /* SLIDE */
+        start = clampi(last_note[part], p - 12, p + 12);
+    start = clampi(start, 0, NOTE_TOP);
+    j->cur = (uint8_t)start;
+    fl_eng_note_on(part, start, v, src, 0);
+    if (hm) {
+        j->harm = (uint8_t)harm_note(frame, hm);
+        fl_eng_note_on(part, j->harm, v * 0.7f, j->hsrc, 0);
+    }
+    if (vel8 & 0x80)                     /* ECHO */
+        for (i = 1; i <= 3; i++)
+            eq_add((free_tick + 720 * i) & 0x3FFFFFFF, gate(len && len < 360 ? len : 360), v * (i == 1 ? 0.64f : i == 2 ? 0.41f : 0.26f),
+                   part, part == FL_BASS ? 3 : 2, p);
+    last_note[part] = (int16_t)p;
+    if (start != p)
+        j->nx = ms_t(j->touch == 1 ? 35 : 15);
+    else
+        mv_body(j, 0);
+    return (int)(j - mv) + 1;
+}
+static void mv_let_go(int job)          /* its key came up */
+{
+    mv_job *j;
+    if (job <= 0 || job > MV_N || !mv[job - 1].on)
+        return;
+    j = &mv[job - 1];
+    j->end = (free_tick - j->t0) & 0x3FFFFFFF;
+    if (j->end < 1)
+        j->end = 1;
+}
+static void mv_run(int32_t now)
+{
+    int i;
+    for (i = 0; i < MV_N; i++) {
+        mv_job *j = &mv[i];
+        int32_t el;
+        int g;
+        if (!j->on)
+            continue;
+        el = (now - j->t0) & 0x3FFFFFFF;
+        if (j->end && el >= j->end && j->stage != MV_FALL) {     /* its end: FALL falls, the rest stop */
+            if (j->touch != 3) {
+                mv_end(j);
+                continue;
+            }
+            if (j->cur != j->p && j->fig == 2)   /* (a trill falls from its own note) */
+                fl_eng_note_move(j->part, j->cur, j->p, j->src);
+            j->cur = j->p;
+            j->stage = MV_FALL;
+            j->k = 0;
+            j->nx = el + ms_t(25);
+        }
+        for (g = 0; g < 16 && j->on && el >= j->nx; g++)
+            switch (j->stage) {
+            case MV_IN: {
+                int from = j->cur;
+                j->cur = (uint8_t)(j->touch == 1 ? j->p : j->cur + (j->cur < j->p ? 1 : -1));
+                fl_eng_note_move(j->part, from, j->cur, j->src);
+                if (j->cur == j->p)
+                    mv_body(j, j->nx);
+                else
+                    j->nx += ms_t(15);
+                break;
+            }
+            case MV_BODY: {
+                int to = j->cur == j->p ? j->alt : j->p;
+                if (j->fig == 2)
+                    fl_eng_note_move(j->part, j->cur, to, j->src);
+                else {
+                    fl_eng_note_off(j->part, j->cur, j->src);
+                    fl_eng_note_on(j->part, to, j->vel * (to == j->p ? 1.0f : 0.8f), j->src, 0);
+                }
+                j->cur = (uint8_t)to;
+                j->nx += MV_PER[j->fig];
+                break;
+            }
+            default:                     /* MV_FALL */
+                if (j->k++ >= 5) {
+                    mv_end(j);
+                    break;
+                }
+                fl_eng_note_move(j->part, j->cur, j->cur - 1, j->src);
+                j->cur--;
+                j->nx += ms_t(25);
+                break;
+            }
+    }
+}
+/* the moves on, kept with a note: harmony (3RD 6TH OCTAVE), touch (GRACE SLIDE FALL), figure (HOP TRILL PEDAL), two
+ * bits each in flags (of two held at once, the one on the left); ECHO rides in vel's top bit, FLAT in the frame's */
+static unsigned mv_pack(unsigned m)
+{
+    static const uint8_t HARM[3] = {FL_MV_3RD, FL_MV_6TH, FL_MV_OCT}, TOUCH[3] = {FL_MV_GRACE, FL_MV_SLIDE, FL_MV_FALL},
+                         FIG[3] = {FL_MV_HOP, FL_MV_TRILL, FL_MV_PEDAL};
+    unsigned f = 0;
+    int i;
+    for (i = 2; i >= 0; i--) {
+        if (m >> HARM[i] & 1u)
+            f = (f & ~3u) | (unsigned)(i + 1);
+        if (m >> TOUCH[i] & 1u)
+            f = (f & ~12u) | (unsigned)(i + 1) << 2;
+        if (m >> FIG[i] & 1u)
+            f = (f & ~48u) | (unsigned)(i + 1) << 4;
+    }
+    return f;
+}
+/* the LEAD's style plays what is held: a 3RD, 6TH or OCTAVE joins the set, and a HOP the octave */
+static int set_extra(int frame, unsigned fl)
+{
+    if (fl & 3u)
+        return harm_note(frame, (int)(fl & 3u));
+    if ((fl >> 4 & 3u) == 1)
+        return top_fold(map_key(frame) + 12);
+    return 0;
+}
+static void mv_stop_loops(void)         /* the song stops: the loops' notes with it */
+{
+    int i;
+    for (i = 0; i < MV_N; i++)
+        if (mv[i].on && !mv[i].key)
+            mv_end(&mv[i]);
 }
 
 /* MUTATE (the FEEL row, the MiniFreak's odds): once round, each of a figure's sixteen steps may move a fifth up, a
@@ -1087,6 +1343,7 @@ static void sp_run(fl_cplay *c, int32_t dt)
             sp_end(c);
     }
 }
+static void keys_follow(void);
 static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, int vel)
 {
     fl_cplay *c = &cp[src];
@@ -1097,6 +1354,7 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     FL.chord_deg = (uint8_t)deg;
     FL.chord_mods = (uint16_t)mods;
     FL.chord_live = (uint8_t)(src == 0);
+    keys_follow();
     if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
         return;
     c->n = (uint8_t)fl_chord_voice(&FL.chord, 62 + 12 * (reg + FL.tr[FL_CHORDS].oct), c->notes);
@@ -1213,6 +1471,38 @@ static void lk_set(int note, int on)
         }
     if (on && lk_n < SET_MAX)
         lk[lk_n++] = (uint8_t)note;
+}
+/* KEYS = CHORD: a note held on BASS or LEAD follows the chord's spelling as the chord changes (G held under C, then E:
+ * it moves up to G#) */
+static void keys_follow(void)
+{
+    int k;
+    if (FL.in_key != 2)
+        return;
+    for (k = 0; k < FL_NKEY; k++) {
+        fl_held *h = &held[k];
+        int n;
+        if (h->role != R_NOTE || h->part == FL_DRUMS || h->part == FL_CHORDS)
+            continue;
+        n = top_fold(map_key(h->frame));
+        if (n == h->note)
+            continue;
+        if (h->part == FL_LEAD && (lk_keys >> k & 1u)) {
+            lk_set(h->note, 0);
+            lk_set(n, 1);
+        } else if (h->job) {
+            mv_job *j = &mv[h->job - 1];
+            if (j->on && j->key == k + 1) {
+                if (j->cur == j->p && j->stage != MV_IN) {
+                    fl_eng_note_move(j->part, j->cur, n, j->src);
+                    j->cur = (uint8_t)n;
+                }
+                j->p = (uint8_t)n;
+            }
+        } else
+            fl_eng_note_move(h->part, h->note, n, 0);
+        h->note = (uint16_t)n;
+    }
 }
 static void ll_add(int note, int vel, int32_t len)
 {
@@ -1366,15 +1656,26 @@ static void fire(int part, fl_ev *e)
         chord_begin(1, ((e->note & 15) + 3) % 7, ((e->note & 15) + 3) / 7 - 1, ev_mods(e->note, e->vel, e->flags),
                     e->len ? e->len : 480, e->vel & 127);
         break;
-    default:
+    default: {
+        unsigned fl = e->flags & FL_EV_MODS;     /* (on BASS and LEAD: the note's moves) */
+        int32_t len = e->len ? e->len : 240;
         if (T->mute)
             break;
-        if (part == FL_LEAD && lead_on())    /* the lead's style plays it */
-            ll_add(top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)), e->vel & 127, e->len ? e->len : 240);
-        else
-            fl_eng_note_on(part, top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)),
-                           (float)e->vel * (1.0f / 127.0f), 1, gate(e->len ? e->len : 240));
+        if (part == FL_LEAD && lead_on()) {      /* the lead's style plays it */
+            int x = set_extra(e->note, fl);
+            ll_add(top_fold(map_key(e->note)), e->vel & 127, len);
+            if (x)
+                ll_add(x, e->vel & 127, len);
+        } else if (fl || (e->vel & 0x80))
+            mv_start(part, e->note, fl, e->vel, 1, 0, len);
+        else {
+            int n = top_fold(map_key(e->note));
+            mv_cut(part, 1);
+            fl_eng_note_on(part, n, (float)e->vel * (1.0f / 127.0f), 1, gate(len));
+            last_note[part] = (int16_t)n;
+        }
         break;
+    }
     }
 }
 /* ------------------------------------------------------------- IMPROVISE --- */
@@ -1442,7 +1743,7 @@ static uint32_t imp_weigh(void *ctx, int place)
         return st == q->step ? 256u : 8u;
     w = st % 4 == q->step % 4 ? 160u : 40u;          /* the same place in the beat */
     if ((q->part == FL_BASS || q->part == FL_LEAD) && FL.chord_on &&
-        (FL.chord.pcs >> (fl_map_note(e->note, FL.key, FL.scale, FL.in_key) % 12) & 1u))
+        (FL.chord.pcs >> (map_key(e->note) % 12) & 1u))
         w += 96u;                       /* in the chord that sounds */
     return w;
 }
@@ -1452,7 +1753,7 @@ static void imp_take(int part, fl_ev *x, const fl_ev *y)
     x->note = y->note;
     if (part == FL_DRUMS)                /* a drum comes with how hard it was played */
         x->vel = y->vel;
-    else if (part == FL_CHORDS) {        /* a chord with its changes (some ride in vel's top bit) */
+    else {                               /* a chord with its changes, a note with its moves (some ride in vel's top bit) */
         x->vel = (uint8_t)((x->vel & 127u) | (y->vel & 128u));
         x->flags = (uint8_t)((x->flags & ~FL_EV_MODS) | (y->flags & FL_EV_MODS));
     }
@@ -1855,9 +2156,12 @@ const uint8_t *fl_seq_chain_new(void) { return chain_new; }
 static void play(int32_t t0, int32_t dt)
 {
     int p;
-    for (p = 0; p < FL_NPART; p++)
-        track_run(p, t0, dt);
+    track_run(FL_CHORDS, t0, dt);        /* the chords first, then the band's: a chord that begins on a note's tick is
+                                            there before the bass and the lead play (KEYS = CHORD spells them by it) */
     band(t0, dt);
+    for (p = 0; p < FL_NPART; p++)
+        if (p != FL_CHORDS)
+            track_run(p, t0, dt);
 }
 static void step(void)
 {
@@ -1904,6 +2208,7 @@ static void step(void)
             chord_run(p, dt);
     lead_run(dt);
     echo_run(free_tick);
+    mv_run(free_tick);
     if (roll_period && span > 0) {       /* a roll: on the song's grid while it runs, and written into the loop like any drum */
         k = crossed(base, base + span, roll_period, 0);
         if (k >= 0) {
@@ -2061,17 +2366,54 @@ static void key_down(int k, uint32_t ms, int32_t heard)
         }
         break;
     default: {
-        int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127);
+        int frame = clampi(FL_KEY0 + k + 12 * T->oct, 0, 127), vel = 102;
+        unsigned mvs = 0, fl = 0;
+        if (FL.in_key == 2 && wi < 0) {  /* KEYS = CHORD: a black key is a move, held, or tapped twice to stay on */
+            int m = black_i(k);
+            uint16_t bit = (uint16_t)(1u << m);
+            if (FL.moves_latch & bit) {  /* (on: a tap lets it go) */
+                FL.moves_latch &= (uint16_t)~bit;
+                break;
+            }
+            if (twice) {
+                FL.moves_latch |= bit;
+                say(FL_MSG_LATCH);
+                break;
+            }
+            FL.moves_held |= bit;
+            h->role = R_MOVE;
+            h->note = bit;
+            FL.msg_fx = (uint8_t)m;
+            say(FL_MSG_MOVE);
+            break;
+        }
+        if (FL.in_key == 2) {
+            mvs = FL.moves_held | FL.moves_latch;
+            fl = mv_pack(mvs);
+            if (mvs >> FL_MV_ECHO & 1u)
+                vel |= 0x80;
+            if (mvs >> FL_MV_FLAT & 1u)
+                frame |= FRAME_FLAT;
+        }
         h->role = R_NOTE;
-        h->note = (uint8_t)top_fold(fl_map_note(frame, FL.key, FL.scale, FL.in_key));  /* (as the engine keeps it) */
+        h->frame = (uint8_t)frame;
+        h->note = (uint8_t)top_fold(map_key(frame));      /* (as the engine keeps it) */
         if (part == FL_LEAD && lead_on()) {      /* the lead's style plays it (with what else is held) */
             if (FL.latch && !lk_keys)    /* latched: new keys take over from the old */
                 lk_n = 0;
             lk_keys |= 1u << k;
             lk_set(h->note, 1);
-        } else
+            h->extra = (uint8_t)set_extra(frame, fl);
+            if (h->extra)
+                lk_set(h->extra, 1);
+        } else if (fl || (vel & 0x80))
+            h->job = (uint8_t)mv_start(part, frame, fl, vel, 0, k + 1, 0);
+        else {
+            mv_cut(part, 0);
             fl_eng_note_on(part, h->note, 0.8f, 0, 0);
-        h->ref = take_note(part, frame, 102, 0, heard);
+            last_note[part] = (int16_t)h->note;
+        }
+        h->ref = take_note(part, frame, vel, fl, heard);
         break;
     }
     }
@@ -2082,13 +2424,22 @@ static void key_up(int k, int32_t heard)
     FL.keys_down &= ~(1u << k);
     switch (h->role) {
     case R_NOTE:
-        fl_eng_note_off(h->part, h->note, 0);
+        if (h->job)
+            mv_let_go(h->job);
+        else
+            fl_eng_note_off(h->part, h->note, 0);
         if (h->part == FL_LEAD) {
-            if (!FL.latch || !(lk_keys >> k & 1u))
+            if (!FL.latch || !(lk_keys >> k & 1u)) {
                 lk_set(h->note, 0);
+                if (h->extra)
+                    lk_set(h->extra, 0);
+            }
             lk_keys &= ~(1u << k);
         }
         note_end(&h->ref, heard);
+        break;
+    case R_MOVE:
+        FL.moves_held &= (uint16_t)~h->note;
         break;
     case R_DRUM:
         pads &= (uint16_t)~(1u << h->note);
@@ -2272,6 +2623,7 @@ static void transport(int32_t heard)
                                             a loop sang on after the stop for as long as it was held (minutes at 40) */
     fl_eng_release(-1, 2);
     eq_n = 0;                            /* (and the echoes on their way) */
+    mv_stop_loops();
     prog_playing = -1;
     FL.prog_step = -1;
 }
@@ -2503,8 +2855,11 @@ static void latch_off(void)             /* the lead's keys latched no more: what
     FL.latch = 0;
     lk_n = 0;
     for (k = 0; k < FL_NKEY; k++)
-        if (lk_keys >> k & 1u)
+        if (lk_keys >> k & 1u) {
             lk_set(held[k].note, 1);
+            if (held[k].extra)
+                lk_set(held[k].extra, 1);
+        }
 }
 static void reset_latched(void)
 {
@@ -2516,6 +2871,8 @@ static void reset_latched(void)
     fx_apply();
     FL.mods_latch = 0;
     FL.mods_held = 0;
+    FL.moves_latch = 0;
+    FL.moves_held = 0;
     for (p = 0; p < FL_NPART; p++)
         FL.tr[p].oct = HOME_OCT[p];
     roll_period = 0;
@@ -2917,7 +3274,13 @@ static void set_change(int row, int d)
     case FL_SET_KEY: FL.key = (uint8_t)(((FL.key + d) % 12 + 12) % 12); break;
     case FL_SET_SCALE: FL.scale = (uint8_t)clampi(FL.scale + d, 0, FL_NSCALE - 1); break;
     case FL_SET_METER: meter_set(FL.meter + d); break;
-    case FL_SET_KEYS: FL.in_key = (uint8_t)(d < 0); break;
+    case FL_SET_KEYS: {                  /* IN KEY, CHORD, PIANO from the left */
+        static const uint8_t PLACE[3] = {2, 0, 1}, VAL[3] = {1, 2, 0};
+        FL.in_key = VAL[clampi(PLACE[FL.in_key % 3] + (d < 0 ? -1 : 1), 0, 2)];
+        if (FL.in_key != 2)
+            FL.moves_held = FL.moves_latch = 0;
+        break;
+    }
     case FL_SET_QUANT: FL.quant = (uint8_t)clampi(FL.quant + d, 0, 3); break;
     case FL_SET_COUNT: FL.countin = (uint8_t)clampi(FL.countin + d, 0, 2); break;
     case FL_SET_LOOP: FL.loop_len = (uint8_t)clampi(FL.loop_len + d, 0, FL_NLOOP - 1); break;
@@ -2969,7 +3332,7 @@ static void ed_hear(const fl_ev *e)       /* the chosen note, sounded once */
         for (i = 0; i < m; i++)
             fl_eng_note_on(FL_CHORDS, top_fold(n[i]), 0.7f, 3, (int)gate(240));
     } else
-        fl_eng_note_on(part, top_fold(fl_map_note(e->note, FL.key, FL.scale, FL.in_key)), 0.8f, 3, (int)gate(240));
+        fl_eng_note_on(part, top_fold(map_key(e->note)), 0.8f, 3, (int)gate(240));
 }
 static void ed_pick_near(void)            /* the note nearest the playhead, or the first */
 {
@@ -3064,7 +3427,7 @@ static void edit_turn(int e, int d)
         else if (FL.part == FL_CHORDS)
             v.note = (uint8_t)((v.note & 0xF0u) | (unsigned)clampi((v.note & 15) + d, 0, 15));
         else
-            v.note = (uint8_t)clampi(v.note + d, 24, 108);
+            v.note = (uint8_t)((v.note & FRAME_FLAT) | (unsigned)clampi((v.note & 127) + d, 24, 108));
         ed_hear(&v);
         break;
     default:
@@ -3179,7 +3542,7 @@ const char *fl_seq_edit_value(int k, char *buf)
             put(buf, c.name);
             return buf;
         }
-        n = fl_map_note(e->note, FL.key, FL.scale, FL.in_key);
+        n = map_key(e->note);
         d = put(d, NN[n % 12]);
         putn(d, n / 12 - 1);
         return buf;
@@ -3321,11 +3684,23 @@ static void lights(void)
                     d |= 1u << k;
             }
         }
-    } else {                             /* BASS, LEAD: the chord's root bright, its other notes, then what fits beside them */
+    } else {                             /* BASS, LEAD: the chord's root bright, its other notes, then what fits beside them
+                                            (KEYS = CHORD: the black keys are moves, lit as the chords' changes are) */
         uint16_t root, tones, safe;
         fl_guide(FL.chord_on ? &FL.chord : 0, FL.key, FL.scale, &root, &tones, &safe);
         for (k = 0; k < FL_NKEY; k++) {
-            int pc = fl_map_note(clampi(FL_KEY0 + k + 12 * FL.tr[part].oct, 0, 127), FL.key, FL.scale, FL.in_key) % 12;
+            int pc;
+            if (FL.in_key == 2 && WI[k] < 0) {
+                unsigned bit = 1u << black_i(k);
+                if (FL.moves_latch & bit)
+                    b |= 1u << k;
+                else if (FL.moves_held & bit)
+                    m |= 1u << k;
+                else
+                    d |= 1u << k;
+                continue;
+            }
+            pc = map_key(clampi(FL_KEY0 + k + 12 * FL.tr[part].oct, 0, 127)) % 12;
             if (root >> pc & 1u)
                 b |= 1u << k;
             else if (tones >> pc & 1u)
@@ -3367,7 +3742,7 @@ static void lights(void)
         bb |= 1u << FL_B_GLO;
     else
         bd |= 1u << FL_B_GLO;
-    if (FL.fx_latch || FL.mods_latch)
+    if (FL.fx_latch || FL.mods_latch || FL.moves_latch)
         bb |= 1u << FL_B_HOME;
     else
         bd |= 1u << FL_B_HOME;
@@ -3558,7 +3933,7 @@ const char *fl_seq_set_value(int row, char *buf)
     case FL_SET_KEY: return fl_key_name(FL.key);
     case FL_SET_SCALE: return fl_scale_name(FL.scale);
     case FL_SET_METER: return fl_meter_get(FL.meter)->name;
-    case FL_SET_KEYS: return FL.in_key ? "IN KEY" : "PIANO";
+    case FL_SET_KEYS: return FL.in_key == 2 ? "CHORD" : FL.in_key ? "IN KEY" : "PIANO";
     case FL_SET_QUANT: return Q[FL.quant & 3];
     case FL_SET_COUNT: return C[FL.countin > 2 ? 2 : FL.countin];
     case FL_SET_LOOP: {
@@ -3670,6 +4045,7 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_PARTY: return "HAT PARTY!";
     case FL_MSG_MUTE: return FL.tr[p].mute ? "ASLEEP" : "AWAKE";
     case FL_MSG_LATCH: return "STAYS ON";
+    case FL_MSG_MOVE: return fl_move_name(FL.msg_fx);
     case FL_MSG_NOUNDO: return "NOTHING THERE";
     case FL_MSG_LOOP: d = putn(buf, FL.tr[p].bars); put(d, " BAR LOOP"); return buf;
     case FL_MSG_SAVED: return "SONG SAVED";
@@ -3858,7 +4234,7 @@ int fl_seq_load(const uint8_t *b, int len)
         return 0;
     n = 4;
     FL.tempo = b[n++];
-    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n++] != 0;
+    FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n] > 2 ? 1 : b[n]; n++;
     FL.meter = (uint8_t)((b[n] >> 4) < FL_NMETER ? b[n] >> 4 : 0);       /* (before the loops: their length is in its bars) */
     meter_apply();
     FL.quant = b[n++] & 3;
@@ -4013,6 +4389,9 @@ void fl_seq_init(void)
     lk_n = ll_n = 0;
     lk_keys = 0;
     eq_n = 0;
+    memset(mv, 0, sizeof mv);
+    for (p = 0; p < FL_NPART; p++)
+        last_note[p] = -1;
     wander_sig = 0xFFFFFFFFu;
     imp_steps = 0;
     imp_asks = IMP_ASKS;
