@@ -63,7 +63,7 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
-       FL_MSG_ASPLAYED, FL_MSG_SVAL };
+       FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
@@ -109,6 +109,8 @@ typedef struct {
     uint8_t ret;                        /* RETURN: the loop as played comes back every 2nd, 4th or 8th variation, or
                                            never (0..3) */
     uint8_t sval[2][FL_NSTYLE_MAX][4];  /* each style's four values (the LEAD's [0], the CHORDS' [1]): ARP held, K1..K4 */
+    uint8_t arow[2][2][4];              /* the FEEL and ECHO rows every arpeggio style of a part shares (LEAD [0],
+                                           CHORDS [1]): ARP held, PRESET to the row, K1..K4 */
     /* ---- now ---- */
     uint8_t part;                       /* the chosen part */
     uint8_t run;                        /* 0 stopped, 1 counting in, 2 playing */
@@ -139,6 +141,8 @@ typedef struct {
     int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
     uint8_t fx_layer;                   /* FX is held */
     uint8_t style_page;                 /* ARP is held: SELECT the part's style, K1..K4 its values, HOME off */
+    uint8_t style_row;                  /* and which row of knobs: FL_ROW_VALUES, FEEL or ECHO (PRESET) */
+    uint8_t latch;                      /* the lead's keys play on after they are let go (ARP tapped while they are held) */
     uint8_t msg, msg_part, msg_fx;      /* a word to show for a moment (about which part, which effect key or section), and when */
     uint32_t msg_ms;
     uint32_t now_ms;
@@ -171,6 +175,9 @@ const char *fl_seq_style_name(int part);
 /* the chosen part's style page (ARP held): the engine that plays its style (FL_SE_*), and its values */
 int fl_seq_style_engine(int part);
 const uint8_t *fl_seq_style_vals(int part);
+int fl_seq_style_step(int part, int i, int *n);    /* the page's picture: step i of the figure (-1 a rest) */
+int fl_seq_style_row(int part);         /* the row of knobs the page shows: FL_ROW_* (VALUES for a style not of the
+                                           arpeggio's kin) */
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
@@ -198,4 +205,4 @@ const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15
 int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
-                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE))
+                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16)
