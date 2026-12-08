@@ -131,10 +131,16 @@ static void fresh(void)
     nact = 0;
     run_ms(30);
 }
-/* the song's length as the experimental 1.9 first wrote it: without SPACE ("SP") at the end */
+/* the song's length before the user arps: without them ("US") at the end */
+static int pre21(const uint8_t *b, int n)
+{
+    int j = n - (3 + 2 * FL_NUSER * 10 + 64);
+    return j >= 0 && b[j] == 'U' && b[j + 1] == 'S' ? j : -1;
+}
+/* the song's length as the experimental 1.9 first wrote it: without SPACE ("SP") either */
 static int pre20(const uint8_t *b, int n)
 {
-    int j = n - (3 + FL_NSPACE);
+    int j = pre21(b, n) - (3 + FL_NSPACE);
     return j >= 0 && b[j] == 'S' && b[j + 1] == 'P' ? j : -1;
 }
 /* the song's length as 1.8 wrote it: without the FEEL and ECHO rows ("AX") that the experimental 1.9 adds at the end */
@@ -2796,7 +2802,7 @@ static void t_exp_space(void)
     fresh();
     ok(fl_seq_load(song, n) == n, "a song with TAPE", 0, 0);
     is("comes back as TAPE", fl_seq_space_pre(FL.space_pre), "TAPE");
-    ok(fl_seq_load(song, pre20(song, n)) > 0, "the same song without SPACE (the experimental 1.9's)", pre20(song, n), n - 3 - FL_NSPACE);
+    ok(fl_seq_load(song, pre20(song, n)) > 0, "the same song without SPACE (the experimental 1.9's)", pre20(song, n), pre21(song, n) - 3 - FL_NSPACE);
     is("has the space it was made with", fl_seq_space_pre(FL.space_pre), "AS MADE");
 
     /* HOME held two seconds on SPACE: as made, and the page stays; HOME: back to the main page */
@@ -2818,6 +2824,178 @@ static void t_exp_space(void)
         ok(cath > 4 * slap, "CATHEDRAL rings far longer than SLAPBACK", (long)(cath / (slap + 1)), 4);
         ok(shim > slap, "and SHIMMER too", (long)(shim / (slap + 1)), 1);
     }
+}
+
+/* experimental: the user arps. ARP held and SAVE keeps the part's arp in U1..U8; every song can pick it */
+static int bar_notes(int bar, int *nt)
+{
+    int32_t tk[256];
+    return lead_in(bar * FL_BAR - 4, (bar + 1) * FL_BAR - 4, tk, nt);
+}
+static int same_notes(const int *a, int na, const int *b, int nb)
+{
+    int i;
+    if (na != nb)
+        return 0;
+    for (i = 0; i < na; i++)
+        if (a[i] != b[i])
+            return 0;
+    return 1;
+}
+static void t_exp_user(void)
+{
+    static uint8_t song[FL_SONG_MAX], bank[FL_BANK_MAX], bank2[FL_BANK_MAX];
+    int nt[256], keep[256], nk, n, i, k, nb;
+    char buf[24];
+    printf("experimental: the user arps: ARP held and SAVE keeps one in U1..U8, every song can play it\n");
+    memset(fl_bank, 0, sizeof fl_bank);
+
+    /* a run of PATTERN on the lead, kept */
+    lead_band();
+    lead_style(FL_LS_PATTERN, 2, 3, 1, 0);
+    FL.arow[0][0][FL_AF_GATE] = 3;
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    nk = bar_notes(2, keep);
+    arp_held(1);
+    tap(FL_B_SAVE);
+    is("ARP held, SAVE: the arp kept", fl_seq_msg_text(buf), "KEPT IN U1");
+    arp_held(0);
+    is("and the lead plays it from U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
+    ok(!FL.edit && fl_bank[0].used && fl_bank[0].lane && fl_bank[0].len == 4, "a run of four kept with the dice it came from; no note editor",
+       fl_bank[0].len, 4);
+    run_to(5 * FL_BAR + 100);
+    n = bar_notes(4, nt);
+    ok(nk == 16 && same_notes(nt, n, keep, nk), "keeping changes nothing heard", n, nk);
+    FL.dice = 7;
+    run_to(7 * FL_BAR + 100);
+    n = bar_notes(6, nt);
+    ok(same_notes(nt, n, keep, nk), "another ROLL: the kept run stays (the machine's PATTERN would change)", n, nk);
+    tap(FL_B_PLAY);
+
+    /* another song: SELECT past the machine's styles, U1, the same run */
+    lead_band();
+    FL.dice = 31;
+    arp_held(1);
+    for (i = 0; i < 12; i++)
+        turn(FL_E_SELECT, 1);
+    is("another song, ARP held, SELECT to the end: U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
+    arp_held(0);
+    ok(FL.arow[0][0][FL_AF_GATE] == 3, "its FEEL row came with it", FL.arow[0][0][FL_AF_GATE], 3);
+    tap(FL_B_PLAY);
+    run_to(3 * FL_BAR + 100);
+    n = bar_notes(2, nt);
+    ok(same_notes(nt, n, keep, nk), "the same run in another song with another ROLL", n, nk);
+    tap(FL_B_PLAY);
+
+    /* turned and kept again: over U1. The machine's SHAPES kept: U2 */
+    arp_held(1);
+    turn(FL_E_K2, 1);
+    tap(FL_B_SAVE);
+    is("on U1, SAVE: over U1", fl_seq_msg_text(buf), "KEPT IN U1");
+    ok(fl_bank[0].v[1] == 4, "with its RATE as turned", fl_bank[0].v[1], 4);
+    turn(FL_E_SELECT, -3);
+    is("three back: SHAPES", fl_seq_style_name(FL_LEAD), "SHAPES");
+    tap(FL_B_SAVE);
+    is("kept", fl_seq_msg_text(buf), "KEPT IN U2");
+    is("plays U2", fl_seq_style_name(FL_LEAD), "U2 SHAPES");
+    turn(FL_E_SELECT, -1);
+    is("SELECT back from U2: U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
+    arp_held(0);
+
+    /* the chords play the lead's kept arps; a strum kept on the chords is not offered to the lead */
+    tap(FL_B_LFO);
+    arp_held(1);
+    for (i = 0; i < 20; i++)
+        turn(FL_E_SELECT, 1);
+    is("the chords, SELECT to the end: U2", fl_seq_style_name(FL_CHORDS), "U2 SHAPES");
+    turn(FL_E_SELECT, -2);
+    is("two back: the chords' PATTERN", fl_seq_style_name(FL_CHORDS), "PATTERN");
+    for (i = 0; i < 20; i++)
+        turn(FL_E_SELECT, -1);
+    turn(FL_E_SELECT, 1);
+    is("STRUM", fl_seq_style_name(FL_CHORDS), "STRUM");
+    tap(FL_B_SAVE);
+    is("kept", fl_seq_msg_text(buf), "KEPT IN U3");
+    arp_held(0);
+    tap(FL_B_EDIT);
+    arp_held(1);
+    for (i = 0; i < 20; i++)
+        turn(FL_E_SELECT, 1);
+    is("the lead's list ends at U2 (no strums)", fl_seq_style_name(FL_LEAD), "U2 SHAPES");
+    tap(FL_B_HOME);
+    ok(FL.tr[FL_LEAD].style == 0, "ARP held, HOME on a kept arp: the style off", FL.tr[FL_LEAD].style, 0);
+    tap(FL_B_SAVE);
+    is("nothing to keep with the style off", fl_seq_msg_text(buf), "NO ARP TO KEEP");
+    arp_held(0);
+    ok(fl_bank[3].used == 0, "and no slot used for it", fl_bank[3].used, 0);
+
+    /* a song keeps its own copy: the slot changed after, the song plays as it was saved */
+    arp_held(1);
+    for (i = 0; i < 20; i++)
+        turn(FL_E_SELECT, 1);
+    turn(FL_E_SELECT, -1);
+    is("U1 again", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
+    turn(FL_E_K4, 5);
+    arp_held(0);
+    n = fl_seq_save(song, (int)sizeof song);
+    fl_bank[0].v[3] = 0;
+    fl_bank[0].lane = 99;
+    fresh();
+    ok(fl_seq_load(song, n) == n, "the song back", 0, 0);
+    is("its lead on U1", fl_seq_style_name(FL_LEAD), "U1 PATTERN");
+    ok(FL.ust[0][0].v[3] == 5 && FL.ust[0][0].lane != 99, "as the song had it, not as the slot is now", FL.ust[0][0].v[3], 5);
+    ok(fl_seq_load(song, pre21(song, n)) > 0 && FL.tr[FL_LEAD].style >= FL_USTYLE, "(a song without the chunk still opens)", 0, 0);
+
+    /* the bank as bytes, and back; a slot that is not one is left empty */
+    nb = fl_seq_bank_save(bank, (int)sizeof bank);
+    ok(nb == FL_BANK_MAX, "the bank: 420 bytes", nb, FL_BANK_MAX);
+    memset(fl_bank, 0, sizeof fl_bank);
+    ok(fl_seq_bank_load(bank, nb) == 1 && fl_seq_bank_save(bank2, (int)sizeof bank2) == nb && !memcmp(bank, bank2, (size_t)nb),
+       "and back the same", 0, 0);
+    bank[4 + 52 + 2] = 99;               /* (U2's style: none there is) */
+    ok(fl_seq_bank_load(bank, nb) == 1 && !fl_bank[1].used && fl_bank[0].used && fl_bank[2].used, "a slot that is not one: empty, the others kept",
+       fl_bank[1].used, 0);
+    ok(!fl_seq_bank_load(bank, 30), "a bank cut short: not one", 0, 0);
+
+    /* all eight full: the ninth goes round from U1 */
+    for (k = 0; k < FL_NUSER; k++)
+        fl_bank[k].used = 0;
+    lead_band();
+    lead_style(FL_LS_ARP, 0, 3, 1, 0);
+    arp_held(1);
+    for (k = 0; k < FL_NUSER + 1; k++) {
+        lead_style(FL_LS_ARP, 0, 3, 1, 0);       /* (the machine's ARP each time: a new slot) */
+        tap(FL_B_SAVE);
+    }
+    arp_held(0);
+    is("the ninth: round to U1", fl_seq_msg_text(buf), "KEPT IN U1");
+
+    /* MUTATE: the figure as it had drifted is kept; MUTATE at 0 then plays it as kept */
+    memset(fl_bank, 0, sizeof fl_bank);
+    lead_band();
+    lead_style(FL_LS_PATTERN, 6, 3, 1, 0);
+    FL.arow[0][0][FL_AF_MUTATE] = 10;
+    FL.hold = 0;
+    FL.ret = 3;
+    tap(FL_B_PLAY);
+    run_to(FL_BAR + 100);
+    nk = bar_notes(0, keep);
+    run_to(6 * FL_BAR + 100);
+    arp_held(1);
+    tap(FL_B_SAVE);
+    arp_held(0);
+    FL.arow[0][0][FL_AF_MUTATE] = 0;
+    run_to(9 * FL_BAR + 100);
+    n = bar_notes(6, nt);
+    {
+        int nt8[256], n8 = bar_notes(8, nt8);
+        ok(!same_notes(nt, n, keep, nk), "bar 7 had drifted from the figure as it came", n, nk);
+        ok(same_notes(nt8, n8, nt, n), "kept there, MUTATE 0: it plays on as kept", n8, n);
+    }
+    tap(FL_B_PLAY);
+    fl_eng_heard = 0;
+    memset(fl_bank, 0, sizeof fl_bank);
 }
 
 int main(void)
@@ -2844,6 +3022,7 @@ int main(void)
     t_exp_arps();
     t_exp_keys();
     t_exp_space();
+    t_exp_user();
     t_styles();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
