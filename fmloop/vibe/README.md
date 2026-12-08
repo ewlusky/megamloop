@@ -26,8 +26,7 @@ with FEEL and ECHO rows (**K4 held**, then **B**); your own arps (**K4 held** an
 shared by every song, kept in `bank.fl`); ten more scales, four more progressions, two more bass lines; KEYS = CHORD
 with eleven black-key moves; and **K2** a third time: the SPACE page, the echo and room the parts share (eight spaces
 on **B**, four rows on **A**, each part's ECHO and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs
-re-picked and measured, nine new beats with their own turns. The FM-1's four kits of the games' own drum samples are
-not in this edition (an SDK firmware carries no samples). Unlike the FM-1, the VIBE edition opens the song it had: a
+re-picked and measured, two new drum kits (TABLA, METAL), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a
 DAW project expects to come back as it was saved. See [the SPACE page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room)
 and [the band and the styles](../README.md#the-band-and-the-styles-arp).
 

@@ -7,7 +7,7 @@ noodle over it.
 ![FMLOOP's screen at six moments](docs/screens.png)
 
 **Status: version 1.9, the release candidate: arpeggios with a sense of form, a shared echo and room, new basses and
-the games' own drums (listed at the end, "Changes in 1.9").** The chords and the lead get three more ways to play:
+new drum kits (listed at the end, "Changes in 1.9").** The chords and the lead get three more ways to play:
 SHAPES (eleven figures that know where they are in a phrase of 1, 2 or 4 bars: they build, wait and resolve, as game
 themes do), EUCLID (hits spread evenly over 2 to 16 steps) and PATTERN (a run rolled by the dice and kept as places
 in the chord). Every arpeggio has a FEEL row (gate, swing, mutate, accent) and the NES games' ECHO voice (measured
@@ -15,7 +15,7 @@ over 156 tracks). ARP held + SAVE keeps the arp you made in one of eight slots, 
 CHORD makes the white keys spell the chord that sounds and the eleven black keys moves (grace, slide, trill, fall and
 seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
 part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
-sound's four knobs re-picked and measured; four kits of the games' own drum samples; nine new beats with their own
+sound's four knobs re-picked and measured; two new drum kits (TABLA, METAL); nine new beats with their own
 turns. The FM-1 starts with a new song, and HOME held brings the last one back. It passes its checks here (the
 player's 1,203, the adversarial player's 1,995, the app's 95, the simulator's seven scripts), and in the FM-1
 emulator the whole band with the shimmer at its fullest used at most 41 % of an audio block (1.8's band, with its own
@@ -60,7 +60,7 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-**On the VIBE FM:** FMLOOP 2.5.0, the same band (all of 1.9 but the sampled kits) with a TAPE that loops IN 1, is in
+**On the VIBE FM:** FMLOOP 2.5.0, the same band (all of 1.9) with a TAPE that loops IN 1, is in
 [vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
@@ -91,7 +91,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; the games' own drums (FM-1 only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT |
 | ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS, JOKER BASS, SHINOBI BASS, SPARK BASS, RISTAR BASS; 808 BOOM, REESE, SID BASS, DPCM BASS, WAVE BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
 | EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
@@ -146,12 +146,6 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | drums | SEGA KIT | TONE | LENGTH | PITCH | CRUNCH |
 | drums | TABLA KIT | PITCH | LENGTH | SNAP | TONE |
 | drums | METAL KIT | TONE | LENGTH | CRUNCH | DRIVE |
-| drums | SONIC KIT | PITCH | TONE | PUNCH | CRUNCH |
-| drums | RAGE KIT | PITCH | PUNCH | DRIVE | TONE |
-| drums | GUNSTAR KIT | PITCH | CRUNCH | PUNCH | TONE |
-| drums | SHINOBI KIT | PITCH | TONE | DRIVE | PUNCH |
-| drums | NINJA KIT | TONE | PITCH | CRUNCH | DRIVE |
-| drums | MOTAVIA KIT | PITCH | DRIVE | TONE | CRUNCH |
 | bass | TRI BASS | PUNCH | GLIDE | DRIVE | BITS |
 | bass | PULSE BASS | WIDTH | LENGTH | PWM | DRIVE |
 | bass | SUB | BLEND | PUNCH | SLIDE | DRIVE |
@@ -1082,9 +1076,9 @@ makes the `.fwsc` package.
 
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
-no code or samples of either are used. Every sound is made by the firmware, except in the FM-1 edition's six sampled
-kits: their drums are the samples the games themselves play (Sonic the Hedgehog 2, Streets of Rage 2, Gunstar Heroes,
-Shinobi III, Revenge of Shinobi, Phantasy Star IV), cut from the games' VGM rips by `tools/dac_kits`.
+no code or samples of either are used, and every sound is made by the firmware: the repository and the builds carry
+no samples. (`tools/dac_kits` can make a private FM-1 build with drum kits cut from your own VGM rips; its output,
+`app/fl_dacs.h`, is never committed.)
 
 ## Changes in 1.9 (forms, space, sounds, kits)
 
@@ -1149,10 +1143,11 @@ like repeats just tossed in that don't do much", "the drum kits could use a bit 
   register from its VGM rip; 808 BOOM (a sine that drops into the note), REESE (two detuned saws), SID BASS (pulse
   width swept through a resonant filter), DPCM BASS (the NES delta channel: 7 bits, steps of 4/127, its 16 clock
   rates on RATE), WAVE BASS (the Game Boy's wave channel: eight 32-step, 4-bit shapes on SHAPE).
-- **Four kits of the games' own drums** (FM-1 edition only): SONIC KIT, RAGE KIT (Streets of Rage 2), GUNSTAR KIT,
-  SHINOBI KIT, 32 samples cut from the games' sound drivers by `tools/dac_kits` and played as the Mega Drive's DAC
-  played them, at each game's own rate. PITCH, TONE, PUNCH, CRUNCH and DRIVE in four different sets; each kit's
-  other slots play a synth kit's drums (PSG noise hats under SONIC, FM hats under the others).
+- **Two new drum kits**, made by the firmware like every sound: TABLA KIT (the bayan's GE that bends up, the
+  dayan's ringing NA, TIT, TE and TUN, dhol, dholak, ghungroo bells, manjira, a gong) and METAL KIT (pipes, sheets
+  and tubes struck, two operators at ratios that are not whole numbers; a kick driven by its index). The firmware
+  plays 8-bit samples too, as the Mega Drive's DAC did; the public builds carry none (`tools/dac_kits` makes a
+  private build from your own VGM rips).
 - **Nine new beats** (RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA, ONE DROP, THUNDER) and **four new
   fills** (LIFT, GAP, CLAPS, HITS). The beats' turn into every fourth bar was the same three snare hits in every beat;
   now most beats have their own, and land on a crash, an open hat or nothing.
