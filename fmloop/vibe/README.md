@@ -20,15 +20,18 @@ lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style 
 **encoders 1 to 4** its four values, **RETURN** turns it off. See
 [the band and the styles](../README.md#the-band-and-the-styles-arp).
 
-**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): new styles
-for the chords and the lead, SHAPES (eleven figures that build, wait and resolve over a phrase), EUCLID and PATTERN,
-with FEEL and ECHO rows (**K4 held**, then **B**); your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots
-shared by every song, kept in `bank.fl`); ten more scales, four more progressions, two more bass lines; KEYS = CHORD
-with eleven black-key moves; and **K2** a third time: the SPACE page, the echo and room the parts share (eight spaces
-on **B**, four rows on **A**, each part's ECHO and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs
-re-picked and measured, two new drum kits (TABLA, METAL), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a
-DAW project expects to come back as it was saved. See [the SPACE page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room)
-and [the band and the styles](../README.md#the-band-and-the-styles-arp).
+**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): the first
+PLAY of a first open plays the band (drums, bass, chords on a progression) and the keys play the lead over it; the
+stage has PLAY, REC and STOP and keys you can play; new styles for the chords and the lead, SHAPES (eleven figures
+that build, wait and resolve over a phrase), EUCLID and PATTERN, with FEEL and ECHO rows (**K4 held**, then **B**);
+your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by every song, kept in `bank.fl`); ten more
+scales, four more progressions, two more bass lines; KEYS = CHORD with eleven black-key moves; and **K2** a third
+time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
+and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, two new drum kits
+(TABLA, METAL), nine new beats with their own turns. Unlike the FM-1, the VIBE edition opens the song it had: a DAW
+project expects to come back as it was saved. See [the SPACE
+page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
+styles](../README.md#the-band-and-the-styles-arp).
 
 **New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
 improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
@@ -107,7 +110,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **Pedal** (switch) | REC: tap to loop, hold to take back |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
-| **Stage** | the picture three times as large, the sixteen pads beside it, the keys below |
+| **Stage** | the picture three times as large; PLAY, REC and STOP; the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
 
 ## The TAPE
 
@@ -154,7 +157,9 @@ The pads and keys light up on the hardware the same way: each part in its colour
 notes on the keys.
 
 **The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
-a pad map and the keys beside it; click or touch them to play. **An FM-1 plugged in under VIBE FM Link** shows the
+PLAY, REC and STOP, the pad map and two octaves of keys beside it; click or touch them to play (each finger its own
+key; slide along the keys for a glissando). Under the keys: the computer's keys for the same (SPACE plays and stops,
+O records, Z to / are the keys, 1 to 8 and Q to I the pads). **An FM-1 plugged in under VIBE FM Link** shows the
 picture on its own screen and names its knobs after the chosen part's values.
 
 ## What else to read

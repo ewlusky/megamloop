@@ -2565,9 +2565,11 @@ static void section_only(void)
     FL.msg_fx = FL.sec;
     say(FL_MSG_SECONLY);
 }
+static uint8_t band_offer;
 static void rec_toggle(int32_t heard)
 {
     fl_track *T = &FL.tr[FL.part];
+    band_offer = 0;                      /* (REC first: the loop pedal's start, no band) */
     if (!FL.rec) {
         FL.rec = 1;
         FL.closing = 0;
@@ -2616,6 +2618,44 @@ static void part_select(int p, int32_t heard)
     }
     FL.part = (uint8_t)p;
 }
+/* The band the machine starts with (fl_seq_band_offer, at power-on or a first open with no song): the first PLAY of
+ * a song nobody has touched brings in the drums, the bass and the chords on a progression, so that the first press
+ * plays music and the keys play the lead over it. A song with anything in it (a loop, a style, a progression, a
+ * chain), a first REC (the loop pedal's own start: the count, then what is played), HOME held (a new song, silent)
+ * or a song loaded: no band. Each part of it goes as any style does (ARP held + HOME). */
+void fl_seq_band_offer(void) { band_offer = 1; }
+int fl_seq_band_offered(void) { return band_offer; }
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+static int band_pick(int kind, const char *want)    /* the place in its list of a beat (0), a line (1), a progression */
+{
+    int i, n = kind == 0 ? fl_nbeat() : kind == 1 ? fl_nline() : fl_nprog();
+    for (i = 1; i < n; i++)
+        if (same(kind == 0 ? fl_beat_get(i)->name : kind == 1 ? fl_line_get(i)->name : fl_prog_get(i)->name, want))
+            return i;
+    return 0;
+}
+static void band_in(void)
+{
+    int p;
+    if (!band_offer)
+        return;
+    band_offer = 0;
+    if (fl_seq_has_loops() || FL.prog || FL.chain_n || FL.sec_own != 1)
+        return;
+    for (p = 0; p < FL_NPART; p++)
+        if (FL.tr[p].style || FL.tr[p].n)
+            return;
+    FL.tr[FL_DRUMS].style = (uint8_t)band_pick(0, "CHIP RUN");
+    FL.tr[FL_BASS].style = (uint8_t)band_pick(1, "OCTAVES");
+    FL.tr[FL_CHORDS].style = FL_CS_STRUM;
+    FL.prog = (uint8_t)band_pick(2, "FORTRESS");
+    say(FL_MSG_BAND);
+}
 static void transport(int32_t heard)
 {
     int p;
@@ -2628,6 +2668,7 @@ static void transport(int32_t heard)
             chain_bar0 = 0;
             chain_asked = 0;
         }
+        band_in();
         start();
         return;
     }
@@ -2982,6 +3023,7 @@ static void space_turn(int e, int d)    /* SPACE: SELECT the row of four, the kn
 static void new_song(void)
 {
     int p;
+    band_offer = 0;                      /* (a new song is silent until something is put in it) */
     own();
     for (p = 0; p < FL_NPART; p++) {
         wipe(p, 1);
@@ -4312,6 +4354,7 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_ROWHOME: d = put(buf, fl_row_name(FL.style_row)); put(d, " AS IT CAME"); return buf;
     case FL_MSG_KEYSLATCH: return "KEYS STAY ON";
     case FL_MSG_LASTBACK: return "LAST SONG BACK";
+    case FL_MSG_BAND: return "THE BAND PLAYS";
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
         int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;
@@ -4610,6 +4653,7 @@ int fl_seq_load(const uint8_t *b, int len)
     int p, i, k, n = 0, s, got, styles = 0;
     if (len < 15 || b[0] != 'F' || b[1] != 'L' || b[2] != 'S' || b[3] != '1')
         return 0;
+    band_offer = 0;                      /* (a song of one's own: no band) */
     n = 4;
     FL.tempo = b[n++];
     FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n] > 2 ? 1 : b[n]; n++;
@@ -4794,6 +4838,7 @@ void fl_seq_init(void)
 {
     int p, k;
     memset(&FL, 0, sizeof FL);
+    band_offer = 0;
     dice_home();
     sval_home();
     sends_home();

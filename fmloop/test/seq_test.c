@@ -3129,6 +3129,45 @@ static void t_exp_user(void)
     memset(fl_bank, 0, sizeof fl_bank);
 }
 
+/* 1.9: a machine just started plays the band on its first PLAY; REC first, HOME held, a song loaded: no band */
+static void t_band_offer(void)
+{
+    char buf[24];
+    printf("1.9: the first PLAY of a new machine is the band\n");
+    fresh();
+    ok(!fl_seq_band_offered(), "a song as fl_seq_init leaves it offers no band", fl_seq_band_offered(), 0);
+    fl_seq_band_offer();
+    tap(FL_B_PLAY);
+    run_ms(200);
+    ok(FL.run && FL.tr[FL_DRUMS].style && FL.tr[FL_BASS].style && FL.tr[FL_CHORDS].style == FL_CS_STRUM && !FL.tr[FL_LEAD].style,
+       "PLAY: drums, bass and strummed chords; the lead is the keys'", FL.tr[FL_DRUMS].style, 1);
+    is("on FORTRESS", fl_prog_get(FL.prog)->name, "FORTRESS");
+    is("and the screen says so", fl_seq_msg_text(buf), "THE BAND PLAYS");
+    ok(!fl_seq_has_loops() && FL.part == FL_LEAD, "nothing recorded; the keys still the lead's", fl_seq_has_loops(), 0);
+    run_ms(2000);
+    ok(!fl_seq_click_on(), "the drums give the time: no click", fl_seq_click_on(), 0);
+    tap(FL_B_PLAY);
+    run_ms(100);
+    tap(FL_B_PLAY);
+    run_ms(100);
+    ok(FL.tr[FL_DRUMS].style != 0 && !fl_seq_band_offered(), "stopped and played again: the same band, offered once", fl_seq_band_offered(), 0);
+
+    fresh();                             /* REC first: the loop pedal, no band */
+    fl_seq_band_offer();
+    tap(FL_B_REC);
+    run_ms(300);
+    ok(!fl_seq_band_offered() && !FL.tr[FL_DRUMS].style && !FL.prog, "REC first: the count and nothing else", FL.tr[FL_DRUMS].style, 0);
+
+    fresh();                             /* a style chosen first: that, and no band */
+    fl_seq_band_offer();
+    tap(FL_B_SEL);
+    tap(FL_B_ARP);
+    while (FL.part != FL_LEAD)
+        tap(FL_B_EDIT);
+    tap(FL_B_PLAY);
+    run_ms(200);
+    ok(FL.tr[FL_DRUMS].style == 1 && !FL.tr[FL_BASS].style && !FL.prog, "a beat chosen first: only it plays", FL.tr[FL_BASS].style, 0);
+}
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -3156,6 +3195,7 @@ int main(void)
     t_exp_user();
     t_exp_turns();
     t_styles();
+    t_band_offer();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
     if (fails)

@@ -530,7 +530,10 @@ static char *putn(char *d, int v)
     *d = 0;
     return d;
 }
-static int msg_live(void) { return FL.msg && now - FL.msg_ms < 1100u; }
+static int msg_live(void)                /* (the band's word, once, stays long enough to read what to do) */
+{
+    return FL.msg && now - FL.msg_ms < (FL.msg == FL_MSG_BAND ? 4000u : 1100u);
+}
 
 static void draw_head(void)
 {
@@ -1039,7 +1042,8 @@ static void draw_stage(void)
         int nx = 5, ly = 5;
         int more = m && FL.msg == FL_MSG_STYLE && !FL.style_page && FL_SE_ARPLIKE(fl_seq_style_engine(FL.msg_part));
         /* a few words under it: a style's page is there to be found; what a move does */
-        const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx) : 0;
+        const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx)
+                        : m && FL.msg == FL_MSG_BAND ? "KEYS PLAY OVER IT, REC LOOPS IT" : 0;
         if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it) */
             pill(3, 2, text_w(m, 1) + 8, 13, FL_COL_GOLD);
             text(7, 5, m, FL_COL_INK, 1);
@@ -1107,8 +1111,13 @@ static void draw_stage(void)
             if (sub)
                 text_mid(120, 28, sub, FL_COL_DIM, 1);
         } else if (!FL.run && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars) {
-            text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
-            text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+            if (fl_seq_band_offered()) { /* (a new machine: the band is a press away) */
+                text_mid(120, 6, "PLAY: THE BAND", FL_COL_TEXT, 1);
+                text_mid(120, 17, "REC: LOOP WHAT YOU PLAY", FL_COL_DIM, 1);
+            } else {
+                text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
+                text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+            }
             if (FL.last_song)            /* (a new song at power-on: the last one is a press away) */
                 text_mid(120, 30, HINT_LAST, FL_COL_GOLD, 1);
         }
