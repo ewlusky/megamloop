@@ -35,37 +35,37 @@ static const uint8_t OPN_L8[FL_OPN_BYTES] = {6, 6, 2, 0, 14, 28, 5, 1, 7, 0, 0, 
 static const uint8_t OPN_L9[FL_OPN_BYTES] = {2, 7, 2, 3, 24, 13, 9, 1, 2, 5, 2, 2, 3, 34, 7, 0, 2, 2, 0, 0, 2, 3, 24, 7, 0, 2, 2, 0, 0, 4, 3, 18, 18, 3, 0, 8, 2, 1};   /* Shinobi III/02 - Ninja Soul/N_S.2.syx */
 
 #define FL_MEGASYN_BASSES \
-    {.name = "WILY BASS", .wa = W_OPN, .opn = OPN_B0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .level = 1.197f, .kr = K4(BRIGHT, LENGTH, SLIDE, DRIVE)}, \
-    {.name = "VANIA PLUCK", .wa = W_OPN, .opn = OPN_B1, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .echo = 0.08f, .level = 2.811f, .kr = K4(LENGTH, BRIGHT, GLIDE, ECHO)}, \
-    {.name = "X3 BASS", .wa = W_OPN, .opn = OPN_B2, .ratio = 1, .sus = 1, .fb = 0.125f, .vib_rate = 5.8f, .level = 5.342f, .kr = K4(BRIGHT, FEEDBACK, LENGTH, GLIDE)}, \
-    {.name = "GUNSTAR BUZZ", .wa = W_OPN, .opn = OPN_B3, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.317f, .kr = K4(FEEDBACK, BRIGHT, SLIDE, BITS)}, \
-    {.name = "MOTAVIA POP", .wa = W_OPN, .opn = OPN_B4, .ratio = 1, .sus = 1, .fb = 0.0625f, .vib_rate = 5.8f, .level = 1.659f, .kr = K4(BRIGHT, LENGTH, FEEDBACK, DRIVE)}, \
-    {.name = "THUNDER WAH", .wa = W_OPN, .opn = OPN_B5, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .filt = F_LP, .cut = 128, .ktrack = 0.5f, .level = 2.075f, .kr = K4(BRIGHT, CUTOFF, LENGTH, DRIVE)}, \
-    {.name = "NINJA BASS", .wa = W_OPN, .opn = OPN_B6, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(SCOOP), .glide = 0.03f, .level = 5.855f, .kr = K4(BRIGHT, FEEDBACK, SLIDE, ROOM)}, \
-    {.name = "GOTHAM BASS", .wa = W_OPN, .opn = OPN_B7, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .filt = F_LP, .cut = 128, .ktrack = 0.5f, .reso = 0.2f, .level = 0.933f, .kr = K4(CUTOFF, RESO, BRIGHT, LENGTH)}, \
-    {.name = "STREETS BASS", .wa = W_OPN, .opn = OPN_B8, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.035f, .level = 0.994f, .kr = K4(BRIGHT, SLIDE, LENGTH, BITS)}, \
-    {.name = "AQUATIC BASS", .wa = W_OPN, .opn = OPN_B9, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.571f, .kr = K4(FEEDBACK, LENGTH, SLIDE, DRIVE)}
+    {.name = "WILY BASS", .wa = W_OPN, .opn = OPN_B0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .level = 1.717f, .kr = K4(BRIGHT, PLUCK, WEIGHT, GRIT)}, \
+    {.name = "VANIA PLUCK", .wa = W_OPN, .opn = OPN_B1, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .echo = 0.08f, .pres = 1.26f, .level = 3.736f, .kr = K4(LENGTH, BRIGHT, TIMBRE, VARY)}, \
+    {.name = "X3 BASS", .wa = W_OPN, .opn = OPN_B2, .ratio = 1, .sus = 1, .fb = 0.125f, .vib_rate = 5.8f, .level = 4.396f, .kr = K4(BRIGHT, FEEDBACK, LENGTH, PLUCK)}, \
+    {.name = "GUNSTAR BUZZ", .wa = W_OPN, .opn = OPN_B3, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.194f, .kr = K4(FEEDBACK, BRIGHT, PLUCK, GRIT)}, \
+    {.name = "MOTAVIA POP", .wa = W_OPN, .opn = OPN_B4, .ratio = 1, .sus = 1, .fb = 0.0625f, .vib_rate = 5.8f, .level = 2.282f, .kr = K4(BRIGHT, LENGTH, FEEDBACK, PLUCK)}, \
+    {.name = "THUNDER WAH", .wa = W_OPN, .opn = OPN_B5, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .pres = 1.15f, .level = 1.885f, .kr = K4(BRIGHT, LFO, PLUCK, DRIVE)}, \
+    {.name = "NINJA BASS", .wa = W_OPN, .opn = OPN_B6, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(SCOOP), .glide = 0.03f, .level = 5.288f, .kr = K4(BRIGHT, FEEDBACK, PUNCH, TIMBRE)}, \
+    {.name = "GOTHAM BASS", .wa = W_OPN, .opn = OPN_B7, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .wob = 0.155f, .level = 1.200f, .kr = K4(BRIGHT, LFO, LENGTH, PUNCH)}, \
+    {.name = "STREETS BASS", .wa = W_OPN, .opn = OPN_B8, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.035f, .level = 1.140f, .kr = K4(BRIGHT, PUNCH, LENGTH, GRIT)}, \
+    {.name = "AQUATIC BASS", .wa = W_OPN, .opn = OPN_B9, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(OFF), .glide = 0.04f, .level = 1.574f, .kr = K4(BRIGHT, LENGTH, WEIGHT, LFO)}
 
 #define FL_MEGASYN_CHORDS \
-    {.name = "STREETS PAD", .wa = W_OPN, .opn = OPN_C0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.45f, .verb = 0.32f, .level = 0.245f, .kr = K4(BRIGHT, LENGTH, MOTION, ROOM)}, \
-    {.name = "SHINOBI KEYS", .wa = W_OPN, .opn = OPN_C1, .ratio = 1, .sus = 1, .fb = 0.125f, .chorus = 0.3f, .verb = 0.28f, .vib_rate = 5.5f, .level = 0.272f, .kr = K4(BRIGHT, FEEDBACK, TREMOLO, ROOM)}, \
-    {.name = "GOTHAM SWELL", .wa = W_OPN, .opn = OPN_C2, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.35f, .verb = 0.36f, .echo = 0.1f, .level = 0.844f, .kr = K4(LENGTH, BRIGHT, ECHO, ROOM)}, \
-    {.name = "CASINO ORGAN", .wa = W_OPN, .opn = OPN_C3, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.6f, .verb = 0.24f, .level = 0.400f, .kr = K4(BRIGHT, MOTION, DRIVE, ROOM)}, \
-    {.name = "VANIA HARP", .wa = W_OPN, .opn = OPN_C4, .ratio = 1, .sus = 1, .fb = 0.0f, .vib_rate = 5.8f, .chorus = 0.3f, .verb = 0.34f, .level = 0.719f, .kr = K4(FEEDBACK, BRIGHT, LENGTH, MOTION)}, \
-    {.name = "SPARK PAD", .wa = W_OPN, .opn = OPN_C5, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .filt = F_LP, .cut = 128, .ktrack = 0.4f, .chorus = 0.5f, .verb = 0.4f, .level = 0.148f, .kr = K4(BRIGHT, CUTOFF, MOTION, ROOM)}, \
-    {.name = "WING STRINGS", .wa = W_OPN, .opn = OPN_C6, .ratio = 1, .sus = 1, .fb = 2.0f, .chorus = 0.55f, .verb = 0.34f, .echo = 0.08f, .vib_rate = 5.0f, .level = 0.283f, .kr = K4(BRIGHT, LENGTH, TREMOLO, ECHO)}, \
-    {.name = "RISTAR KEYS", .wa = W_OPN, .opn = OPN_C7, .ratio = 1, .sus = 1, .fb = 0.0f, .vib_rate = 5.8f, .chorus = 0.35f, .verb = 0.3f, .level = 0.327f, .kr = K4(BRIGHT, BITS, LENGTH, ROOM)}, \
-    {.name = "THUNDER BELL", .wa = W_OPN, .opn = OPN_C8, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.3f, .verb = 0.3f, .echo = 0.12f, .level = 0.492f, .kr = K4(LENGTH, FEEDBACK, MOTION, ECHO)}, \
-    {.name = "WABI KOTO", .wa = W_OPN, .opn = OPN_C9, .ratio = 1, .sus = 1, .fb = 2.0f, .chorus = 0.25f, .verb = 0.32f, .vib_rate = 5.5f, .vib_delay = 0.25f, .level = 0.578f, .kr = K4(BRIGHT, VIBRATO, MOTION, ROOM)}
+    {.name = "STREETS PAD", .wa = W_OPN, .opn = OPN_C0, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.45f, .verb = 0.32f, .level = 0.245f, .kr = K4(BRIGHT, PLUCK, MOTION, FAT)}, \
+    {.name = "SHINOBI KEYS", .wa = W_OPN, .opn = OPN_C1, .ratio = 1, .sus = 1, .fb = 0.125f, .chorus = 0.3f, .verb = 0.28f, .vib_rate = 5.5f, .level = 0.272f, .kr = K4(BRIGHT, PLUCK, GRIT, LFO)}, \
+    {.name = "GOTHAM SWELL", .wa = W_OPN, .opn = OPN_C2, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.35f, .verb = 0.36f, .echo = 0.1f, .level = 0.844f, .kr = K4(LENGTH, BRIGHT, FAT, LFO)}, \
+    {.name = "CASINO ORGAN", .wa = W_OPN, .opn = OPN_C3, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.6f, .verb = 0.24f, .level = 0.400f, .kr = K4(BRIGHT, MOTION, DRIVE, TIMBRE)}, \
+    {.name = "VANIA HARP", .wa = W_OPN, .opn = OPN_C4, .ratio = 1, .sus = 1, .fb = 0.0f, .vib_rate = 5.8f, .chorus = 0.3f, .verb = 0.34f, .level = 0.719f, .kr = K4(LENGTH, FAT, GRIT, ATTACK)}, \
+    {.name = "SPARK PAD", .wa = W_OPN, .opn = OPN_C5, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.5f, .verb = 0.4f, .level = 0.148f, .kr = K4(BRIGHT, FAT, MOTION, PLUCK)}, \
+    {.name = "WING STRINGS", .wa = W_OPN, .opn = OPN_C6, .ratio = 1, .sus = 1, .fb = 2.0f, .chorus = 0.55f, .verb = 0.34f, .echo = 0.08f, .vib_rate = 5.0f, .level = 0.283f, .kr = K4(BRIGHT, FAT, LFO, ATTACK)}, \
+    {.name = "RISTAR KEYS", .wa = W_OPN, .opn = OPN_C7, .ratio = 1, .sus = 1, .fb = 0.0f, .vib_rate = 5.8f, .chorus = 0.35f, .verb = 0.3f, .level = 0.327f, .kr = K4(BRIGHT, GRIT, LENGTH, TIMBRE)}, \
+    {.name = "THUNDER BELL", .wa = W_OPN, .opn = OPN_C8, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .chorus = 0.3f, .verb = 0.3f, .echo = 0.12f, .level = 0.492f, .kr = K4(LENGTH, BRIGHT, GRIT, MOTION)}, \
+    {.name = "WABI KOTO", .wa = W_OPN, .opn = OPN_C9, .ratio = 1, .sus = 1, .fb = 2.0f, .chorus = 0.25f, .verb = 0.32f, .vib_rate = 5.5f, .vib_delay = 0.25f, .level = 0.578f, .kr = K4(BRIGHT, PLUCK, VARY, FAT)}
 
 #define FL_MEGASYN_LEADS \
-    {.name = "GOTHAM LEAD", .wa = W_OPN, .opn = OPN_L0, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.045f, .vib = 0.35f, .vib_delay = 0.45f, .echo = 0.12f, .verb = 0.08f, .level = 0.839f, .kr = K4(VIBWAIT, VIBRATO, SLIDE, BRIGHT)}, \
-    {.name = "MOTAVIA HORN", .wa = W_OPN, .opn = OPN_L1, .ratio = 1, .sus = 1, .fb = 0.03125f, .vib_rate = 5.8f, .vib = 0.25f, .vib_delay = 0.35f, .echo = 0.15f, .verb = 0.08f, .level = 1.684f, .kr = K4(BRIGHT, FEEDBACK, VIBRATO, ECHO)}, \
-    {.name = "NINJA BRASS", .wa = W_OPN, .opn = OPN_L2, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .glide = 0.03f, .vib = 0.3f, .vib_delay = 0.4f, .echo = 0.12f, .verb = 0.1f, .level = 1.191f, .kr = K4(BRIGHT, VIBWAIT, GLIDE, ROOM)}, \
-    {.name = "VANIA FLUTE", .wa = W_OPN, .opn = OPN_L3, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(SCOOP), .glide = 0.04f, .vib = 0.3f, .vib_delay = 0.3f, .echo = 0.18f, .verb = 0.1f, .level = 2.890f, .kr = K4(FEEDBACK, VIBRATO, SLIDE, ECHO)}, \
-    {.name = "RISTAR LEAD", .wa = W_OPN, .opn = OPN_L4, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .echo = 0.12f, .verb = 0.12f, .level = 0.553f, .kr = K4(BRIGHT, TREMOLO, SLIDE, ROOM)}, \
-    {.name = "SONIC LEAD", .wa = W_OPN, .opn = OPN_L5, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .vib = 0.3f, .vib_delay = 0.35f, .echo = 0.15f, .verb = 0.08f, .level = 0.912f, .kr = K4(BRIGHT, LENGTH, VIBRATO, ECHO)}, \
+    {.name = "GOTHAM LEAD", .wa = W_OPN, .opn = OPN_L0, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.045f, .vib = 0.0f, .vib_delay = 0.45f, .echo = 0.12f, .verb = 0.08f, .wob = 0.155f, .level = 0.839f, .kr = K4(BRIGHT, LFO, SLIDE, PLUCK)}, \
+    {.name = "MOTAVIA HORN", .wa = W_OPN, .opn = OPN_L1, .ratio = 1, .sus = 1, .fb = 0.03125f, .vib_rate = 5.8f, .vib = 0.25f, .vib_delay = 0.35f, .echo = 0.15f, .verb = 0.08f, .level = 1.684f, .kr = K4(BRIGHT, VIBRATO, ATTACK, FAT)}, \
+    {.name = "NINJA BRASS", .wa = W_OPN, .opn = OPN_L2, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .glide = 0.03f, .vib = 0.3f, .vib_delay = 0.4f, .echo = 0.12f, .verb = 0.1f, .level = 1.191f, .kr = K4(BRIGHT, VIBWAIT, GLIDE, ATTACK)}, \
+    {.name = "VANIA FLUTE", .wa = W_OPN, .opn = OPN_L3, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(SCOOP), .glide = 0.04f, .vib = 0.3f, .vib_delay = 0.3f, .echo = 0.18f, .verb = 0.1f, .level = 2.890f, .kr = K4(VIBRATO, SLIDE, ATTACK, BREATH)}, \
+    {.name = "RISTAR LEAD", .wa = W_OPN, .opn = OPN_L4, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .slide = SLIDE(LEGATO), .glide = 0.04f, .echo = 0.12f, .verb = 0.12f, .level = 0.553f, .kr = K4(BRIGHT, VIBRATO, SLIDE, TIMBRE)}, \
+    {.name = "SONIC LEAD", .wa = W_OPN, .opn = OPN_L5, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .vib = 0.3f, .vib_delay = 0.35f, .echo = 0.15f, .verb = 0.08f, .level = 0.912f, .kr = K4(BRIGHT, VIBRATO, PLUCK, FAT)}, \
     {.name = "STREETS LEAD", .wa = W_OPN, .opn = OPN_L6, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .glide = 0.035f, .vib = 0.32f, .vib_delay = 0.4f, .echo = 0.14f, .verb = 0.08f, .level = 0.894f, .kr = K4(VIBRATO, BRIGHT, GLIDE, DRIVE)}, \
-    {.name = "THUNDER LEAD", .wa = W_OPN, .opn = OPN_L7, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .vib = 0.3f, .vib_delay = 0.5f, .echo = 0.16f, .verb = 0.08f, .level = 1.590f, .kr = K4(BRIGHT, FEEDBACK, VIBWAIT, BITS)}, \
-    {.name = "GUNSTAR WAH", .wa = W_OPN, .opn = OPN_L8, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(STEPS), .glide = 0.045f, .vib = 0.3f, .vib_delay = 0.35f, .chorus = 0.2f, .echo = 0.12f, .verb = 0.08f, .level = 0.385f, .kr = K4(SLIDE, BRIGHT, VIBRATO, MOTION)}, \
-    {.name = "SHINOBI LEAD", .wa = W_OPN, .opn = OPN_L9, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .filt = F_LP, .cut = 128, .ktrack = 0.5f, .vib = 0.3f, .vib_delay = 0.4f, .echo = 0.15f, .verb = 0.08f, .level = 1.066f, .kr = K4(BRIGHT, CUTOFF, VIBRATO, ECHO)}
+    {.name = "THUNDER LEAD", .wa = W_OPN, .opn = OPN_L7, .ratio = 1, .sus = 1, .fb = 0.5f, .vib_rate = 5.8f, .vib = 0.3f, .vib_delay = 0.5f, .echo = 0.16f, .verb = 0.08f, .level = 1.590f, .kr = K4(BRIGHT, TIMBRE, VIBWAIT, GRIT)}, \
+    {.name = "GUNSTAR WAH", .wa = W_OPN, .opn = OPN_L8, .ratio = 1, .sus = 1, .fb = 1.0f, .vib_rate = 5.8f, .slide = SLIDE(STEPS), .glide = 0.045f, .vib = 0.3f, .vib_delay = 0.35f, .chorus = 0.2f, .echo = 0.12f, .verb = 0.08f, .level = 0.385f, .kr = K4(SLIDE, BRIGHT, LFO, PLUCK)}, \
+    {.name = "SHINOBI LEAD", .wa = W_OPN, .opn = OPN_L9, .ratio = 1, .sus = 1, .fb = 2.0f, .vib_rate = 5.8f, .vib = 0.3f, .vib_delay = 0.4f, .echo = 0.15f, .verb = 0.08f, .level = 1.066f, .kr = K4(BRIGHT, VIBRATO, PLUCK, GRIT)}

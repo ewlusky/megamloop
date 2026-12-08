@@ -26,6 +26,16 @@ static float note_hz[128];
 static uint32_t rng_state = 0x1234567u;
 
 static inline float fl_abs(float x) { return x < 0.0f ? -x : x; }
+static inline float fl_rsqrt(float x)   /* 1 / sqrt(x), x > 0: the bit trick and two Newton steps */
+{
+    union { float f; uint32_t u; } c;
+    float y;
+    c.f = x;
+    c.u = 0x5f3759dfu - (c.u >> 1);
+    y = c.f;
+    y = y * (1.5f - 0.5f * x * y * y);
+    return y * (1.5f - 0.5f * x * y * y);
+}
 static inline float fl_clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 static inline uint32_t rng(void) { rng_state = rng_state * 1664525u + 1013904223u; return rng_state; }
 
@@ -117,26 +127,39 @@ enum { F_OFF, F_LP, F_HP, F_BP };
  * sound is worked out from that sound's own value, so a sound untouched sounds as it was made. */
 enum { KR_WIDTH, KR_BLEND, KR_SUB, KR_CUTOFF, KR_RESO, KR_BITE, KR_FM, KR_FEEDBACK, KR_HARMONIC, KR_DETUNE,
        KR_LENGTH, KR_ATTACK, KR_RELEASE, KR_VIBRATO, KR_VIBWAIT, KR_TREMOLO, KR_GLIDE, KR_ECHO, KR_ROOM, KR_DRIVE,
-       KR_MOTION, KR_SWEEP, KR_ARP, KR_SPEED, KR_PWM, KR_BITS, KR_TONE, KR_PITCH, KR_SNAP, KR_SLIDE, KR_BRIGHT, KR_N };
+       KR_MOTION, KR_SWEEP, KR_ARP, KR_SPEED, KR_PWM, KR_BITS, KR_TONE, KR_PITCH, KR_SNAP, KR_SLIDE, KR_BRIGHT,
+       KR_PUNCH, KR_PLUCK, KR_FAT, KR_LFO, KR_GRIT, KR_TIMBRE, KR_WEIGHT, KR_CRUNCH, KR_BREATH, KR_VARY, KR_N };
 static const char *const KR_NAME[KR_N] = {
     "WIDTH", "BLEND", "SUB", "CUTOFF", "RESO", "BITE", "FM", "FEEDBACK", "HARMONIC", "DETUNE",
     "LENGTH", "ATTACK", "RELEASE", "VIBRATO", "VIB WAIT", "TREMOLO", "GLIDE", "ECHO", "ROOM", "DRIVE",
-    "MOTION", "SWEEP", "ARP", "SPEED", "PWM", "BITS", "TONE", "PITCH", "SNAP", "SLIDE", "BRIGHT"};
+    "MOTION", "SWEEP", "ARP", "SPEED", "PWM", "BITS", "TONE", "PITCH", "SNAP", "SLIDE", "BRIGHT",
+    "PUNCH", "PLUCK", "FAT", "CHIP LFO", "GRIT", "TIMBRE", "WEIGHT", "CRUNCH", "BREATH", "VARY"};
 static const char *const KR_WHAT[KR_N] = {
     "the pulse's width: thin and nasal to a round square", "the second wave mixed in", "the octave below mixed in",
     "the filter: dark to bright", "the filter's ring", "how far the filter opens on each note",
     "how hard the FM bites: soft to brassy and bright", "the FM wave fed back into itself: smooth to buzzing",
     "the FM's second wave, in whole steps: a half to seven times", "the second wave against the first: wider",
     "short to long", "how slowly a note swells in", "how long a note rings after it is let go",
-    "the late vibrato: deeper as it turns, and past halfway a tremolo joins in", "how long before the vibrato arrives",
+    "the late vibrato: deeper as it turns, past halfway a tremolo joins in, at the end a wide, fast warble", "how long before the vibrato arrives",
     "the level wobbling, late as the vibrato", "how slowly a note slides to the next", "the echo, in time with the tempo",
-    "the room around it", "clean to growling", "still to swirling", "each note starts below or above and drops into place",
+    "the room around it", "clean to growling", "still to swirling, at the end a spinning speaker", "each note starts below or above and drops into place",
     "a chip arpeggio on each note: off, octave, fifth, major, minor, power, sus, trill", "the arpeggio's speed",
     "the pulse's width swaying", "fewer bits: grittier", "dark to bright", "the kit tuned down or up",
     "the drums' rattle against their tone",
     "how a note slides: off, a scoop up into every note, a slide only when notes overlap, the same in half steps, a "
     "fall when let go, or a slide into every note",
-    "the operators that bend the sound: softer to brighter"};
+    "the operators that bend the sound: softer to brighter",
+    "the attack: each note starts with a snap of pitch and level, from soft to a kick-drum thump (drums: the hits "
+    "stand out of the ring)",
+    "how the FM's brightness moves: held steady, as made, then snapping shut after each attack",
+    "the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus",
+    "the chip's own LFO, as the Mega Drive's: a vibrato that grows, then a wobbling tone, then a fast growl",
+    "the Mega Drive's DAC: clean as a later model, the first model's crunch on quiet notes, then fewer bits",
+    "the bending operator's multiple, a whole step at a time: hollow, as made, then bell and metal",
+    "a sine under the note: light to heavy, at the end an octave down",
+    "the kit through an old sampler: its rate and its bits come down",
+    "air in the tone, as a flute's or a bow's: a breath, a chiff at each start, at the end mostly wind",
+    "each note a little different, as played by hand: its pitch, brightness, level and length roll each time"};
 /* the slides (SLIDE): OFF; SCOOP, every note starts two half steps below and rises into place; LEGATO, a note played
  * while the last is still held slides to it, one after a gap starts clean (the TB-303's slide, a mono synth's
  * fingered glide); STEPS, the same slide but in half steps, a quick chromatic run (as the PO-128's glide); FALL, a
@@ -148,6 +171,9 @@ static const char *const SLIDE_NAME[SL_N] = {"OFF", "SCOOP", "LEGATO", "STEPS", 
 static const char *const ARP_NAME[8] = {"OFF", "OCTAVE", "FIFTH", "MAJOR", "MINOR", "POWER", "SUS", "TRILL"};
 static const int8_t ARPS[8][4] = {{0, 0, 0, 0}, {0, 12, 0, 12}, {0, 7, 0, 7}, {0, 4, 7, 12}, {0, 3, 7, 12},
                                   {0, 7, 12, 7}, {0, 5, 7, 12}, {0, 2, 0, 2}};
+static const char *const TMUL_NAME[13] = {"X 1/2", "X 1", "X 2", "X 3", "X 4", "X 5", "X 6", "X 7", "X 8", "X 9",
+                                          "X 10", "X 12", "X 14"};
+static const float TMUL[13] = {0.5f, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14};
 static const char *const HARM_NAME[8] = {"X 1/2", "X 1", "X 3/2", "X 2", "X 3", "X 7/2", "X 4", "X 7"};
 static const float HARM[8] = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 3.5f, 4.0f, 7.0f};
 
@@ -177,6 +203,13 @@ typedef struct {
     float echo, verb, drive, chorus, crush;   /* the sends and the part's own treatment */
     float level;
     uint8_t kr[FL_NKNOB];                /* what the four knobs do: KR_* */
+    /* (from 1.9) */
+    float punch;                         /* PUNCH as made: 0..1 */
+    float wob;                           /* WOBBLE as made (the games' own chip vibrato): 0..1 */
+    float sub;                           /* WEIGHT as made: the sine an octave below, 0..1 */
+    float pres;                          /* bass: the harmonics that let a small speaker hear it (0: the part's own) */
+    float grit;                          /* GRIT as made: 0 clean, 1/3 the first model's DAC */
+    float breath;                        /* BREATH as made: 0..1 */
 } fl_patch;
 
 #define K4(a, b, c, d) {KR_##a, KR_##b, KR_##c, KR_##d}
@@ -190,113 +223,113 @@ static const fl_patch LEADS[] = {
      .glide = 0.045f, .echo = 0.10f, .verb = 0.06f, .level = 0.198f, .kr = K4(VIBWAIT, VIBRATO, SLIDE, WIDTH)},
     {.name = "SWEEP", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.30f, .ratio = 1, .pwm_rate = 0.9f, .pwm_depth = 0.20f,
      .att = 0.002f, .dec = 0.40f, .sus = 0.80f, .rel = 0.08f, .steps = 1, .vib_rate = 6.0f, .vib = 0.32f, .vib_delay = 0.22f,
-     .glide = 0.036f, .echo = 0.15f, .verb = 0.08f, .level = 0.192f, .kr = K4(PWM, VIBRATO, VIBWAIT, ROOM)},
+     .glide = 0.036f, .echo = 0.15f, .verb = 0.08f, .level = 0.192f, .kr = K4(PWM, VIBRATO, VIBWAIT, PUNCH)},
     {.name = "SQUARE", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.50f, .ratio = 1,
      .att = 0.002f, .dec = 0.25f, .sus = 0.70f, .rel = 0.05f, .steps = 1, .vib_rate = 6.5f, .vib = 0.36f, .vib_delay = 0.18f,
-     .glide = 0.036f, .echo = 0.1125f, .verb = 0.075f, .level = 0.195f, .kr = K4(WIDTH, TREMOLO, GLIDE, BITS)},
+     .glide = 0.036f, .echo = 0.1125f, .verb = 0.075f, .level = 0.195f, .kr = K4(WIDTH, VIBRATO, GLIDE, BITS)},
     {.name = "BLEND", .wa = W_PULSE, .wb = W_TRI, .pw = 0.25f, .ratio = 1, .mix = 0.9f,
      .att = 0.003f, .dec = 0.35f, .sus = 0.80f, .rel = 0.07f, .steps = 1, .vib_rate = 6.2f, .vib = 0.36f, .vib_delay = 0.20f,
-     .glide = 0.025f, .echo = 0.15f, .verb = 0.08f, .level = 0.225f, .kr = K4(BLEND, VIBRATO, DETUNE, ECHO)},
+     .glide = 0.025f, .echo = 0.15f, .verb = 0.08f, .level = 0.225f, .kr = K4(BLEND, VIBRATO, SLIDE, PUNCH)},
     {.name = "TRIANGLE", .wa = W_TRI, .wb = W_PULSE, .pw = 0.25f, .ratio = 2,
      .att = 0.004f, .dec = 0.40f, .sus = 0.90f, .rel = 0.08f, .vib_rate = 6.0f, .vib = 0.36f, .vib_delay = 0.18f,
-     .glide = 0.036f, .echo = 0.1875f, .verb = 0.085f, .level = 0.272f, .kr = K4(VIBRATO, GLIDE, ATTACK, ROOM)},
+     .glide = 0.036f, .echo = 0.1875f, .verb = 0.085f, .level = 0.272f, .kr = K4(VIBRATO, GLIDE, ATTACK, PUNCH)},
     {.name = "FOUR BIT", .wa = W_TRI4, .wb = W_PULSE, .pw = 0.12f, .ratio = 2,
      .att = 0.001f, .dec = 0.20f, .sus = 1.00f, .rel = 0.03f, .vib_rate = 6.5f, .vib = 0.32f, .vib_delay = 0.20f,
-     .glide = 0.025f, .echo = 0.09f, .verb = 0.072f, .level = 0.256f, .kr = K4(BITS, VIBRATO, SWEEP, ECHO)},
+     .glide = 0.025f, .arp_rate = 30, .echo = 0.09f, .verb = 0.072f, .level = 0.256f, .kr = K4(BITS, VIBRATO, SWEEP, ARP)},
     {.name = "ARPY", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.12f, .ratio = 1,
      .att = 0.001f, .dec = 0.25f, .sus = 0.70f, .rel = 0.06f, .steps = 1, .vib_rate = 5.8f, .vib_delay = 0.25f,
-     .arp = 5, .arp_rate = 22, .echo = 0.1875f, .verb = 0.085f, .level = 0.320f, .kr = K4(ARP, SPEED, WIDTH, ECHO)},
+     .arp = 5, .arp_rate = 22, .echo = 0.1875f, .verb = 0.085f, .level = 0.320f, .kr = K4(ARP, SPEED, WIDTH, LENGTH)},
     {.name = "ECHOES", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.50f, .ratio = 1,
      .att = 0.001f, .dec = 0.14f, .sus = 0.25f, .rel = 0.10f, .steps = 1, .vib_rate = 5.8f, .vib = 0.10f, .vib_delay = 0.20f,
-     .echo = 0.45f, .verb = 0.12f, .level = 0.211f, .kr = K4(WIDTH, RELEASE, VIBRATO, ECHO)},
+     .echo = 0.45f, .verb = 0.12f, .level = 0.211f, .kr = K4(WIDTH, RELEASE, VIBRATO, SLIDE)},
     {.name = "SAWTOOTH", .wa = W_SAW, .wb = W_SAW, .pw = 0.5f, .ratio = 1, .detune = 9, .mix = 0.8f,
      .att = 0.004f, .dec = 0.50f, .sus = 0.70f, .rel = 0.12f, .filt = F_LP, .cut = 86, .reso = 0.25f, .fenv = 18,
      .fdec = 0.35f, .ktrack = 0.5f, .vib_rate = 5.5f, .vib = 0.20f, .vib_delay = 0.28f,
-     .glide = 0.036f, .echo = 0.1875f, .verb = 0.085f, .level = 0.324f, .kr = K4(CUTOFF, RESO, GLIDE, ECHO)},
+     .glide = 0.036f, .echo = 0.1875f, .verb = 0.085f, .level = 0.324f, .kr = K4(CUTOFF, RESO, GLIDE, BITE)},
     {.name = "BELL", .wa = W_FM, .wb = W_SINE, .pw = 0.5f, .ratio = 3.5f, .fm = 2.6f, .fm_dec = 0.9f,
      .att = 0.001f, .dec = 1.40f, .sus = 0.0f, .rel = 0.50f, .vib_rate = 5.0f, .vib_delay = 0.30f,
-     .echo = 0.2625f, .verb = 0.095f, .level = 0.270f, .kr = K4(FM, HARMONIC, RELEASE, ROOM)},
+     .echo = 0.2625f, .verb = 0.095f, .level = 0.270f, .kr = K4(FM, HARMONIC, RELEASE, PLUCK)},
     {.name = "WHISTLE", .wa = W_SINE, .wb = W_SINE, .pw = 0.5f, .ratio = 2, .mix = 0.06f,
      .att = 0.025f, .dec = 0.30f, .sus = 0.85f, .rel = 0.10f, .vib_rate = 6.2f, .vib = 0.54f, .vib_delay = 0.14f,
-     .glide = 0.049f, .echo = 0.225f, .verb = 0.09f, .level = 0.272f, .kr = K4(VIBRATO, ATTACK, GLIDE, ROOM)},
+     .glide = 0.049f, .echo = 0.225f, .verb = 0.09f, .level = 0.272f, .kr = K4(VIBRATO, ATTACK, BREATH, BLEND)},
     {.name = "ZAPPER", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.33f, .ratio = 1,
      .att = 0.001f, .dec = 0.20f, .sus = 0.65f, .rel = 0.05f, .steps = 1, .vib_rate = 6.5f, .vib = 0.30f, .vib_delay = 0.20f,
-     .sweep = 12, .sweep_t = 0.035f, .echo = 0.15f, .verb = 0.08f, .level = 0.213f, .kr = K4(SWEEP, WIDTH, LENGTH, ECHO)},
+     .sweep = 12, .sweep_t = 0.035f, .echo = 0.15f, .verb = 0.08f, .level = 0.213f, .kr = K4(SWEEP, WIDTH, LENGTH, BITS)},
     /* the Mega Drive's: two operators, the modulator fed back into itself */
     {.name = "FM BRASS", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 2.8f, .fb = 0.10f, .fm_env = 1,
      .att = 0.035f, .dec = 0.60f, .sus = 0.80f, .rel = 0.12f, .vib_rate = 5.5f, .vib = 0.28f, .vib_delay = 0.30f,
      .glide = 0.03f, .echo = 0.12f, .verb = 0.10f, .level = 0.331f, .kr = K4(FM, FEEDBACK, VIBRATO, GLIDE)},
     {.name = "SEGA LEAD", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 1.4f, .fb = 0.22f,
      .att = 0.002f, .dec = 0.40f, .sus = 0.75f, .rel = 0.08f, .vib_rate = 6.0f, .vib = 0.30f, .vib_delay = 0.22f,
-     .glide = 0.02f, .echo = 0.20f, .verb = 0.09f, .level = 0.265f, .kr = K4(FEEDBACK, FM, VIBWAIT, ECHO)},
+     .glide = 0.02f, .echo = 0.20f, .verb = 0.09f, .level = 0.265f, .kr = K4(FEEDBACK, FM, VIBRATO, PLUCK)},
     {.name = "SUPER", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.25f, .ratio = 1, .detune = 16, .mix = 1.0f,
      .att = 0.002f, .dec = 0.35f, .sus = 0.80f, .rel = 0.10f, .vib_rate = 5.8f, .vib = 0.25f, .vib_delay = 0.25f,
-     .glide = 0.03f, .echo = 0.15f, .verb = 0.14f, .level = 0.209f, .kr = K4(DETUNE, WIDTH, GLIDE, ROOM)},
+     .glide = 0.03f, .echo = 0.15f, .verb = 0.14f, .level = 0.209f, .kr = K4(DETUNE, WIDTH, GLIDE, LFO)},
     FL_MEGASYN_LEADS
 };
 static const fl_patch BASSES[] = {
     {.name = "TRI BASS", .wa = W_TRI4, .wb = W_PULSE, .pw = 0.25f, .ratio = 2,
-     .att = 0.001f, .dec = 1.00f, .sus = 1.00f, .rel = 0.04f, .vib_rate = 5, .level = 0.490f, .kr = K4(LENGTH, GLIDE, SWEEP, DRIVE)},
+     .att = 0.001f, .dec = 1.00f, .sus = 1.00f, .rel = 0.04f, .vib_rate = 5, .pres = 1.82f, .level = 0.392f, .kr = K4(PUNCH, GLIDE, DRIVE, BITS)},
     {.name = "PULSE BASS", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.25f, .ratio = 1,
-     .att = 0.001f, .dec = 0.30f, .sus = 0.55f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .level = 0.362f,
-     .kr = K4(WIDTH, LENGTH, GLIDE, DRIVE)},
+     .att = 0.001f, .dec = 0.30f, .sus = 0.55f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .level = 0.396f,
+     .kr = K4(WIDTH, LENGTH, PWM, DRIVE)},
     {.name = "SUB", .wa = W_SINE, .wb = W_TRI, .pw = 0.5f, .ratio = 2, .mix = 0.25f,
-     .att = 0.004f, .dec = 0.80f, .sus = 0.90f, .rel = 0.06f, .vib_rate = 5, .drive = 0.10f, .level = 0.369f,
-     .kr = K4(BLEND, LENGTH, GLIDE, DRIVE)},
+     .att = 0.004f, .dec = 0.80f, .sus = 0.90f, .rel = 0.06f, .vib_rate = 5, .drive = 0.10f, .pres = 2.27f, .level = 0.382f,
+     .kr = K4(BLEND, PUNCH, SLIDE, DRIVE)},
     {.name = "SAW BASS", .wa = W_SAW, .wb = W_PULSE, .pw = 0.5f, .ratio = 0.5f, .mix = 0.5f,
      .att = 0.002f, .dec = 0.60f, .sus = 0.70f, .rel = 0.06f, .filt = F_LP, .cut = 62, .reso = 0.30f, .fenv = 26,
-     .fdec = 0.20f, .ktrack = 0.3f, .vib_rate = 5, .drive = 0.20f, .level = 0.382f, .kr = K4(CUTOFF, BITE, GLIDE, DRIVE)},
+     .fdec = 0.20f, .ktrack = 0.3f, .vib_rate = 5, .drive = 0.20f, .pres = 1.45f, .level = 0.353f, .kr = K4(CUTOFF, BITE, PUNCH, DRIVE)},
     {.name = "RUBBER", .wa = W_SAW, .wb = W_PULSE, .pw = 0.5f, .ratio = 1, .mix = 0.4f,
      .att = 0.002f, .dec = 0.40f, .sus = 0.60f, .rel = 0.05f, .filt = F_LP, .cut = 56, .reso = 0.55f, .fenv = 30,
-     .fdec = 0.12f, .ktrack = 0.3f, .vib_rate = 5, .glide = 0.043f, .drive = 0.15f, .level = 0.304f,
-     .kr = K4(CUTOFF, RESO, LENGTH, GLIDE)},
+     .fdec = 0.12f, .ktrack = 0.3f, .vib_rate = 5, .glide = 0.043f, .drive = 0.15f, .pres = 1.72f, .level = 0.327f,
+     .kr = K4(CUTOFF, BITE, LENGTH, PUNCH)},
     {.name = "FM BASS", .wa = W_FM, .wb = W_SINE, .pw = 0.5f, .ratio = 1, .fm = 3.2f, .fm_dec = 0.12f,
-     .att = 0.001f, .dec = 0.50f, .sus = 0.60f, .rel = 0.05f, .vib_rate = 5, .level = 0.432f, .kr = K4(FM, LENGTH, GLIDE, DRIVE)},
+     .att = 0.001f, .dec = 0.50f, .sus = 0.60f, .rel = 0.05f, .vib_rate = 5, .pres = 1.29f, .level = 0.498f, .kr = K4(FM, LENGTH, PLUCK, DRIVE)},
     {.name = "OCTAVE", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.50f, .ratio = 2, .mix = 0.5f,
-     .att = 0.001f, .dec = 0.35f, .sus = 0.65f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .level = 0.356f,
-     .kr = K4(BLEND, WIDTH, LENGTH, GLIDE)},
+     .att = 0.001f, .dec = 0.35f, .sus = 0.65f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .pres = 0.33f, .level = 0.398f,
+     .kr = K4(BLEND, WIDTH, LENGTH, SLIDE)},
     {.name = "PLUCK", .wa = W_PULSE, .wb = W_SAW, .pw = 0.30f, .ratio = 1, .detune = 5, .mix = 0.6f,
      .att = 0.001f, .dec = 0.35f, .sus = 0.0f, .rel = 0.10f, .filt = F_LP, .cut = 60, .reso = 0.35f, .fenv = 40,
-     .fdec = 0.10f, .ktrack = 0.4f, .vib_rate = 5, .drive = 0.10f, .level = 0.504f, .kr = K4(CUTOFF, BITE, LENGTH, DRIVE)},
+     .fdec = 0.10f, .ktrack = 0.4f, .vib_rate = 5, .drive = 0.10f, .pres = 1.31f, .level = 0.356f, .kr = K4(CUTOFF, BITE, LENGTH, DRIVE)},
     /* (a song keeps a sound by its place in the list: new ones go at the end) */
     {.name = "SLAP", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 4.2f, .fm_dec = 0.07f, .fb = 0.18f,
-     .att = 0.001f, .dec = 0.35f, .sus = 0.45f, .rel = 0.05f, .vib_rate = 5, .level = 0.484f, .kr = K4(FM, FEEDBACK, LENGTH, GLIDE)},
+     .att = 0.001f, .dec = 0.35f, .sus = 0.45f, .rel = 0.05f, .vib_rate = 5, .pres = 1.71f, .level = 0.520f, .kr = K4(FM, FEEDBACK, LENGTH, PUNCH)},
     {.name = "SEGA BASS", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 1.9f, .fm_dec = 0.30f, .fb = 0.30f,
-     .att = 0.001f, .dec = 0.60f, .sus = 0.70f, .rel = 0.06f, .vib_rate = 5, .level = 0.458f, .kr = K4(HARMONIC, FEEDBACK, LENGTH, DRIVE)},
+     .att = 0.001f, .dec = 0.60f, .sus = 0.70f, .rel = 0.06f, .vib_rate = 5, .pres = 2.58f, .level = 0.465f, .kr = K4(HARMONIC, FEEDBACK, LENGTH, DRIVE)},
     {.name = "ZAP BASS", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.25f, .ratio = 1,
-     .att = 0.001f, .dec = 0.30f, .sus = 0.50f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .sweep = 14, .sweep_t = 0.03f,
-     .level = 0.365f, .kr = K4(SWEEP, WIDTH, LENGTH, BITS)},
+     .att = 0.001f, .dec = 0.30f, .sus = 0.50f, .rel = 0.04f, .steps = 1, .vib_rate = 5, .punch = 0.68f,
+     .level = 0.313f, .kr = K4(PUNCH, WIDTH, LENGTH, DRIVE)},
     FL_MEGASYN_BASSES
 };
 static const fl_patch CHORDS[] = {
     {.name = "SOFT PAD", .wa = W_SAW, .wb = W_SAW, .pw = 0.5f, .ratio = 1, .detune = 12, .mix = 1.0f,
      .att = 0.22f, .dec = 1.20f, .sus = 0.80f, .rel = 0.30f, .filt = F_LP, .cut = 82, .reso = 0.10f, .fenv = 8, .fdec = 1.2f,
-     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.60f, .verb = 0.36f, .level = 0.103f, .kr = K4(CUTOFF, LENGTH, MOTION, ROOM)},
+     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.60f, .verb = 0.36f, .level = 0.103f, .kr = K4(CUTOFF, ATTACK, MOTION, BREATH)},
     {.name = "PULSE PAD", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.32f, .ratio = 1, .detune = 9, .mix = 0.9f,
      .pwm_rate = 0.45f, .pwm_depth = 0.136f,
      .att = 0.10f, .dec = 1.00f, .sus = 0.80f, .rel = 0.25f, .filt = F_LP, .cut = 92, .reso = 0.10f, .fenv = 6, .fdec = 1.0f,
-     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.45f, .verb = 0.32f, .level = 0.066f, .kr = K4(PWM, LENGTH, MOTION, ROOM)},
+     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.45f, .verb = 0.32f, .level = 0.066f, .kr = K4(PWM, CUTOFF, MOTION, ATTACK)},
     {.name = "E PIANO", .wa = W_FM, .wb = W_SINE, .pw = 0.5f, .ratio = 1, .fm = 1.7f, .fm_dec = 0.55f,
      .att = 0.002f, .dec = 1.80f, .sus = 0.0f, .rel = 0.18f, .vib_rate = 5.5f, .chorus = 0.55f, .verb = 0.28f, .level = 0.119f,
-     .kr = K4(FM, LENGTH, TREMOLO, ROOM)},
+     .kr = K4(FM, LENGTH, TREMOLO, PLUCK)},
     {.name = "ORGAN", .wa = W_SINE, .wb = W_TRI, .pw = 0.5f, .ratio = 2, .mix = 0.5f,
      .att = 0.006f, .dec = 0.30f, .sus = 1.00f, .rel = 0.07f, .vib_rate = 5, .chorus = 0.75f, .verb = 0.24f, .level = 0.096f,
-     .kr = K4(BLEND, MOTION, DRIVE, ROOM)},
+     .kr = K4(BLEND, MOTION, DRIVE, LFO)},
     {.name = "GLASS", .wa = W_FM, .wb = W_SINE, .pw = 0.5f, .ratio = 2, .fm = 2.2f, .fm_dec = 1.3f,
      .att = 0.003f, .dec = 2.50f, .sus = 0.0f, .rel = 0.45f, .vib_rate = 5, .chorus = 0.40f, .verb = 0.48f, .level = 0.071f,
-     .kr = K4(FM, HARMONIC, LENGTH, ROOM)},
+     .kr = K4(FM, HARMONIC, LENGTH, PLUCK)},
     {.name = "CHIP CHORD", .wa = W_PULSE, .wb = W_PULSE, .pw = 0.12f, .ratio = 1,
      .att = 0.002f, .dec = 0.45f, .sus = 0.55f, .rel = 0.10f, .steps = 1, .vib_rate = 5, .verb = 0.12f, .level = 0.117f,
-     .kr = K4(WIDTH, LENGTH, BITS, ECHO)},
+     .kr = K4(WIDTH, LENGTH, BITS, ATTACK)},
     {.name = "STRINGS", .wa = W_SAW, .wb = W_SAW, .pw = 0.5f, .ratio = 1, .detune = 16, .mix = 1.0f,
      .att = 0.40f, .dec = 1.50f, .sus = 0.85f, .rel = 0.35f, .filt = F_LP, .cut = 92, .reso = 0.05f, .fenv = 4, .fdec = 1.5f,
-     .ktrack = 0.5f, .vib_rate = 5, .chorus = 0.80f, .verb = 0.40f, .level = 0.082f, .kr = K4(ATTACK, CUTOFF, MOTION, ROOM)},
+     .ktrack = 0.5f, .vib_rate = 5, .chorus = 0.80f, .verb = 0.40f, .level = 0.082f, .kr = K4(ATTACK, CUTOFF, MOTION, LFO)},
     {.name = "PLUCKS", .wa = W_SAW, .wb = W_PULSE, .pw = 0.25f, .ratio = 1, .detune = 7, .mix = 0.7f,
      .att = 0.002f, .dec = 0.70f, .sus = 0.0f, .rel = 0.20f, .filt = F_LP, .cut = 72, .reso = 0.25f, .fenv = 30, .fdec = 0.22f,
-     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.35f, .verb = 0.32f, .level = 0.144f, .kr = K4(CUTOFF, BITE, LENGTH, ECHO)},
+     .ktrack = 0.4f, .vib_rate = 5, .chorus = 0.35f, .verb = 0.32f, .level = 0.144f, .kr = K4(CUTOFF, BITE, LENGTH, RESO)},
     {.name = "FM STAB", .wa = W_FM, .wb = W_SINE, .ratio = 1, .fm = 2.4f, .fb = 0.12f, .fm_env = 1,
      .att = 0.008f, .dec = 0.55f, .sus = 0.35f, .rel = 0.15f, .vib_rate = 5, .chorus = 0.30f, .verb = 0.30f, .level = 0.198f,
-     .kr = K4(FM, FEEDBACK, LENGTH, ROOM)},
+     .kr = K4(FM, FEEDBACK, LENGTH, PLUCK)},
     FL_MEGASYN_CHORDS
 };
 #define NLEAD ((int)(sizeof LEADS / sizeof LEADS[0]))
@@ -383,11 +416,11 @@ typedef struct {
     uint8_t kr[FL_NKNOB];
 } fl_kit;
 static const fl_kit KITS[] = {
-    {"CHIP KIT",  KIT_CHIP,  0, 1.0f, 0, 0.06f, 0, 0, K4(TONE, LENGTH, PITCH, ROOM)},
-    {"MICRO KIT", KIT_CHIP,  5, 0.6f, 12, 0.0f, 0.10f, 0, K4(BITS, LENGTH, PITCH, ECHO)},
-    {"SYNTH KIT", KIT_SYNTH, 0, 1.0f, 0, 0.108f, 0, 0, K4(TONE, SNAP, DRIVE, ROOM)},
-    {"DUST KIT",  KIT_SYNTH, -3, 0.8f, 24, 0.15f, 0, 0.15f, K4(BITS, LENGTH, TONE, ROOM)},
-    {"SEGA KIT",  KIT_FM,    0, 1.0f, 0, 0.08f, 0, 0, K4(TONE, LENGTH, PITCH, DRIVE)},
+    {"CHIP KIT",  KIT_CHIP,  0, 1.0f, 0, 0.06f, 0, 0, K4(TONE, LENGTH, PITCH, PUNCH)},
+    {"MICRO KIT", KIT_CHIP,  5, 0.6f, 12, 0.0f, 0.10f, 0, K4(BITS, LENGTH, PITCH, PUNCH)},
+    {"SYNTH KIT", KIT_SYNTH, 0, 1.0f, 0, 0.108f, 0, 0, K4(TONE, SNAP, DRIVE, PUNCH)},
+    {"DUST KIT",  KIT_SYNTH, -3, 0.8f, 24, 0.15f, 0, 0.15f, K4(BITS, LENGTH, TONE, PUNCH)},
+    {"SEGA KIT",  KIT_FM,    0, 1.0f, 0, 0.08f, 0, 0, K4(TONE, LENGTH, PITCH, CRUNCH)},
 };
 #define NKIT ((int)(sizeof KITS / sizeof KITS[0]))
 
@@ -488,6 +521,10 @@ typedef struct {
     float ofb1, ofb2;
     int32_t gate;
     uint32_t serial;
+    float pk, pk2, phs;                  /* PUNCH's pitch and level, fading from 1; WEIGHT's sine */
+    float vp, vb, vg, vl;                /* VARY's roll for this note: pitch (half steps), brightness, level, length */
+    float nz1, nz2, chf;                 /* BREATH: its band-pass, its chiff */
+    uint32_t ns;                         /* BREATH's noise */
 } fl_voice;
 
 typedef struct {
@@ -513,6 +550,13 @@ typedef struct {
     float send_echo, send_verb, chorus;
     float pw, mix, ratio, detune, fm, fb, cut, reso, fenv, att, rel, vdel, sweep, arp_rate, pwm, crush, snap;
     float bright, slide_f;               /* W_OPN: the bending operators' level, times; the slide, as a number SL_* */
+    float punch, pluck, fat, wob, grit, tmul, sub, crunch;   /* (1.9) PUNCH .. CRUNCH, as their knobs set them */
+    float breath, vary;                  /* BREATH, VARY */
+    float pres;                          /* the bass's harmonics for a small speaker (its sound's) */
+    int tmod;                            /* W_OPN: the operator TIMBRE changes (the strongest that bends), or -1 */
+    float wph, wlfo, wpm, wam;           /* WOBBLE now: its phase, the LFO's value, pitch in half steps, level dip */
+    float send[2];                       /* how much more or less than the sound's own echo / room (fl_eng_send) */
+    float dry, dry_now;                  /* how much of the part itself goes out, not its sends (fl_eng_dry) */
     int arp, slide;
     float last[FL_NSRC];
     uint32_t last_at[FL_NSRC];           /* the chunk each player's last note began, or let go */
@@ -538,6 +582,8 @@ static float bus[FL_NPART][CH];
 static float opn_dec[64], opn_att[64];
 static float opn_exp[65];                /* 2^(-i/64): an attenuation's level, a sixty-fourth of 6 dB at a time */
 static float drum_lp, drum_lpc;
+static float pres_lp1, pres_lp2, pres_env, pres_hx, pres_hy, pres_lp3;   /* the bass's harmonics for small speakers */
+static float dpk_f, dpk_s, crn_hold, crn_acc;                          /* the drums' PUNCH and CRUNCH */
 static float out_l[CH], out_r[CH];      /* the chunk being given out, and how much of it is left */
 static uint32_t out_have, out_at;
 static float dc_l, dc_r;
@@ -703,9 +749,9 @@ static float role_map(int r, float k)
     case KR_LENGTH: return semi_ratio((k - 0.5f) * 48.0f);
     case KR_ATTACK: return 0.001f + k * k * 1.5f;
     case KR_RELEASE: return 0.01f + k * k * 2.0f;
-    case KR_VIBRATO: return k * 0.9f;
+    case KR_VIBRATO: return k <= 0.8f ? k * 0.9f : 0.72f + (k - 0.8f) * 6.4f;  /* last fifth: wide, to 2 half steps */
     case KR_VIBWAIT: return k * 1.2f;
-    case KR_SLIDE: return (float)(int)(k * ((float)SL_N - 0.01f));
+    case KR_SLIDE: return k * ((float)SL_N - 0.01f);
     case KR_BRIGHT: return semi_ratio((k - 0.5f) * 30.0f);
     case KR_TREMOLO: return k * 0.7f;
     case KR_GLIDE: return k * k * 0.4f;
@@ -716,6 +762,9 @@ static float role_map(int r, float k)
     case KR_SPEED: return 6.0f + k * 42.0f;
     case KR_PWM: return k * 0.4f;
     case KR_BITS: return k < 0.03f ? 0.0f : 8.0f * semi_ratio((1.0f - k) * 60.0f);
+    case KR_PUNCH: case KR_LFO: case KR_GRIT: case KR_WEIGHT: case KR_CRUNCH: case KR_BREATH: case KR_VARY: return k;
+    case KR_PLUCK: case KR_FAT: return (k - 0.5f) * 2.0f;
+    case KR_TIMBRE: return TMUL[(int)(k * 12.99f)];
     default: return (k - 0.5f) * 24.0f;                   /* KR_PITCH */
     }
 }
@@ -751,6 +800,16 @@ static float *role_slot(fl_part *pp, int r)
     case KR_PITCH: return &pp->tune;
     case KR_SLIDE: return &pp->slide_f;
     case KR_BRIGHT: return &pp->bright;
+    case KR_PUNCH: return &pp->punch;
+    case KR_PLUCK: return &pp->pluck;
+    case KR_FAT: return &pp->fat;
+    case KR_LFO: return &pp->wob;
+    case KR_GRIT: return &pp->grit;
+    case KR_TIMBRE: return &pp->tmul;
+    case KR_WEIGHT: return &pp->sub;
+    case KR_CRUNCH: return &pp->crunch;
+    case KR_BREATH: return &pp->breath;
+    case KR_VARY: return &pp->vary;
     default: return 0;                                    /* KR_ARP: a whole number */
     }
 }
@@ -765,6 +824,9 @@ static void part_base(fl_part *pp, int part)
     pp->fenv = 1.0f;
     pp->fm = 1.0f;
     pp->bright = 1.0f;
+    pp->pluck = pp->fat = pp->crunch = 0.0f;
+    pp->tmul = 1.0f;
+    pp->punch = pp->wob = pp->grit = pp->sub = pp->breath = pp->vary = pp->pres = 0.0f;
     if (part == FL_DRUMS) {
         const fl_kit *k = &KITS[pp->patch];
         pp->send_verb = k->verb;
@@ -797,6 +859,16 @@ static void part_base(fl_part *pp, int part)
         pp->drive = p->drive;
         pp->chorus = p->chorus;
         pp->crush = p->crush;
+        pp->punch = p->punch;
+        pp->wob = p->wob;
+        pp->grit = p->grit;
+        pp->sub = p->sub;
+        pp->breath = p->breath;
+        pp->pres = p->pres;
+        if (pp->tmod >= 0 && p->opn) {
+            int m = p->opn[2 + pp->tmod * O_N + O_MUL];
+            pp->tmul = m ? (float)m * 0.5f : 0.5f;
+        }
     }
 }
 static void role_put(fl_part *pp, int r, float k)
@@ -807,13 +879,13 @@ static void role_put(fl_part *pp, int r, float k)
     else
         pp->arp = (int)v;
     if (r == KR_VIBRATO)                 /* past halfway the level wobbles too, up to 60 % */
-        pp->trem = v > 0.45f ? (v - 0.45f) * 1.3333f : 0.0f;
+        pp->trem = v > 0.9f ? 0.6f : v > 0.45f ? (v - 0.45f) * 1.3333f : 0.0f;
 }
 /* how a part's notes slide: the sound's SLIDE (its knob, or as it was made), or, for a sound that has none, the old
  * way (GLIDE above nothing: a slide into every note from the last, and on from a held one) */
 static int part_slide(const fl_part *pp)
 {
-    int s = (int)(pp->slide_f + 0.5f);
+    int s = (int)(pp->slide_f + 0.001f);
     if (s >= SL_N)
         return pp->glide > 0.001f ? SL_OLD : SL_OFF;
     return s;
@@ -844,6 +916,11 @@ static float knob_default(fl_part *pp, int part, int k)
     want = s ? *s : (float)pp->arp;
     if (r == KR_SLIDE && want >= (float)SL_N)
         want = (float)SL_OFF;
+    if (r == KR_SLIDE) {                 /* a kind of slide at its left edge, where it is quickest: as made */
+        for (i = 0; i < 256 && role_map(r, (float)i * (1.0f / 256.0f)) < want - 0.0001f; i++)
+            ;
+        return (float)i * (1.0f / 256.0f);
+    }
     for (i = 0; i <= 256; i++) {
         d = role_map(r, (float)i * (1.0f / 256.0f)) - want;
         d = d < 0.0f ? -d : d;
@@ -868,6 +945,19 @@ static void knob_keep(fl_part *pp, int part)        /* the part's knobs into its
         kmem[part][pp->patch][k] = (uint8_t)((int)(v * 255.0f + 0.5f) == (int)(d * 255.0f + 0.5f) ? 0 : 1 + (int)(v * 254.0f + 0.5f));
     }
 }
+static const uint8_t OPN_CAR[8];
+static int opn_main_mod(const uint8_t *opn)          /* the modulator that bends the sound most, or -1 */
+{
+    int k, best = -1, tl = 128;
+    if (!opn)
+        return -1;
+    for (k = 0; k < 4; k++)
+        if (!(OPN_CAR[opn[0] & 7] >> k & 1) && opn[2 + k * O_N + O_TL] < tl) {
+            tl = opn[2 + k * O_N + O_TL];
+            best = k;
+        }
+    return best;
+}
 void fl_eng_patch(int part, int idx)
 {
     fl_part *pp = &P[part];
@@ -876,6 +966,7 @@ void fl_eng_patch(int part, int idx)
     knob_keep(pp, part);
     pp->patch = idx;
     pp->p = part == FL_DRUMS ? 0 : patch_of(part, idx);
+    pp->tmod = part == FL_DRUMS ? -1 : opn_main_mod(pp->p->opn);
     pp->kr = part == FL_DRUMS ? KITS[idx].kr : pp->p->kr;
     for (k = 0; k < FL_NKNOB; k++) {
         uint8_t m = idx < FL_KMEM ? kmem[part][idx][k] : 0;
@@ -922,10 +1013,11 @@ const char *fl_eng_knob_name(int part, int k) { return KR_NAME[P[part].kr[k & 3]
 int fl_eng_knob_look(int part, int k)
 {
     switch (P[part].kr[k & 3]) {
-    case KR_VIBRATO: case KR_TREMOLO: case KR_MOTION: case KR_PWM: return FL_LOOK_SWAY;
-    case KR_ECHO: case KR_ROOM: return FL_LOOK_GHOST;
-    case KR_DRIVE: case KR_BITS: case KR_FEEDBACK: case KR_RESO: return FL_LOOK_GRIT;
-    case KR_LENGTH: case KR_ATTACK: case KR_RELEASE: case KR_SNAP: case KR_PITCH: return FL_LOOK_HOP;
+    case KR_VIBRATO: case KR_TREMOLO: case KR_MOTION: case KR_PWM: case KR_LFO: case KR_VARY: return FL_LOOK_SWAY;
+    case KR_ECHO: case KR_ROOM: case KR_FAT: case KR_BREATH: return FL_LOOK_GHOST;
+    case KR_DRIVE: case KR_BITS: case KR_FEEDBACK: case KR_RESO: case KR_GRIT: case KR_CRUNCH: return FL_LOOK_GRIT;
+    case KR_LENGTH: case KR_ATTACK: case KR_RELEASE: case KR_SNAP: case KR_PITCH: case KR_PUNCH: case KR_PLUCK:
+    case KR_WEIGHT: return FL_LOOK_HOP;
     case KR_GLIDE: case KR_SWEEP: case KR_ARP: case KR_SPEED: case KR_VIBWAIT: case KR_SLIDE: return FL_LOOK_TRAIL;
     default: return FL_LOOK_COLOUR;
     }
@@ -935,9 +1027,25 @@ const char *fl_eng_knob_word(int part, int k)
     int r = P[part].kr[k & 3], i = (int)(P[part].knob[k & 3] * 7.99f);
     if (r == KR_SLIDE)
         return SLIDE_NAME[(int)(P[part].knob[k & 3] * ((float)SL_N - 0.01f))];
+    if (r == KR_TIMBRE)
+        return TMUL_NAME[(int)(P[part].knob[k & 3] * 12.99f)];
     return r == KR_ARP ? ARP_NAME[i] : r == KR_HARMONIC ? HARM_NAME[i] : 0;
 }
 void fl_eng_level(int part, float v) { P[part].level = fl_clamp(v, 0.0f, 1.0f); }
+void fl_eng_send(int part, int which, float amount)
+{
+    if (part >= 0 && part < FL_NPART && which >= 0 && which < 2)
+        P[part].send[which] = fl_clamp(amount, 0.0f, 2.0f);
+}
+float fl_eng_send_now(int part, int which)
+{
+    return part >= 0 && part < FL_NPART && which >= 0 && which < 2 ? P[part].send[which] : 1.0f;
+}
+void fl_eng_dry(int part, float amount)
+{
+    if (part >= 0 && part < FL_NPART)
+        P[part].dry = fl_clamp(amount, 0.0f, 1.0f);
+}
 void fl_eng_mute(int part, int on) { P[part].mute = on ? 0.0f : 1.0f; }
 void fl_eng_tempo(float bpm)
 {
@@ -1000,6 +1108,8 @@ void fl_eng_init(void)
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
     echo_lp = echo_throw = 0.0f;
     drum_lp = 0.0f;
+    pres_lp1 = pres_lp2 = pres_env = pres_hx = pres_hy = pres_lp3 = 0.0f;
+    dpk_f = dpk_s = crn_hold = crn_acc = 0.0f;
     out_have = out_at = 0;
     dc_l = dc_r = 0.0f;
     echo_w = cho_w = 0;
@@ -1042,6 +1152,8 @@ void fl_eng_init(void)
         int s;
         P[i].level = 0.7f;
         P[i].lvl_now = 0.7f;
+        P[i].send[0] = P[i].send[1] = 1.0f;
+        P[i].dry = P[i].dry_now = 1.0f;
         P[i].mute = 1.0f;
         for (s = 0; s < FL_NSRC; s++) {
             P[i].mono[s] = -1;
@@ -1162,6 +1274,23 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     v->phb = (float)(rng() & 0xFFFFu) * (1.0f / 65536.0f) * (p->wb == W_SAW ? 1.0f : 0.0f);
     v->lfo = (float)(rng() & 0xFFFFu) * (1.0f / 65536.0f);
     v->tg = 1.0f;
+    v->pk = v->pk2 = 1.0f;
+    v->chf = 1.0f;
+    v->ns = (v->serial * 2654435761u) | 1u;      /* (not rng(): the saws' phases stay as they were) */
+    if (pp->vary > 0.002f) {             /* VARY: this note's roll, wider the further right (the last fifth: wild) */
+        float w = pp->vary, wild = w > 0.8f ? (w - 0.8f) * 5.0f : 0.0f;
+        float r1 = (float)(rng() >> 8) * (2.0f / 16777216.0f) - 1.0f, r2 = (float)(rng() >> 8) * (2.0f / 16777216.0f) - 1.0f;
+        float r3 = (float)(rng() >> 8) * (2.0f / 16777216.0f) - 1.0f, r4 = (float)(rng() >> 8) * (2.0f / 16777216.0f) - 1.0f;
+        v->vp = r1 * (0.25f * w + 0.5f * wild);                    /* a quarter tone, wild: three quarters */
+        v->vb = semi_ratio(r2 * (9.0f * w + 9.0f * wild));
+        v->vg = semi_ratio(r3 * 7.0f * w);                         /* (a level ratio: up to 3.5 dB either way) */
+        v->vl = semi_ratio(r4 * (14.0f * w + 10.0f * wild));
+        if (wild > 0.0f && (rng() >> 24) < (uint32_t)(wild * 40.0f))
+            v->vp += (rng() & 0x100u) ? 12.0f : -12.0f;            /* and now and then an octave out */
+    } else {
+        v->vp = 0.0f;
+        v->vb = v->vg = v->vl = 1.0f;
+    }
     if (p->wa == W_OPN)
         opn_key_on(v, p->opn);
     pp->mono[src] = (int8_t)best;
@@ -1605,19 +1734,37 @@ static void opn_key_on(fl_voice *v, const uint8_t *opn)
 }
 /* the carriers of each algorithm (bit k: operator k + 1 is heard) */
 static const uint8_t OPN_CAR[8] = {0x8, 0x8, 0x8, 0x8, 0xA, 0xE, 0xE, 0xF};
+/* WOBBLE: the YM2612's LFO speeds (Hz) and its pitch depths (PMS, cents either way), as the chip has them */
+static const float LFO_HZ[8] = {3.98f, 5.56f, 6.02f, 6.37f, 6.88f, 9.63f, 48.1f, 72.2f};
 /* one chunk of a W_OPN voice into a[]: returns 0 once every carrier has died away */
 static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 {
     const uint8_t *pt = v->opn;
     int alg = pt[0] & 7, car = OPN_CAR[alg], k, i, alive = 0;
     int kc = opn_kc(v->target);
-    float lv0[4], dl[4], d[4], len = pp->len > 0.05f ? pp->len : 0.05f, ilen = 1.0f / len;
+    float lv0[4], dl[4], d[4], len = pp->len * v->vl > 0.05f ? pp->len * v->vl : 0.05f, ilen = 1.0f / len;
     float fb = pp->fb, m1 = v->ofb1, m2 = v->ofb2;
     float ph0 = v->oph[0], ph1 = v->oph[1], ph2 = v->oph[2], ph3 = v->oph[3];
+    float pl = pp->pluck, fat = pp->fat;
+    static const int8_t FAT_DT[4] = {3, -3, 2, -2};
+    static const float FAT_C[4] = {0.0f, 11.0f, -8.0f, 15.0f};      /* FAT's cents a side, at its top */
     for (k = 0; k < 4; k++) {            /* each operator's envelope, a chunk on */
         const uint8_t *o = pt + 2 + k * O_N;
-        int ks = kc >> (3 - (o[O_KS] & 3));
+        int ks = kc >> (3 - (o[O_KS] & 3)), modr = !(car >> k & 1);
         float u = v->oatt[k], sl = o[O_SL] >= 15 ? 992.0f : (float)o[O_SL] * 32.0f, lvl;
+        int d1r = o[O_D1R], d2r = o[O_D2R];
+        if (modr && pl != 0.0f) {        /* PLUCK: the bending operators held (left) or snapping shut (right) */
+            if (pl > 0.0f) {
+                d1r += (int)((float)(31 - d1r) * pl * 0.85f + 0.5f);
+                d2r += (int)((float)(28 - (d2r > 28 ? 28 : d2r)) * pl * 0.5f + 0.5f);
+                sl += (992.0f - sl) * pl * 0.7f;
+            } else {
+                float q = 1.0f + pl;
+                d1r = (int)((float)d1r * q + 0.5f);
+                d2r = (int)((float)d2r * q * q + 0.5f);
+                sl *= q;
+            }
+        }
         if (v->stage == 2 && v->ost[k] != 3)
             v->ost[k] = 3;
         switch (v->ost[k]) {
@@ -1633,14 +1780,14 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             break;
         }
         case 1:
-            u += opn_dec[opn_rate(o[O_D1R], ks)] * ilen;
+            u += opn_dec[opn_rate(d1r, ks)] * ilen;
             if (u >= sl) {
                 u = sl;
                 v->ost[k] = 2;
             }
             break;
         case 2:
-            u += opn_dec[opn_rate(o[O_D2R], ks)] * ilen;
+            u += opn_dec[opn_rate(d2r, ks)] * ilen;
             break;
         default: {                       /* (a release no slower than rate 28: about two seconds, not the ten some
                                             of the games' tones ring for, which a loop would pile up) */
@@ -1656,14 +1803,25 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
         if (car >> k & 1) {
             if (lvl > 0.0002f || v->ost[k] == 0)
                 alive = 1;
-        } else
-            lvl *= pp->bright * 4.0f;    /* a modulator's full level bends its carrier four whole cycles */
+            lvl *= 1.0f - 0.5f * pp->wam;  /* (and half as much on the carriers: a tremolo, at the top a growl) */
+        } else                           /* a modulator's full level bends its carrier four whole cycles; WOBBLE's
+                                            level swing works here, on the tone (the chip's AMS on a modulator) */
+            lvl *= pp->bright * v->vb * 4.0f * (1.0f - pp->wam);
         lv0[k] = v->oamp[k];
         dl[k] = (lvl - lv0[k]) * (1.0f / CHF);
         v->oamp[k] = lvl;
         {
-            float mul = o[O_MUL] ? (float)o[O_MUL] * 0.5f : 0.5f;
-            d[k] = fl_clamp((da + opn_dt_hz(kc, (int)o[O_DT] - 3) * (1.0f / SRF)) * mul, 0.0f, 0.45f);
+            float mul = k == pp->tmod ? pp->tmul : o[O_MUL] ? (float)o[O_MUL] * 0.5f : 0.5f;
+            int dt = (int)o[O_DT] - 3;
+            float cents = 0.0f;
+            if (fat < 0.0f)              /* FAT: left, the detunes go (a pure tone); right, they spread and beat */
+                dt = (int)((float)dt * (1.0f + fat) + (dt < 0 ? -0.5f : 0.5f));
+            else if (fat > 0.0f) {
+                dt += (int)((float)FAT_DT[k] * fat + (FAT_DT[k] < 0 ? -0.5f : 0.5f));
+                dt = dt < -3 ? -3 : dt > 3 ? 3 : dt;
+                cents = FAT_C[k] * fat;
+            }
+            d[k] = fl_clamp((da * (1.0f + cents * 0.00057779f) + opn_dt_hz(kc, dt) * (1.0f / SRF)) * mul, 0.0f, 0.45f);
         }
     }
     /* the first operator hears the mean of its last two outputs, FEEDBACK cycles at full level (its outputs are kept
@@ -1701,6 +1859,19 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
         }
     }
 #undef OPN_STEP
+    if (pp->grit > 0.002f) {             /* GRIT: the YM2612's 9-bit DAC and its "ladder": a step either side of 0
+                                            (Nuked-OPN2: a channel's out + 4 or out - 3, over 4), past a third of
+                                            the way the step grows and the bits go */
+        float g = pp->grit, off = 3.5f * (g < 0.3333f ? g * 3.0f : 1.0f + (g - 0.3333f) * 6.0f);
+        float step = g > 0.5f ? semi_ratio((g - 0.5f) * 72.0f) : 1.0f, ist = 1.0f / step;
+        for (i = 0; i < CH; i++) {
+            float x = a[i] * 256.0f, q;
+            if (x == 0.0f)
+                continue;
+            q = (float)(int32_t)(x * ist + (x < 0.0f ? -1.0f : 0.0f)) * step;    /* (the chip truncates) */
+            a[i] = (q + (x > 0.0f ? off : -off)) * (1.0f / 256.0f);
+        }
+    }
     v->oph[0] = ph0; v->oph[1] = ph1; v->oph[2] = ph2; v->oph[3] = ph3;
     v->ofb1 = m1;
     v->ofb2 = m2;
@@ -1713,7 +1884,7 @@ static void voice_run(fl_voice *v)
     const fl_patch *p = v->p;
     fl_part *pp = &P[v->part];
     float a[CH], b[CH];
-    float pitch, hz, da, db, pw, e0, e1, de, g, mix = pp->mix, len = pp->len;
+    float pitch, hz, da, db, pw, e0, e1, de, g, mix = pp->mix, len = pp->len * v->vl;
     int i;
 
     /* the gate: a loop's note lets go by itself */
@@ -1725,6 +1896,10 @@ static void voice_run(fl_voice *v)
     /* pitch: the slide, the sweep, the arpeggio, the vibrato */
     {
         float gt = pp->glide > 0.004f ? pp->glide : 0.05f;  /* a slide's pace (GLIDE, or the sound's own) */
+        if (pp->slide_f < (float)SL_N) { /* SLIDE: further right inside a kind of slide, the slower it goes (to 4x) */
+            float fr = pp->slide_f - (float)(int)pp->slide_f;
+            gt *= 1.0f + 3.0f * fr * fr;
+        }
         switch (pp->slide) {
         case SL_OFF:
             v->pitch = v->target;
@@ -1766,6 +1941,12 @@ static void voice_run(fl_voice *v)
     }
     if (pp->arp > 0 && pp->arp_rate > 0.0f)
         pitch += (float)ARPS[pp->arp & 7][((uint32_t)((float)v->age * (pp->arp_rate / CTL_RATE))) & 3u];
+    if (pp->punch > 0.002f && v->pk > 0.001f) {   /* PUNCH: the note drops into place from above, quick as a kick */
+        pitch += 36.0f * pp->punch * pp->punch * v->pk;
+        v->pk *= coef(0.006f + 0.026f * pp->punch, CTL_RATE);
+    }
+    pitch += pp->wpm + v->vp;            /* (and VARY's roll) */
+    /* WOBBLE's vibrato (the part's LFO: one for all its notes, as the chip's) */
     {
         float depth = pp->vib;
         if (depth > 0.001f || pp->trem > 0.001f) {
@@ -1773,7 +1954,8 @@ static void voice_run(fl_voice *v)
             if (t > 0.0f) {
                 v->vibg = t > 0.05f ? 1.0f : t * 20.0f;   /* in quickly once it comes, as the PO-128's */
                 pitch += depth * v->vibg * sin01(v->vibph);
-                v->vibph += p->vib_rate / CTL_RATE;
+                /* (past 0.72, VIBRATO's last fifth, it quickens too: a warble, up to 1.8x) */
+                v->vibph += p->vib_rate * (depth > 0.72f ? 1.0f + (depth - 0.72f) * 0.6f : 1.0f) / CTL_RATE;
                 if (v->vibph >= 1.0f)
                     v->vibph -= 1.0f;
             }
@@ -1809,10 +1991,13 @@ static void voice_run(fl_voice *v)
             v->env = 0.0f;
         }
     } else if (p->wa == W_FM) {
-        float idx = p->fm * 0.159155f * v->fmenv * pp->fm * (p->fm_env ? 0.25f + 0.75f * v->env : 1.0f);
+        float idx = p->fm * 0.159155f * v->fmenv * pp->fm * v->vb * (p->fm_env ? 0.25f + 0.75f * v->env : 1.0f);
         float pa = v->pha, pb = v->phb, fb = pp->fb, m1 = v->fb1, m2 = v->fb2;
-        if (p->fm_dec > 0.0f)
-            v->fmenv *= coef(p->fm_dec * len, CTL_RATE);
+        if (p->fm_dec > 0.0f || pp->pluck > 0.0f) {      /* PLUCK: the index falls faster, or holds */
+            float fd = p->fm_dec > 0.0f ? p->fm_dec : 1.2f;
+            fd *= pp->pluck > 0.0f ? 1.0f - 0.9f * pp->pluck : 1.0f - pp->pluck * 6.0f;
+            v->fmenv *= coef(fd * len, CTL_RATE);
+        }
         if (fb > 0.0005f)
             for (i = 0; i < CH; i++) {   /* the modulator hears itself: the mean of its last two samples, as the YM2612 */
                 float m;
@@ -1853,7 +2038,8 @@ static void voice_run(fl_voice *v)
 
     /* the filter */
     if (p->filt != F_OFF) {
-        float cut = p->cut + pp->cut + p->ktrack * (pitch - 60.0f) + p->fenv * pp->fenv * v->fenv * (0.5f + 0.5f * v->vel);
+        float cut = p->cut + pp->cut + p->ktrack * (pitch - 60.0f) + p->fenv * pp->fenv * v->fenv * (0.5f + 0.5f * v->vel)
+                    + (v->vb - 1.0f) * 12.0f;
         float f = pitch_hz(fl_clamp(cut, 16.0f, 132.0f)), gg, k, a1, a2, a3, ic1 = v->ic1, ic2 = v->ic2;
         if (f > 15000.0f)
             f = 15000.0f;
@@ -1873,10 +2059,48 @@ static void voice_run(fl_voice *v)
         v->ic2 = ic2;
     }
 
+    if (pp->breath > 0.002f) {           /* BREATH: noise through a band-pass an octave above the note, and a chiff */
+        float br = pp->breath, over = br > 0.8f ? (br - 0.8f) * 5.0f : 0.0f, keep = 1.0f - 0.75f * over;
+        float fc = fl_clamp(hz * 2.0f, 250.0f, 5000.0f), f = 6.2832f * fc * (1.0f / SRF), lp = v->nz1, bp = v->nz2;
+        float amp = br * (1.0f + 2.5f * v->chf) * 0.12f * fl_rsqrt(f) / p->level;
+        uint32_t ns = v->ns;
+        v->chf *= coef(0.03f, CTL_RATE);
+        for (i = 0; i < CH; i++) {
+            float n, hp;
+            ns = ns * 1664525u + 1013904223u;
+            n = (float)(int32_t)ns * (1.0f / 2147483648.0f);
+            lp += f * bp;
+            hp = n - lp - 0.7f * bp;
+            bp += f * hp;
+            a[i] = a[i] * keep + amp * bp;
+        }
+        v->ns = ns;
+        v->nz1 = fl_abs(lp) < 1e-12f ? 0.0f : lp;
+        v->nz2 = fl_abs(bp) < 1e-12f ? 0.0f : bp;
+    }
+    if (pp->sub > 0.002f) {              /* WEIGHT: a sine under the tone, on the note; its last fifth takes it down an
+                                            octave (as loud against the tone whatever the sound: its level undone) */
+        float ph = v->phs, dd = da * 0.5f, w = pp->sub, over = w > 0.8f ? (w - 0.8f) * 5.0f : 0.0f;
+        float lv = (w > 0.8f ? 0.8f : w) * 1.35f * 0.4f / p->level, a1 = lv * (1.0f - over), a2 = lv * over * 1.3f;
+        for (i = 0; i < CH; i++) {
+            ph += dd;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            a[i] += a1 * sin01(ph + ph) + a2 * sin01(ph);
+        }
+        v->phs = ph;
+    }
     /* the envelope: worked out once, ramped across the chunk */
     e0 = v->eout;
-    if (p->wa == W_OPN) {                /* the operators keep their own envelopes: this only cuts a voice quickly */
-        if (v->stage < 2) {
+    if (p->wa == W_OPN) {                /* the operators keep their own envelopes: this only swells (ATTACK) or
+                                            cuts a voice quickly */
+        if (v->stage == 0 && pp->att > 0.003f) {
+            v->env += 1.0f / (pp->att * CTL_RATE + 0.5f);
+            if (v->env >= 1.0f) {
+                v->env = 1.0f;
+                v->stage = 1;
+            }
+        } else if (v->stage < 2) {
             v->env = 1.0f;
             v->stage = 1;
         } else if (v->fast) {
@@ -1905,11 +2129,17 @@ static void voice_run(fl_voice *v)
     if (p->steps && !v->fast)
         e1 = (float)(int32_t)(e1 * 15.0f + 0.5f) * (1.0f / 15.0f);
     v->eout = e1;
-    g *= p->level * (0.35f + 0.65f * v->vel);
+    g *= p->level * (0.35f + 0.65f * v->vel) * v->vg;
+    if (pp->punch > 0.002f && v->pk2 > 0.001f) {  /* PUNCH: and starts louder, as a hit */
+        g *= 1.0f + 1.3f * pp->punch * v->pk2;
+        v->pk2 *= coef(0.03f + 0.03f * pp->punch, CTL_RATE);
+    }
     {
         float tg = 1.0f;                 /* the late tremolo: the level dips with the vibrato's own swing */
         if (pp->trem > 0.001f)
             tg = 1.0f - pp->trem * v->vibg * (0.5f + 0.5f * sin01(v->vibph + 0.25f));
+        if (p->wa != W_OPN)              /* WOBBLE's level swing (an FM sound has it on its tone instead) */
+            tg *= 1.0f - pp->wam;
         e0 *= g * v->tg;
         e1 *= g * tg;
         v->tg = tg;
@@ -2706,9 +2936,31 @@ static void chunk(float *l, float *r)
     float verb_in[CH], echo_in[CH];
     int i, p;
     now_chunk++;
-    for (p = 0; p < FL_NPART; p++)
+    for (p = 0; p < FL_NPART; p++) {
+        fl_part *pp = &P[p];
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;
+        /* WOBBLE: the chip's LFO, slow and pitch at first, then a wobble on the tone, then fast as a growl */
+        if (pp->wob > 0.002f) {
+            float w = pp->wob, hz, pm, am;
+            if (w < 0.5f) {
+                hz = LFO_HZ[2]; pm = w * 0.9f; am = 0.0f;
+            } else if (w < 0.8f) {
+                float t = (w - 0.5f) * (1.0f / 0.3f);
+                hz = LFO_HZ[2] + t * (LFO_HZ[5] - LFO_HZ[2]); pm = 0.45f - 0.2f * t; am = 0.5f * t;
+            } else {
+                float t = (w - 0.8f) * 5.0f;
+                hz = LFO_HZ[6] + t * (LFO_HZ[7] - LFO_HZ[6]); pm = 0.25f - 0.1f * t; am = 0.5f + 0.3f * t;
+            }
+            pp->wph += hz * (1.0f / CTL_RATE);
+            if (pp->wph >= 1.0f)
+                pp->wph -= 1.0f;
+            pp->wlfo = sin01(pp->wph);
+            pp->wpm = pm * pp->wlfo;
+            pp->wam = am * (0.5f + 0.5f * sin01(pp->wph + 0.25f));
+        } else
+            pp->wpm = pp->wam = 0.0f;
+    }
     for (i = 0; i < ND; i++)
         if (DV[i].on)
             drum_run(&DV[i]);
@@ -2736,7 +2988,63 @@ static void chunk(float *l, float *r)
         fl_part *pp = &P[p];
         float *b = bus[p];
         float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p], g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
-        float pk = 0.0f, se = pp->send_echo, sv = pp->send_verb;
+        float pk = 0.0f, se = pp->send_echo * pp->send[0], sv = pp->send_verb * pp->send[1];
+        float dz = pp->dry_now, ddz = (pp->dry - dz) * (1.0f / CHF);   /* (the part itself, its sends untouched) */
+        if (p == FL_BASS) {              /* the bass's own harmonics, so that a small speaker (the FM-1's) hears it: the
+                                            low end, its level taken out, through Chebyshev's T2 to T5 (exactly the
+                                            2nd to 5th harmonics of a sine), its level put back, kept above 200 Hz: the
+                                            ear hears the missing fundamental in them */
+            float pr = pp->pres;
+            if (pr > 0.0f) {
+                float l1 = pres_lp1, l2 = pres_lp2, e = pres_env, hx = pres_hx, hy = pres_hy, l3 = pres_lp3;
+                for (i = 0; i < CH; i++) {
+                    float x, xn, h;
+                    l1 += 0.0211f * (b[i] - l1);
+                    l2 += 0.0211f * (l1 - l2);
+                    x = l2 < 0.0f ? -l2 : l2;
+                    e = x > e ? x : e * 0.99955f;
+                    xn = l2 / (e + 1e-6f);
+                    {                    /* T2 to T5: the octave, the twelfth, two octaves, and the third above */
+                        float x2 = xn * xn;
+                        h = e * (0.30f * (2.0f * x2 - 1.0f) + 0.40f * xn * (4.0f * x2 - 3.0f)
+                                 + 0.42f * (8.0f * x2 * x2 - 8.0f * x2 + 1.0f) + 0.36f * xn * (16.0f * x2 * x2 - 20.0f * x2 + 5.0f));
+                    }
+                    hy = 0.9715f * (hy + h - hx);
+                    hx = h;
+                    l3 += 0.27f * (hy - l3);
+                    b[i] += pr * l3;
+                }
+                pres_lp1 = fl_abs(l1) < 1e-12f ? 0.0f : l1; pres_lp2 = fl_abs(l2) < 1e-12f ? 0.0f : l2;
+                pres_env = e < 1e-9f ? 0.0f : e; pres_hx = hx; pres_hy = fl_abs(hy) < 1e-12f ? 0.0f : hy;
+                pres_lp3 = fl_abs(l3) < 1e-12f ? 0.0f : l3;
+            }
+        }
+        if (p == FL_DRUMS && pp->punch > 0.002f) {   /* PUNCH: each hit's front pushed up over its ring */
+            float f = dpk_f, sl = dpk_s, amt = pp->punch * 3.5f, top = 1.0f + 3.5f * pp->punch;
+            for (i = 0; i < CH; i++) {
+                float x = b[i] < 0.0f ? -b[i] : b[i], gn;
+                f = x > f ? f + 0.6f * (x - f) : f * 0.9955f;
+                sl = x > sl ? sl + 0.0015f * (x - sl) : sl * 0.99981f;
+                gn = 1.0f + amt * (f / (sl + 1e-5f) - 1.0f);
+                b[i] *= fl_clamp(gn, 1.0f, top) * (1.0f / (1.0f + 1.1f * pp->punch));
+            }
+            dpk_f = f < 1e-9f ? 0.0f : f;
+            dpk_s = sl < 1e-9f ? 0.0f : sl;
+        }
+        if (p == FL_DRUMS && pp->crunch > 0.002f) {  /* CRUNCH: an old sampler's rate (down to 5 kHz) and bits (to 4) */
+            float inc = 1.0f / (1.0f + pp->crunch * 7.8f), q = 128.0f * semi_ratio(-pp->crunch * 48.0f), iq = 1.0f / q;
+            float h = crn_hold, acc = crn_acc;
+            for (i = 0; i < CH; i++) {
+                acc += inc;
+                if (acc >= 1.0f) {
+                    acc -= 1.0f;
+                    h = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+                }
+                b[i] = h;
+            }
+            crn_hold = h;
+            crn_acc = acc;
+        }
         if (pp->crush > 0.0f) {          /* BITS: the part's bus quantised */
             float q = pp->crush, iq = 1.0f / q;
             for (i = 0; i < CH; i++)
@@ -2756,13 +3064,15 @@ static void chunk(float *l, float *r)
                 b[i] = soft(b[i] * dr) * comp * 1.4f;
         }
         if (p == FL_CHORDS) {            /* the chorus: two swept taps, one a side */
-            float depth = pp->chorus, wet = 0.75f * depth, ph = cho_ph;
+            /* (MOTION's last fifth: faster and deeper, to a warble as a spinning speaker's) */
+            float depth = pp->chorus, wet = 0.75f * depth, ph = cho_ph, over = depth > 0.8f ? (depth - 0.8f) * 5.0f : 0.0f;
+            float rate = (0.55f + 4.0f * over) / SRF, sw1 = 180.0f + 200.0f * over, sw2 = 200.0f + 220.0f * over;
             for (i = 0; i < CH; i++) {
                 float s = b[i], d1, d2, x1, x2, f1, f2, o1, o2, gn;
                 int32_t i1, i2;
                 cho_buf[cho_w] = s;
-                d1 = 420.0f + 180.0f * depth * sin01(ph);
-                d2 = 520.0f + 200.0f * depth * sin01(ph * 1.31f + 0.25f);
+                d1 = 420.0f + sw1 * depth * sin01(ph);
+                d2 = 520.0f + sw2 * depth * sin01(ph * 1.31f + 0.25f);
                 x1 = (float)cho_w - d1;
                 x2 = (float)cho_w - d2;
                 if (x1 < 0.0f) x1 += (float)CHO_N;
@@ -2774,11 +3084,18 @@ static void chunk(float *l, float *r)
                 o1 = cho_buf[i1] + f1 * (cho_buf[(i1 + 1) & (CHO_N - 1u)] - cho_buf[i1]);
                 o2 = cho_buf[i2] + f2 * (cho_buf[(i2 + 1) & (CHO_N - 1u)] - cho_buf[i2]);
                 cho_w = (cho_w + 1u) & (CHO_N - 1u);
-                ph += 0.55f / SRF;
+                ph += rate;
                 g0 += dg;
                 gn = g0;
-                l[i] += (s + wet * o1) * gn;
-                r[i] += (s + wet * o2) * gn;
+                dz += ddz;
+                if (over > 0.0f) {       /* and swings side to side, as the horn of a spinning speaker */
+                    float sw = over * 0.55f;
+                    l[i] += (s + wet * o1) * gn * dz * (1.0f + sw * sin01(ph * 0.5f));
+                    r[i] += (s + wet * o2) * gn * dz * (1.0f + sw * sin01(ph * 0.5f + 0.3f));
+                } else {
+                    l[i] += (s + wet * o1) * gn * dz;
+                    r[i] += (s + wet * o2) * gn * dz;
+                }
                 verb_in[i] += s * gn * sv;
                 echo_in[i] += s * gn * se;
                 s = s < 0.0f ? -s : s;
@@ -2791,9 +3108,10 @@ static void chunk(float *l, float *r)
             for (i = 0; i < CH; i++) {
                 float s;
                 g0 += dg;
+                dz += ddz;
                 s = b[i] * g0;
-                l[i] += s;
-                r[i] += s;
+                l[i] += s * dz;
+                r[i] += s * dz;
                 verb_in[i] += s * sv;
                 echo_in[i] += s * se;
                 s = b[i] < 0.0f ? -b[i] : b[i];
@@ -2801,6 +3119,7 @@ static void chunk(float *l, float *r)
             }
         }
         pp->lvl_now = want;
+        pp->dry_now = pp->dry;
         pp->peak = pk > pp->peak ? pk : pp->peak * 0.93f;
         if (pp->peak < 0.0005f)
             pp->peak = 0.0f;

@@ -130,76 +130,117 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 
 | Part | Sound | Knob 1 | Knob 2 | Knob 3 | Knob 4 |
 | --- | --- | --- | --- | --- | --- |
-| drums | CHIP KIT | TONE | LENGTH | PITCH | ROOM |
-| drums | MICRO KIT | BITS | LENGTH | PITCH | ECHO |
-| drums | SYNTH KIT | TONE | SNAP | DRIVE | ROOM |
-| drums | DUST KIT | BITS | LENGTH | TONE | ROOM |
-| drums | SEGA KIT | TONE | LENGTH | PITCH | DRIVE |
-| bass | TRI BASS | LENGTH | GLIDE | SWEEP | DRIVE |
-| bass | PULSE BASS | WIDTH | LENGTH | GLIDE | DRIVE |
-| bass | SUB | BLEND | LENGTH | GLIDE | DRIVE |
-| bass | SAW BASS | CUTOFF | BITE | GLIDE | DRIVE |
-| bass | RUBBER | CUTOFF | RESO | LENGTH | GLIDE |
-| bass | FM BASS | FM | LENGTH | GLIDE | DRIVE |
-| bass | OCTAVE | BLEND | WIDTH | LENGTH | GLIDE |
+| drums | CHIP KIT | TONE | LENGTH | PITCH | PUNCH |
+| drums | MICRO KIT | BITS | LENGTH | PITCH | PUNCH |
+| drums | SYNTH KIT | TONE | SNAP | DRIVE | PUNCH |
+| drums | DUST KIT | BITS | LENGTH | TONE | PUNCH |
+| drums | SEGA KIT | TONE | LENGTH | PITCH | CRUNCH |
+| bass | TRI BASS | PUNCH | GLIDE | DRIVE | BITS |
+| bass | PULSE BASS | WIDTH | LENGTH | PWM | DRIVE |
+| bass | SUB | BLEND | PUNCH | SLIDE | DRIVE |
+| bass | SAW BASS | CUTOFF | BITE | PUNCH | DRIVE |
+| bass | RUBBER | CUTOFF | BITE | LENGTH | PUNCH |
+| bass | FM BASS | FM | LENGTH | PLUCK | DRIVE |
+| bass | OCTAVE | BLEND | WIDTH | LENGTH | SLIDE |
 | bass | PLUCK | CUTOFF | BITE | LENGTH | DRIVE |
-| bass | SLAP | FM | FEEDBACK | LENGTH | GLIDE |
+| bass | SLAP | FM | FEEDBACK | LENGTH | PUNCH |
 | bass | SEGA BASS | HARMONIC | FEEDBACK | LENGTH | DRIVE |
-| bass | ZAP BASS | SWEEP | WIDTH | LENGTH | BITS |
-| bass | WILY BASS | BRIGHT | LENGTH | SLIDE | DRIVE |
-| bass | VANIA PLUCK | LENGTH | BRIGHT | GLIDE | ECHO |
-| bass | X3 BASS | BRIGHT | FEEDBACK | LENGTH | GLIDE |
-| bass | GUNSTAR BUZZ | FEEDBACK | BRIGHT | SLIDE | BITS |
-| bass | MOTAVIA POP | BRIGHT | LENGTH | FEEDBACK | DRIVE |
-| bass | THUNDER WAH | BRIGHT | CUTOFF | LENGTH | DRIVE |
-| bass | NINJA BASS | BRIGHT | FEEDBACK | SLIDE | ROOM |
-| bass | GOTHAM BASS | CUTOFF | RESO | BRIGHT | LENGTH |
-| bass | STREETS BASS | BRIGHT | SLIDE | LENGTH | BITS |
-| bass | AQUATIC BASS | FEEDBACK | LENGTH | SLIDE | DRIVE |
-| chords | SOFT PAD | CUTOFF | LENGTH | MOTION | ROOM |
-| chords | PULSE PAD | PWM | LENGTH | MOTION | ROOM |
-| chords | E PIANO | FM | LENGTH | TREMOLO | ROOM |
-| chords | ORGAN | BLEND | MOTION | DRIVE | ROOM |
-| chords | GLASS | FM | HARMONIC | LENGTH | ROOM |
-| chords | CHIP CHORD | WIDTH | LENGTH | BITS | ECHO |
-| chords | STRINGS | ATTACK | CUTOFF | MOTION | ROOM |
-| chords | PLUCKS | CUTOFF | BITE | LENGTH | ECHO |
-| chords | FM STAB | FM | FEEDBACK | LENGTH | ROOM |
-| chords | STREETS PAD | BRIGHT | LENGTH | MOTION | ROOM |
-| chords | SHINOBI KEYS | BRIGHT | FEEDBACK | TREMOLO | ROOM |
-| chords | GOTHAM SWELL | LENGTH | BRIGHT | ECHO | ROOM |
-| chords | CASINO ORGAN | BRIGHT | MOTION | DRIVE | ROOM |
-| chords | VANIA HARP | FEEDBACK | BRIGHT | LENGTH | MOTION |
-| chords | SPARK PAD | BRIGHT | CUTOFF | MOTION | ROOM |
-| chords | WING STRINGS | BRIGHT | LENGTH | TREMOLO | ECHO |
-| chords | RISTAR KEYS | BRIGHT | BITS | LENGTH | ROOM |
-| chords | THUNDER BELL | LENGTH | FEEDBACK | MOTION | ECHO |
-| chords | WABI KOTO | BRIGHT | VIBRATO | MOTION | ROOM |
+| bass | ZAP BASS | PUNCH | WIDTH | LENGTH | DRIVE |
+| bass | WILY BASS | BRIGHT | PLUCK | WEIGHT | GRIT |
+| bass | VANIA PLUCK | LENGTH | BRIGHT | TIMBRE | VARY |
+| bass | X3 BASS | BRIGHT | FEEDBACK | LENGTH | PLUCK |
+| bass | GUNSTAR BUZZ | FEEDBACK | BRIGHT | PLUCK | GRIT |
+| bass | MOTAVIA POP | BRIGHT | LENGTH | FEEDBACK | PLUCK |
+| bass | THUNDER WAH | BRIGHT | CHIP LFO | PLUCK | DRIVE |
+| bass | NINJA BASS | BRIGHT | FEEDBACK | PUNCH | TIMBRE |
+| bass | GOTHAM BASS | BRIGHT | CHIP LFO | LENGTH | PUNCH |
+| bass | STREETS BASS | BRIGHT | PUNCH | LENGTH | GRIT |
+| bass | AQUATIC BASS | BRIGHT | LENGTH | WEIGHT | CHIP LFO |
+| chords | SOFT PAD | CUTOFF | ATTACK | MOTION | BREATH |
+| chords | PULSE PAD | PWM | CUTOFF | MOTION | ATTACK |
+| chords | E PIANO | FM | LENGTH | TREMOLO | PLUCK |
+| chords | ORGAN | BLEND | MOTION | DRIVE | CHIP LFO |
+| chords | GLASS | FM | HARMONIC | LENGTH | PLUCK |
+| chords | CHIP CHORD | WIDTH | LENGTH | BITS | ATTACK |
+| chords | STRINGS | ATTACK | CUTOFF | MOTION | CHIP LFO |
+| chords | PLUCKS | CUTOFF | BITE | LENGTH | RESO |
+| chords | FM STAB | FM | FEEDBACK | LENGTH | PLUCK |
+| chords | STREETS PAD | BRIGHT | PLUCK | MOTION | FAT |
+| chords | SHINOBI KEYS | BRIGHT | PLUCK | GRIT | CHIP LFO |
+| chords | GOTHAM SWELL | LENGTH | BRIGHT | FAT | CHIP LFO |
+| chords | CASINO ORGAN | BRIGHT | MOTION | DRIVE | TIMBRE |
+| chords | VANIA HARP | LENGTH | FAT | GRIT | ATTACK |
+| chords | SPARK PAD | BRIGHT | FAT | MOTION | PLUCK |
+| chords | WING STRINGS | BRIGHT | FAT | CHIP LFO | ATTACK |
+| chords | RISTAR KEYS | BRIGHT | GRIT | LENGTH | TIMBRE |
+| chords | THUNDER BELL | LENGTH | BRIGHT | GRIT | MOTION |
+| chords | WABI KOTO | BRIGHT | PLUCK | VARY | FAT |
 | lead | HERO | VIB WAIT | VIBRATO | SLIDE | WIDTH |
-| lead | SWEEP | PWM | VIBRATO | VIB WAIT | ROOM |
-| lead | SQUARE | WIDTH | TREMOLO | GLIDE | BITS |
-| lead | BLEND | BLEND | VIBRATO | DETUNE | ECHO |
-| lead | TRIANGLE | VIBRATO | GLIDE | ATTACK | ROOM |
-| lead | FOUR BIT | BITS | VIBRATO | SWEEP | ECHO |
-| lead | ARPY | ARP | SPEED | WIDTH | ECHO |
-| lead | ECHOES | WIDTH | RELEASE | VIBRATO | ECHO |
-| lead | SAWTOOTH | CUTOFF | RESO | GLIDE | ECHO |
-| lead | BELL | FM | HARMONIC | RELEASE | ROOM |
-| lead | WHISTLE | VIBRATO | ATTACK | GLIDE | ROOM |
-| lead | ZAPPER | SWEEP | WIDTH | LENGTH | ECHO |
+| lead | SWEEP | PWM | VIBRATO | VIB WAIT | PUNCH |
+| lead | SQUARE | WIDTH | VIBRATO | GLIDE | BITS |
+| lead | BLEND | BLEND | VIBRATO | SLIDE | PUNCH |
+| lead | TRIANGLE | VIBRATO | GLIDE | ATTACK | PUNCH |
+| lead | FOUR BIT | BITS | VIBRATO | SWEEP | ARP |
+| lead | ARPY | ARP | SPEED | WIDTH | LENGTH |
+| lead | ECHOES | WIDTH | RELEASE | VIBRATO | SLIDE |
+| lead | SAWTOOTH | CUTOFF | RESO | GLIDE | BITE |
+| lead | BELL | FM | HARMONIC | RELEASE | PLUCK |
+| lead | WHISTLE | VIBRATO | ATTACK | BREATH | BLEND |
+| lead | ZAPPER | SWEEP | WIDTH | LENGTH | BITS |
 | lead | FM BRASS | FM | FEEDBACK | VIBRATO | GLIDE |
-| lead | SEGA LEAD | FEEDBACK | FM | VIB WAIT | ECHO |
-| lead | SUPER | DETUNE | WIDTH | GLIDE | ROOM |
-| lead | GOTHAM LEAD | VIB WAIT | VIBRATO | SLIDE | BRIGHT |
-| lead | MOTAVIA HORN | BRIGHT | FEEDBACK | VIBRATO | ECHO |
-| lead | NINJA BRASS | BRIGHT | VIB WAIT | GLIDE | ROOM |
-| lead | VANIA FLUTE | FEEDBACK | VIBRATO | SLIDE | ECHO |
-| lead | RISTAR LEAD | BRIGHT | TREMOLO | SLIDE | ROOM |
-| lead | SONIC LEAD | BRIGHT | LENGTH | VIBRATO | ECHO |
+| lead | SEGA LEAD | FEEDBACK | FM | VIBRATO | PLUCK |
+| lead | SUPER | DETUNE | WIDTH | GLIDE | CHIP LFO |
+| lead | GOTHAM LEAD | BRIGHT | CHIP LFO | SLIDE | PLUCK |
+| lead | MOTAVIA HORN | BRIGHT | VIBRATO | ATTACK | FAT |
+| lead | NINJA BRASS | BRIGHT | VIB WAIT | GLIDE | ATTACK |
+| lead | VANIA FLUTE | VIBRATO | SLIDE | ATTACK | BREATH |
+| lead | RISTAR LEAD | BRIGHT | VIBRATO | SLIDE | TIMBRE |
+| lead | SONIC LEAD | BRIGHT | VIBRATO | PLUCK | FAT |
 | lead | STREETS LEAD | VIBRATO | BRIGHT | GLIDE | DRIVE |
-| lead | THUNDER LEAD | BRIGHT | FEEDBACK | VIB WAIT | BITS |
-| lead | GUNSTAR WAH | SLIDE | BRIGHT | VIBRATO | MOTION |
-| lead | SHINOBI LEAD | BRIGHT | CUTOFF | VIBRATO | ECHO |
+| lead | THUNDER LEAD | BRIGHT | TIMBRE | VIB WAIT | GRIT |
+| lead | GUNSTAR WAH | SLIDE | BRIGHT | CHIP LFO | PLUCK |
+| lead | SHINOBI LEAD | BRIGHT | VIBRATO | PLUCK | GRIT |
+
+| Knob | What it does |
+| --- | --- |
+| WIDTH | the pulse's width: thin and nasal to a round square |
+| BLEND | the second wave mixed in |
+| CUTOFF | the filter: dark to bright |
+| RESO | the filter's ring |
+| BITE | how far the filter opens on each note |
+| FM | how hard the FM bites: soft to brassy and bright |
+| FEEDBACK | the FM wave fed back into itself: smooth to buzzing |
+| HARMONIC | the FM's second wave, in whole steps: a half to seven times |
+| DETUNE | the second wave against the first: wider |
+| LENGTH | short to long |
+| ATTACK | how slowly a note swells in |
+| RELEASE | how long a note rings after it is let go |
+| VIBRATO | the late vibrato: deeper as it turns, past halfway a tremolo joins in, at the end a wide, fast warble |
+| VIB WAIT | how long before the vibrato arrives |
+| TREMOLO | the level wobbling, late as the vibrato |
+| GLIDE | how slowly a note slides to the next |
+| DRIVE | clean to growling |
+| MOTION | still to swirling, at the end a spinning speaker |
+| SWEEP | each note starts below or above and drops into place |
+| ARP | a chip arpeggio on each note: off, octave, fifth, major, minor, power, sus, trill |
+| SPEED | the arpeggio's speed |
+| PWM | the pulse's width swaying |
+| BITS | fewer bits: grittier |
+| TONE | dark to bright |
+| PITCH | the kit tuned down or up |
+| SNAP | the drums' rattle against their tone |
+| SLIDE | how a note slides: off, a scoop up into every note, a slide only when notes overlap, the same in half steps, a fall when let go, or a slide into every note |
+| BRIGHT | the operators that bend the sound: softer to brighter |
+| PUNCH | the attack: each note starts with a snap of pitch and level, from soft to a kick-drum thump (drums: the hits stand out of the ring) |
+| PLUCK | how the FM's brightness moves: held steady, as made, then snapping shut after each attack |
+| FAT | the operators pulled apart in pitch: pure, as made, then wide and beating like a chorus |
+| CHIP LFO | the chip's own LFO, as the Mega Drive's: a vibrato that grows, then a wobbling tone, then a fast growl |
+| GRIT | the Mega Drive's DAC: clean as a later model, the first model's crunch on quiet notes, then fewer bits |
+| TIMBRE | the bending operator's multiple, a whole step at a time: hollow, as made, then bell and metal |
+| WEIGHT | a sine under the note: light to heavy, at the end an octave down |
+| CRUNCH | the kit through an old sampler: its rate and its bits come down |
+| BREATH | air in the tone, as a flute's or a bow's: a breath, a chiff at each start, at the end mostly wind |
+| VARY | each note a little different, as played by hand: its pitch, brightness, level and length roll each time |
 
 | Knob | What it does |
 | --- | --- |

@@ -55,6 +55,12 @@ const char *fl_eng_job_what(int job);
 enum { FL_LOOK_COLOUR, FL_LOOK_SWAY, FL_LOOK_GHOST, FL_LOOK_GRIT, FL_LOOK_HOP, FL_LOOK_TRAIL };
 int fl_eng_knob_look(int part, int k);
 void fl_eng_level(int part, float v);            /* 0..1, 0.7 the usual */
+/* a part's sends, on top of its sound's own: which 0 the echo, 1 the room; amount 1 as the sound has it, 0 none, up
+ * to 2 (twice) */
+void fl_eng_send(int part, int which, float amount);
+float fl_eng_send_now(int part, int which);
+/* how much of a part itself is heard, 0..1 (1 as usual), its sends left as they are: ROOM ONLY at 0 */
+void fl_eng_dry(int part, float amount);
 void fl_eng_mute(int part, int on);
 void fl_eng_tempo(float bpm);
 void fl_eng_sync(float beat);                    /* where the clock is, in beats (the effects that keep time) */
