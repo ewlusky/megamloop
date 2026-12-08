@@ -107,6 +107,52 @@ static double loud_of(const int32_t *b, int from, int to)
     }
     return sqrt(best / w);
 }
+#define ET_PI 3.14159265358979323846
+/* a bass's loudness as the ear has it: a riff in the bass lines' own register (A1 to A2), 120 BPM, ITU-R BS.1770
+ * K-weighted, LUFS (as test/bass_cal.c, which sets each bass's level and its harmonics for small speakers) */
+typedef struct { double b0, b1, b2, a1, a2, z1, z2; } biq;
+static double biq_run(biq *q, double x)
+{
+    double y = q->b0 * x + q->z1;
+    q->z1 = q->b1 * x - q->a1 * y + q->z2;
+    q->z2 = q->b2 * x - q->a2 * y;
+    return y;
+}
+static double bass_lufs(int idx)
+{
+    static const int L[16] = {33, 33, 45, 33, 40, 40, 43, 45, 38, 38, 50, 38, 36, 36, 43, 44};
+    int st, six = FL_SR / 8, at = 0, n = FL_SR * 4, i, c;
+    double A = pow(10, 3.99984 / 40), w = 2 * ET_PI * 1681.97 / FL_SR, al = sin(w) / (2 * 0.7071752), cw = cos(w), a0;
+    double acc = 0;
+    biq sh[2] = {{0}}, hp[2] = {{0}};
+    a0 = (A + 1) - (A - 1) * cw + 2 * sqrt(A) * al;
+    sh[0].b0 = A * ((A + 1) + (A - 1) * cw + 2 * sqrt(A) * al) / a0;
+    sh[0].b1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0;
+    sh[0].b2 = A * ((A + 1) + (A - 1) * cw - 2 * sqrt(A) * al) / a0;
+    sh[0].a1 = 2 * ((A - 1) - (A + 1) * cw) / a0;
+    sh[0].a2 = ((A + 1) - (A - 1) * cw - 2 * sqrt(A) * al) / a0;
+    w = 2 * ET_PI * 38.135 / FL_SR; al = sin(w) / (2 * 0.5003); cw = cos(w); a0 = 1 + al;
+    hp[0].b0 = (1 + cw) / 2 / a0; hp[0].b1 = -(1 + cw) / a0; hp[0].b2 = (1 + cw) / 2 / a0;
+    hp[0].a1 = -2 * cw / a0; hp[0].a2 = (1 - al) / a0;
+    sh[1] = sh[0];
+    hp[1] = hp[0];
+    fl_eng_init();
+    fl_eng_patch(FL_BASS, idx);
+    fl_eng_tempo(120.0f);
+    for (st = 0; st < 32; st++) {
+        fl_eng_sync((float)(st % 16) * 0.25f);
+        if (st % 2 == 0) fl_eng_note_on(FL_BASS, L[st / 2], 0.85f, 0, six * 3 / 2);
+        render(buf + 2 * at, six);
+        at += six;
+    }
+    render(buf + 2 * at, n - at);
+    for (i = 0; i < n; i++)
+        for (c = 0; c < 2; c++) {
+            double x = biq_run(&hp[c], biq_run(&sh[c], buf[2 * i + c] / 8388608.0));
+            acc += x * x;
+        }
+    return acc > 0 ? -0.691 + 10 * log10(acc / n) : -99;
+}
 static double db(double x);
 static void check(int ok, const char *what, const char *name, double got, double limit)
 {
@@ -309,6 +355,7 @@ int main(int argc, char **argv)
     static const int NOTE[4] = {0, 45, 57, 69};
     /* how loud each part's sounds are meant to be alone, dB (one bass or lead note, a chord of four), and each drum's peak */
     static const double TARGET[4] = {0, -12.0, -17.0, -16.0};   /* (the bass 3 dB up in 1.6: Evan found it too quiet) */
+    const double BASS_LUFS = -11.3;      /* (1.9) the bass by its riff's LUFS instead: bass_lufs() */
     static const double DTARGET[FL_NDRUM] = {-8, -8, -8, -9, -12, -17, -17, -18, -10, -10, -10, -14, -13, -12, -13, -10};
     FILE *cal = getenv("FL_CAL") ? fopen(getenv("FL_CAL"), "w") : 0;
     int part, i, k;
@@ -391,13 +438,21 @@ int main(int argc, char **argv)
                    db(s.rms), s.dc, s.step, tail / (double)FL_SR, loud);
             snprintf(name, sizeof name, "%s-%02d-%s", PN[part], i, fl_eng_patch_name(part, i));
             wav(dir, name, buf, FL_SR * 3);
-            if (cal)
-                fprintf(cal, "P %d %d %.3f\n", part, i, TARGET[part] - loud);
+            if (part != FL_BASS) {
+                if (cal)
+                    fprintf(cal, "P %d %d %.3f\n", part, i, TARGET[part] - loud);
+                check(fabs(loud - TARGET[part]) < 1.5, "loudness, dB", name, loud, TARGET[part]);
+            }
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
-            check(fabs(loud - TARGET[part]) < 1.5, "loudness, dB", name, loud, TARGET[part]);
             check(fabs(s.dc) < 0.02, "dc", name, s.dc, 0.02);
             check(t.peak < 0.001, "sound 4 s after the keys are let go", name, t.peak, 0.001);
             check(fl_eng_voices() == 0, "voices left on", name, fl_eng_voices(), 0);
+            if (part == FL_BASS) {
+                double lu = bass_lufs(i);
+                if (cal)
+                    fprintf(cal, "P %d %d %.3f\n", part, i, BASS_LUFS - lu);
+                check(fabs(lu - BASS_LUFS) < 1.0, "riff loudness, LUFS", name, lu, BASS_LUFS);
+            }
         }
 
     /* ---- every drum of every kit ---- */
@@ -646,7 +701,7 @@ int main(int argc, char **argv)
     {
         const int S = FL_SR;
         double c;
-#define SLIDE_AT(x) (((x) + 0.5f) / 6.0f)                           /* SLIDE's knob: OFF SCOOP LEGATO STEPS FALL ALWAYS */
+#define SLIDE_AT(x) (((x) + 0.02f) / 5.99f)  /* SLIDE: OFF SCOOP LEGATO STEPS FALL ALWAYS (each at its quick left edge) */
         fl_eng_init();
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
         check(!strcmp(fl_eng_knob_name(FL_LEAD, 0), "VIB WAIT"), "KNOB 1 is VIB WAIT", "HERO knobs", 0, 0);
