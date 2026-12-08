@@ -69,7 +69,7 @@ static void drain(void)                  /* the audio flow */
         case Q_KEY: fl_seq_key(c->id, c->v, ms); break;
         case Q_BTN: fl_seq_button(c->id, c->v, ms); break;
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
-        case Q_TAPE: tape_cmd(c->id); break;
+        case Q_TAPE: tape_cmd(c->id, c->v); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -334,7 +334,8 @@ static void k3(int d)                    /* the TAPE: tap = rec / close / layer 
     }
     if (TP.state == TAPE_EMPTY && !FL.run)
         tap(FL_B_PLAY);                  /* from a stop: the song starts, a bar is counted in */
-    put(Q_TAPE, TAPE_TAP, 0);
+    put(Q_TAPE, TAPE_TAP, (int)(eng_ms - k3_t0));    /* (how long it was down: a tap begun before a bar line counts
+                                                        there) */
 }
 
 static int fl_key(int k)                 /* a VIBE FM key (C to C) as an FM-1 key (F3 to G5): its lowest C is C4 */
@@ -424,6 +425,9 @@ static int pad_at(int x, int y)
 #define SG_BTNY 16
 #define SG_BTNW 70
 #define SG_BTNH 66
+#define SG_TAPEY 62                      /* the TAPE under the title: K3 */
+#define SG_TAPEW 200
+#define SG_TAPEH 32
 static const int SG_BTNX[3] = {SG_X + SG_KEYW - 3 * SG_BTNW - 16, SG_X + SG_KEYW - 2 * SG_BTNW - 8, SG_X + SG_KEYW - SG_BTNW};
 static int8_t st_key[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /* what each pointer holds: a key, a pad, */
 static int8_t st_pad[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /*  a button (0 PLAY, 1 REC, 2 STOP) */
@@ -449,11 +453,16 @@ static int stage_btn_at(int x, int y)
     for (b = 0; b < 3; b++)
         if (x >= SG_BTNX[b] && x < SG_BTNX[b] + SG_BTNW && y >= SG_BTNY && y < SG_BTNY + SG_BTNH)
             return b;
+    if (x >= SG_X && x < SG_X + SG_TAPEW && y >= SG_TAPEY - 4 && y < SG_TAPEY + SG_TAPEH + 4)
+        return 3;
     return -1;
 }
-static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP */
+static void k3(int d);
+static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP, and K3 (the TAPE) */
 {
-    if (b == 0)
+    if (b == 3)
+        k3(d);
+    else if (b == 0)
         btn(FL_B_PLAY, d);
     else if (b == 1)
         btn(FL_B_REC, d);
@@ -798,7 +807,9 @@ static void draw_pads(int x0, int y0, int w, int h, int big)
                 vg_frame(x + 1, y + 1, w - 2, h - 2, 2, C_RED);
             vg_text(PART[p], x + w / 2, y + h / 2 - vg_font_height(big ? VG_BIG : VG_BOLD) / 2 - (big ? 8 : 0), big ? VG_BIG : VG_BOLD, on ? C_INK : mute ? C_DIM : C_TEXT, VG_CENTER);
             if (big)
-                vg_text(mute ? "MUTED" : fl_seq_stage(p) ? "LOOP" : "EGG", x + w / 2, y + h / 2 + 16, VG_SMALL, on ? C_INK : C_DIM, VG_CENTER);
+                vg_text(mute ? "MUTED" : fl_seq_stage(p) ? "LOOP" : FL.tr[p].style ? fl_seq_style_name(p) : "EGG",
+                        x + w / 2, y + h / 2 + 16, VG_SMALL, on ? C_INK : C_DIM, VG_CENTER);  /* (no loop but a style:
+                                                                                                  what plays) */
         } else {
             int k = p - 4, on = (int)(FL.fx_held >> k & 1u), lock = (int)(FL.fx_latch >> k & 1u);
             uint32_t c = FL.fx_slot[k].type < FL_FX_NTAPE ? 0xFF8A3Du : 0x58C8FFu;
@@ -885,9 +896,9 @@ static void draw_values(void)
             const uint8_t *sv = fl_seq_style_vals(part);
             if (row != FL_ROW_VALUES) {  /* FEEL or ECHO */
                 nm = fl_row_knob(row, c);
-                val = fl_row_word(row, c, FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c], b);
+                val = fl_row_word(row, c, fl_seq_row_vals(part, row)[c], b);
                 if (!val)                /* (an amount: a bar) */
-                    v = (float)FL.arow[part == FL_CHORDS][row == FL_ROW_ECHO][c] / (float)(fl_row_n(row, c) - 1);
+                    v = (float)fl_seq_row_vals(part, row)[c] / (float)(fl_row_n(row, c) - 1);
             } else if (eng) {
                 nm = fl_style_knob(eng, c);
                 val = fl_style_word(eng, c, sv[c], b);
@@ -1045,6 +1056,7 @@ void vibe_on_stage(uint16_t *fbs, int w, int h)
         vg_text(BN[b], SG_BTNX[b] + SG_BTNW / 2, SG_BTNY + (SG_BTNH - vg_font_height(VG_BIG)) / 2, VG_BIG,
                 on ? C_INK : C_TEXT, VG_CENTER);
     }
+    draw_tape(SG_X, SG_TAPEY, SG_TAPEW, SG_TAPEH);
     draw_pads(SG_X, SG_PADY, SG_PAD, SG_PAD, 1);
     draw_keys(SG_X, SG_KEYY, SG_KEYW, SG_KEYH);
     f = vg_text_width(KEYS, VG_BIG) <= SG_KEYW ? VG_BIG : VG_MED;

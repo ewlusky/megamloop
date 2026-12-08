@@ -110,7 +110,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **Pedal** (switch) | REC: tap to loop, hold to take back |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
-| **Stage** | the picture three times as large; PLAY, REC and STOP; the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
+| **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
 
 ## The TAPE
 
@@ -123,7 +123,12 @@ echo and the punch-in effects take it like the four parts, and the pads' REPEAT,
   with a playhead. Up to two and a half minutes.
 - **Each tap after that** switches adding a layer on and off. A layer lands where you played it: the host's input
   and output latency is taken off, so what you heard and what you played line up.
+- **K3 acts when it comes up**, so that K3 held with the encoders sets the levels without a tap. A tap that went
+  down just before a bar line and comes up just after it (a tenth of a second at most) counts at that line: the
+  take starts there, or the loop closes there.
 - **Held a second**: wiped. **SHIFT + K3**: muted, and unmuted.
+- **On the stage** the TAPE box under the title shows the same (EMPTY, ARMED, REC, CLOSING, PLAY, LAYER, the
+  playhead and the level coming in); click or touch it as K3.
 - Change the tempo and the TAPE follows it as a tape would: faster and higher, or slower and lower. At each bar line
   its place is checked against the band's, so it never drifts.
 - Stop during the first take and the take is lost; stop while adding a layer and the layer ends. The TAPE is not
@@ -157,7 +162,7 @@ The pads and keys light up on the hardware the same way: each part in its colour
 notes on the keys.
 
 **The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
-PLAY, REC and STOP, the pad map and two octaves of keys beside it; click or touch them to play (each finger its own
+PLAY, REC and STOP, the TAPE (K3), the pad map and two octaves of keys beside it; click or touch them to play (each finger its own
 key; slide along the keys for a glissando). Under the keys: the computer's keys for the same (SPACE plays and stops,
 O records, Z to / are the keys, 1 to 8 and Q to I the pads). **An FM-1 plugged in under VIBE FM Link** shows the
 picture on its own screen and names its knobs after the chosen part's values.

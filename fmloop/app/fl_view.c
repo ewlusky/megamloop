@@ -1479,13 +1479,19 @@ static void draw_knobs(void)
     }
     if (FL.style_page && !FL.setup) {    /* ARP held: the style and its four values, or the FEEL or ECHO row */
         int e = fl_seq_style_engine(p), n = 0, row = fl_seq_style_row(p), x;
-        const uint8_t *v = row ? FL.arow[p == FL_CHORDS][row == FL_ROW_ECHO] : fl_seq_style_vals(p);
+        const uint8_t *v = row ? fl_seq_row_vals(p, row) : fl_seq_style_vals(p);
         d = put(buf, "STYLE ");
         d = put(d, PART_NAME[p]);
         d = put(d, " ");
-        d = putn(d, FL.tr[p].style + 1);
-        d = put(d, "/");
-        putn(d, p == FL_DRUMS ? fl_nbeat() : p == FL_BASS ? fl_nline() : p == FL_CHORDS ? FL_NCSTYLE : FL_NLSTYLE);
+        if ((p == FL_CHORDS || p == FL_LEAD) && FL.tr[p].style >= FL_USTYLE) {     /* a kept arp: its slot, U1..U8 */
+            d[0] = 'U';
+            d[1] = (char)('1' + FL.tr[p].style - FL_USTYLE);
+            d[2] = 0;
+        } else {
+            d = putn(d, FL.tr[p].style + 1);
+            d = put(d, "/");
+            putn(d, p == FL_DRUMS ? fl_nbeat() : p == FL_BASS ? fl_nline() : p == FL_CHORDS ? FL_NCSTYLE : FL_NLSTYLE);
+        }
         text(6, 4, buf, FL_PARTCOL[p][0], 1);
         if (FL_SE_ARPLIKE(e))            /* its rows of knobs, the one shown lit */
             for (i = FL_NROW - 1, x = W - 6; i >= 0; i--) {
@@ -1814,8 +1820,8 @@ static uint32_t sum_of(int band)
             for (i = 0; i < 4; i++)
                 h = mix(h, v[i]);
             h = mix(h, (uint32_t)fl_seq_style_row(FL.part));
-            for (i = 0; i < 16; i++)
-                h = mix(h, FL.arow[i >> 3][i >> 2 & 1][i & 3]);
+            for (i = 0; i < 8; i++)
+                h = mix(h, fl_seq_row_vals(FL.part, i < 4 ? FL_ROW_FEEL : FL_ROW_ECHO)[i & 3]);
         }
         if (FL.seq_held) {
             const uint8_t *ch = fl_seq_chain_new();

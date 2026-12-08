@@ -678,10 +678,12 @@ int fl_style_rate(int e, const uint8_t *v)
 {
     return e == FL_SE_ARP || e == FL_SE_SHAPE || e == FL_SE_PATTERN ? v[1] : e == FL_SE_EUCLID ? v[3] : -1;
 }
-static char *num(char *d, int v)
+static char *num(char *d, int v)         /* 0..999 */
 {
+    if (v >= 100)
+        *d++ = (char)('0' + v / 100 % 10);
     if (v >= 10)
-        *d++ = (char)('0' + v / 10);
+        *d++ = (char)('0' + v / 10 % 10);
     *d++ = (char)('0' + v % 10);
     *d = 0;
     return d;
@@ -895,6 +897,7 @@ void fl_row_home(int r, uint8_t *v)
 }
 static const float ECHO_ST[7] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f};
 float fl_echo_steps(int v) { return ECHO_ST[v < 0 || v > 6 ? 0 : v]; }
+int fl_echo_level(int v) { return v < 0 ? 4 : v > 9 ? 100 : 4 + 10 * v; }    /* (at the top as loud as the note) */
 int fl_mutate_kind(uint32_t roll, int amount)
 {
     static const uint8_t AT[6] = {5, 10, 15, 20, 23, 25};        /* (of the 25 in 100 that move, at MUTATE 10) */
@@ -937,7 +940,7 @@ const char *fl_row_word(int r, int k, int v, char *buf)
             return PI[v & 3];
         if (k == 3)
             return RP[v < 0 || v > 2 ? 0 : v];
-        d = num(buf, 4 + 10 * v > 99 ? 99 : 4 + 10 * v);
+        d = num(buf, fl_echo_level(v));
         d[0] = ' '; d[1] = '%'; d[2] = 0;
         return buf;
     }
