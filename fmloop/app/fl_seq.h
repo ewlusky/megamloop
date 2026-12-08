@@ -77,10 +77,13 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
 #define FL_NUSER 8
 #define FL_USTYLE 16                    /* a track's style number for U1 (U8: FL_USTYLE + 7) */
 typedef struct {
-    uint8_t base;                       /* the style it plays, of the part it is on */
+    uint8_t base;                       /* the style it plays, of the part it is on (0: none, not one a song kept) */
     uint8_t len;                        /* PATTERN: the LENGTH its run was kept at (another LENGTH: a new run) */
     uint8_t v[4];
     uint32_t lane;                      /* PATTERN: the dice its run came from (0: none kept) */
+    uint8_t row[2][4];                  /* its own FEEL and ECHO rows (the part's other styles share theirs) */
+    int8_t semi[16];                    /* MUTATE's figure as it was kept: where its drift starts from */
+    uint8_t from[16];
 } fl_ucopy;
 typedef struct {
     uint8_t used, chords;               /* kept from CHORDS (1) or LEAD (0) */
@@ -141,12 +144,11 @@ typedef struct {
     uint8_t ret;                        /* RETURN: the loop as played comes back every 2nd, 4th or 8th variation, or
                                            never (0..3) */
     uint8_t sval[2][FL_NSTYLE_MAX][4];  /* each style's four values (the LEAD's [0], the CHORDS' [1]): ARP held, K1..K4 */
-    uint8_t arow[2][2][4];              /* the FEEL and ECHO rows every arpeggio style of a part shares (LEAD [0],
-                                           CHORDS [1]): ARP held, PRESET to the row, K1..K4 */
+    uint8_t arow[2][2][4];              /* the FEEL and ECHO rows the machine's arpeggio styles of a part share (LEAD
+                                           [0], CHORDS [1]): ARP held, PRESET to the row, K1..K4 (a kept arp has its
+                                           own) */
     fl_ucopy ust[2][FL_NUSER];          /* the user arps (U1..U8) as this song has them, LEAD [0], CHORDS [1]: a track
-                                           whose style is FL_USTYLE + k plays ust[part][k] */
-    int8_t mu_semi[2][16];              /* MUTATE's figure as a kept arp brought it (as it came: nothing moved) */
-    uint8_t mu_from[2][16];
+                                           whose style is FL_USTYLE + k plays ust[part][k], with its rows and figure */
     /* ---- now ---- */
     uint8_t part;                       /* the chosen part */
     uint8_t run;                        /* 0 stopped, 1 counting in, 2 playing */
@@ -225,6 +227,7 @@ const uint8_t *fl_seq_style_vals(int part);
 int fl_seq_style_step(int part, int i, int *n);    /* the page's picture: step i of the figure (-1 a rest) */
 int fl_seq_style_row(int part);         /* the row of knobs the page shows: FL_ROW_* (VALUES for a style not of the
                                            arpeggio's kin) */
+const uint8_t *fl_seq_row_vals(int part, int row);  /* the FEEL or ECHO row the part's style plays (a kept arp's own) */
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
@@ -257,4 +260,4 @@ int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
                      4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16 + 3 + FL_NSPV + \
-                     3 + 2 * FL_NUSER * 10 + 2 * 32)
+                     3 + 2 * FL_NUSER * 10 + 2 * 32 + 3 + 2 * FL_NUSER * 41)
