@@ -29,6 +29,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
 #define HINT_STYLE "A: STYLE    RETURN: OFF"
 #define HINT_ROW "B: FEEL AND ECHO KNOBS"
+#define HINT_LAST "RETURN HELD: YOUR LAST SONG"
 #else
 #define HINT_SETUP "SELECT: ROW   PRESETS: CHANGE"
 #define HINT_BACK "GLO: DICE   HOME: BACK"
@@ -41,6 +42,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
 #define HINT_STYLE "SELECT: STYLE    HOME: OFF"
 #define HINT_ROW "PRESETS: FEEL AND ECHO KNOBS"
+#define HINT_LAST "HOME HELD: YOUR LAST SONG"
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -1064,6 +1066,8 @@ static void draw_stage(void)
         } else if (!FL.run && !FL.tr[0].bars && !FL.tr[1].bars && !FL.tr[2].bars && !FL.tr[3].bars) {
             text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
             text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+            if (FL.last_song)            /* (a new song at power-on: the last one is a press away) */
+                text_mid(120, 30, HINT_LAST, FL_COL_GOLD, 1);
         }
     }
 }
@@ -1594,7 +1598,7 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.rec && FL.run == 1 ? now >> 7 : 0);
         h = mix(h, (uint32_t)fl_seq_countin()); h = mix(h, beat_glow); h = mix(h, beat_glow ? beats : 0);
         h = mix(h, FL.chord_on); h = mix(h, pop < 4 ? pop : 4); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
-        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page);
+        h = mix(h, FL.mods_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page); h = mix(h, FL.last_song);
         for (i = 0; i < 10 && FL.chord.name[i]; i++)
             h = mix(h, (uint8_t)FL.chord.name[i]);
         if (msg_live()) {

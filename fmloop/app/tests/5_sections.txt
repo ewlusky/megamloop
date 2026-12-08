@@ -110,6 +110,12 @@ expect savefails 0
 # off and on: the song opens in A, and B is as it was left
 reboot
 wait 700
+# a new song at power-on; HOME held brings the last one back
+expect bars3 0
+press HOME
+wait 2100
+release HOME
+wait 200
 expect sec 0
 expect secown 3
 expect style0 1

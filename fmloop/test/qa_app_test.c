@@ -90,6 +90,7 @@ static void q_code_in_the_song_area(void)
         ok(fa_sv.saves == 1 && fa_sv.fails == 0, "its own song written", fa_sv.saves, 1);
         ok(!memcmp(st_flash + 0xDC000u, panel, sizeof panel), "the panel's calibration untouched", 0, 0);
         restart();
+        fa_song_load();                  /* (HOME held on the new song) */
         ok(fa_sv.have && FL.tr[0].bars == 2 && fl_seq_notes(0) == 8, "back after a restart", fl_seq_notes(0), 8);
         tap(B_PLAY);                     /* and it plays */
         run(3000);
@@ -138,6 +139,7 @@ static void q_power_cut_everywhere(void)
     for (i = 0; i < nsnap; i++) {
         memcpy(st_flash + 0x97000, snap[i], sizeof snap[0]);
         restart();
+        fa_song_load();
         if (FL.tempo == 120 && FL.tr[0].bars == drums && FL.tr[1].bars == 0)
             before++;
         else if (FL.tempo == 127 && FL.tr[0].bars == drums && FL.tr[1].bars == bass)

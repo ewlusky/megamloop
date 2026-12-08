@@ -2865,7 +2865,9 @@ static void holds(uint32_t now, int32_t heard)
                     fx_home(k);
                 fx_apply();
                 say(FL_MSG_FXNEW);
-            } else
+            } else if (FL.last_song && !fl_seq_has_loops())
+                FL.want_last = 1;        /* a song with nothing in it: the one kept from before, back (the app's) */
+            else
                 new_song();
         }
     }
@@ -3459,6 +3461,17 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
 }
 
 /* ------------------------------------------------------------ for the view --- */
+int fl_seq_has_loops(void)
+{
+    int s, p;
+    for (s = 0; s < FL_NSEC; s++)
+        for (p = 0; p < FL_NPART; p++) {
+            const fl_track *T = &sec_tr[s][p];
+            if ((FL.sec_own >> s & 1u) && (T->bars || (T->rec == 2 && notes_of(T))))
+                return 1;
+        }
+    return 0;
+}
 int fl_seq_stage(int part)
 {
     const fl_track *T = &FL.tr[part];
@@ -3584,6 +3597,7 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_ROW: d = put(buf, fl_row_name(fl_seq_style_row(p))); put(d, " KNOBS"); return buf;
     case FL_MSG_ROWHOME: d = put(buf, fl_row_name(FL.style_row)); put(d, " AS IT CAME"); return buf;
     case FL_MSG_KEYSLATCH: return "KEYS STAY ON";
+    case FL_MSG_LASTBACK: return "LAST SONG BACK";
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
         int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;
@@ -3997,6 +4011,8 @@ void fl_seq_init(void)
     sval_home();
     memset(&lp, 0, sizeof lp);
     lk_n = ll_n = 0;
+    lk_keys = 0;
+    eq_n = 0;
     wander_sig = 0xFFFFFFFFu;
     imp_steps = 0;
     imp_asks = IMP_ASKS;
@@ -4035,7 +4051,9 @@ void fl_seq_init(void)
     FL.prog_step = -1;
     clk_acc = 0;
     free_tick = 0;
-    bdown = bfired = sel_new = 0;
+    bfired = bdown;                      /* (a button still down, as when HOME brought the last song back: its letting
+                                            go is not a tap) */
+    sel_new = 0;
     chord_key = roll_key = -1;
     roll_period = pads = 0;
     prog_playing = -1;
