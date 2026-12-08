@@ -17,7 +17,7 @@ seven more). GLO a third time opens the SPACE page: an echo and a room the four 
 part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
 sound's four knobs re-picked and measured; eight new drum kits (TABLA, METAL, 6 sampled); nine new beats with their own
 turns. The FM-1 starts with a new song whose first PLAY plays the band, and HOME held brings the last one back. It
-passes its checks here (the player's 1,216, the adversarial player's 2,031, the app's 123, every sound's tails, the
+passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's 123, every sound's tails, the
 simulator's seven scripts), and in the FM-1 emulator its heaviest band (every part on a Mega Drive FM sound, the FM
 drum kit, the chords strumming, SPACE at its fullest) used at most 53 % of an audio block, about three quarters on
 the FM-1 itself, with no block late.

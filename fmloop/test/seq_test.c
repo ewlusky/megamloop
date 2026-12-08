@@ -3151,6 +3151,34 @@ static void t_exp_user(void)
 }
 
 /* 1.9: a machine just started plays the band on its first PLAY; REC first, HOME held, a song loaded: no band */
+static void t_daw_params(void)
+{
+    char buf[24];
+    printf("2.5.0: the DAW's parameters set what the knobs and buttons would\n");
+    fresh();
+    fl_seq_set_level(FL_BASS, 40);
+    ok(FL.level[FL_BASS] == 32, "a level past the top is the top (32)", FL.level[FL_BASS], 32);
+    fl_seq_set_level(FL_BASS, 9);
+    ok(FL.level[FL_BASS] == 9, "a level is set as the MIX bar would", FL.level[FL_BASS], 9);
+    ok(FL.part == FL_LEAD, "a new song: the lead chosen", FL.part, FL_LEAD);
+    fl_seq_set_mute(FL_DRUMS, 1);        /* muting the drums from outside says nothing of the lead */
+    ok(FL.tr[FL_DRUMS].mute && !FL.tr[FL_LEAD].mute, "the drums asleep, the chosen lead awake", FL.tr[FL_DRUMS].mute, 1);
+    ok(strcmp(fl_seq_msg_text(buf), "AWAKE") != 0 && strcmp(fl_seq_msg_text(buf), "ASLEEP") != 0,
+       "and no message telling of the lead", 0, 0);
+    fl_seq_set_mute(FL_DRUMS, 1);
+    ok(FL.tr[FL_DRUMS].mute, "muted again: still asleep (not flipped back)", FL.tr[FL_DRUMS].mute, 1);
+    fl_seq_set_mute(FL_LEAD, 1);
+    is("the chosen part muted from outside: the screen says so", fl_seq_msg_text(buf), "ASLEEP");
+    fl_seq_set_mute(FL_DRUMS, 0);
+    ok(!FL.tr[FL_DRUMS].mute, "and awake again", FL.tr[FL_DRUMS].mute, 0);
+    fl_seq_set_space(FL_SP_SIZE, 99);
+    ok(FL.space[FL_SP_SIZE] == fl_seq_space_n(FL_SP_SIZE) - 1, "a SPACE value past its last is its last", FL.space[FL_SP_SIZE], 10);
+    ok(FL.space_pre == FL_NSPPRE, "and the space is the player's own", FL.space_pre, FL_NSPPRE);
+    fl_seq_set_space(FL_NSPACE + FL_NPART + FL_BASS, FL_SP_ROOMONLY);
+    ok(FL.space[FL_NSPACE + FL_NPART + FL_BASS] == FL_SP_ROOMONLY, "a ROOM send set to ROOM ONLY", FL.space[FL_NSPACE + FL_NPART + FL_BASS], FL_SP_ROOMONLY);
+    fl_seq_set_space(FL_NSPV, 3);        /* (past the list: nothing) */
+    ok(1, "a value past the list is left alone", 0, 0);
+}
 static void t_band_offer(void)
 {
     char buf[24];
@@ -3217,6 +3245,7 @@ int main(void)
     t_exp_turns();
     t_styles();
     t_band_offer();
+    t_daw_params();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
     if (fails)

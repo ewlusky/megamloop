@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -60,6 +60,7 @@ static void put(int t, int id, int v)
     __atomic_store_n(&q_w, w + 1u, __ATOMIC_RELEASE);
 }
 static int q_empty(void) { return __atomic_load_n(&q_r, __ATOMIC_ACQUIRE) == q_w; }
+static void param_apply(int i, int v);   /* (the DAW's parameters, below) */
 static void drain(void)                  /* the audio flow */
 {
     uint32_t w = __atomic_load_n(&q_w, __ATOMIC_ACQUIRE), r = q_r, ms = eng_ms;
@@ -70,6 +71,7 @@ static void drain(void)                  /* the audio flow */
         case Q_BTN: fl_seq_button(c->id, c->v, ms); break;
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
         case Q_TAPE: tape_cmd(c->id, c->v); break;
+        case Q_PARAM: param_apply(c->id, c->v); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -136,13 +138,19 @@ static void conv_init(float sr)
     memset(br, 0, sizeof br);
     tape_init(sr, bstep, bpos, pass);
 }
-static void eng32(void)                  /* 32 frames more from the engine */
+static uint64_t hf;                      /* host frames before this block (MIDI out) */
+static void midi_scan(uint64_t at);
+static void eng32(int n)                 /* 32 frames more from the engine (n: the host frame of this block we are at) */
 {
     int i;
     if (bn + 32 > RN)
         bn = RN - 32;                    /* (never: what is used is let go after every block) */
     drain();
     fl_seq_render(elr, 32, 1.0f, eng_ms);
+    {                                    /* buffer place bn comes out when the converter's place bpos reaches it */
+        double ahead = ((double)bn - bpos) / bstep;
+        midi_scan(hf + (uint64_t)(n + (ahead > 0.0 ? ahead : 0.0)));
+    }
     efr += 32;
     __atomic_store_n(&eng_ms, (uint32_t)(efr * 1000u / ESR), __ATOMIC_RELEASE);
     for (i = 0; i < 32; i++) {
@@ -159,6 +167,117 @@ static float lim(float x)                /* the band is limited already; IN 1 he
     u = (a - 0.9f) * 10.0f;
     a = 0.9f + 0.1f * u / (1.0f + u);
     return x < 0.0f ? -a : a;
+}
+/* ============================================================== MIDI out (SDK 9: audio flow) === */
+/* What the band plays, as it is heard: drums on channel 10 as General MIDI notes, bass on 2, chords on 3, the lead on
+   4. It is read off the engine every 32 frames (a voice held: its note on; let go, stolen or slid to another note: off),
+   so a note never hangs, whatever played it (a loop, a style, the keys, a gate). Each message is stamped with the host
+   frame its sound comes out on; one that falls in a later block waits for it. With FMLOOP as the clock (no DAW or
+   MIDI clock leading) it also sends the clock and START and STOP. The MIDI out parameter turns it off. */
+static const uint8_t MCH[FL_NPART] = {9, 1, 2, 3};
+static const uint8_t GM[FL_NDRUM] = {36, 35, 38, 39, 37, 42, 46, 82, 45, 47, 50, 49, 56, 75, 81, 57};
+static volatile int midi_on = 1;         /* the control flow's (the parameter) */
+typedef struct { uint64_t at; uint8_t st, d1, d2; } mev;
+#define MQN 512u
+static mev MQ[MQN];
+static uint32_t mq_w, mq_r;
+#define VMAX 32
+static uint8_t vh[VMAX], vp[VMAX], vn[VMAX];
+static uint32_t vid[VMAX];
+static uint8_t nref[FL_NPART][128];
+static unsigned dseen[FL_NDRUM];
+static uint64_t doff[FL_NDRUM];          /* a drum's note off, when (0: none) */
+static int m_was, m_run, m_bpm;
+static void mpush(uint64_t at, int st, int d1, int d2)
+{
+    if (mq_w - mq_r >= MQN)
+        return;
+    MQ[mq_w % MQN].at = at;
+    MQ[mq_w % MQN].st = (uint8_t)st;
+    MQ[mq_w % MQN].d1 = (uint8_t)d1;
+    MQ[mq_w % MQN].d2 = (uint8_t)d2;
+    mq_w++;
+}
+static void m_off(uint64_t at, int p, int n)
+{
+    if (nref[p][n] && --nref[p][n] == 0 && m_was)
+        mpush(at, 0x80 | MCH[p], n, 0);
+}
+static void m_all_off(uint64_t at)       /* every note sent lets go (MIDI out turned off) */
+{
+    int p, n, d;
+    for (p = 0; p < FL_NPART; p++)
+        for (n = 0; n < 128; n++)
+            if (nref[p][n])
+                mpush(at, 0x80 | MCH[p], n, 0);
+    for (d = 0; d < FL_NDRUM; d++)
+        if (doff[d]) {
+            mpush(at, 0x89, GM[d], 0);
+            doff[d] = 0;
+        }
+}
+static void midi_scan(uint64_t at)       /* after each 32 frames of the engine; at: the host frame they come out on */
+{
+    int i, nv = fl_eng_nvoice(), on = midi_on;
+    uint64_t gap = (uint64_t)(host_sr * 0.05f);
+    if (on != m_was) {
+        if (!on)
+            m_all_off(at);
+        m_was = on;
+    }
+    for (i = 0; i < FL_NDRUM; i++) {
+        float vel;
+        unsigned h = fl_eng_drum_hits(i, &vel);
+        if (h == dseen[i])
+            continue;
+        dseen[i] = h;
+        if (!on)
+            continue;
+        if (doff[i])
+            mpush(at, 0x89, GM[i], 0);
+        mpush(at, 0x99, GM[i], 1 + (int)((vel < 0.0f ? 0.0f : vel > 1.0f ? 1.0f : vel) * 126.0f + 0.5f));
+        doff[i] = at + gap;
+    }
+    for (i = 0; i < nv && i < VMAX; i++) {
+        int p, n, held;
+        uint32_t id;
+        float vel;
+        held = fl_eng_voice(i, &p, &n, &id, &vel);
+        if (vh[i] && (!held || p != vp[i] || n != vn[i] || id != vid[i]))
+            m_off(at, vp[i], vn[i]);
+        if (held && (!vh[i] || p != vp[i] || n != vn[i] || id != vid[i]) && n < 128) {
+            if (nref[p][n]++ == 0 && on)
+                mpush(at, 0x90 | MCH[p], n, 1 + (int)((vel < 0.0f ? 0.0f : vel > 1.0f ? 1.0f : vel) * 126.0f + 0.5f));
+            vp[i] = (uint8_t)p;
+            vn[i] = (uint8_t)n;
+            vid[i] = id;
+        }
+        vh[i] = (uint8_t)held;
+    }
+}
+static void midi_block(int frames)       /* the end of a block: what falls in it goes out, and the clock's START, STOP */
+{
+    uint64_t end = hf + (uint64_t)frames;
+    int d, run = FL.run != 0;
+    if ((int)FL.tempo != m_bpm) {
+        m_bpm = FL.tempo;
+        vibe_tempo_set((float)m_bpm);
+    }
+    if (run != m_run) {
+        m_run = run;
+        vibe_transport_out(run);
+    }
+    for (d = 0; d < FL_NDRUM; d++)
+        if (doff[d] && doff[d] < end) {
+            vibe_midi_send_at(0x89, GM[d], 0, doff[d] > hf ? (int)(doff[d] - hf) : 0);
+            doff[d] = 0;
+        }
+    while (mq_r != mq_w && MQ[mq_r % MQN].at < end) {
+        const mev *m = &MQ[mq_r % MQN];
+        vibe_midi_send_at(m->st, m->d1, m->d2, m->at > hf ? (int)(m->at - hf) : 0);
+        mq_r++;
+    }
+    hf = end;
 }
 static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
 static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
@@ -188,14 +307,14 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         float l, r;
         if (pass) {
             while (i >= bn)
-                eng32();
+                eng32(n);
             l = bl[i];
             r = br[i];
         } else {
             const float *k, *xl, *xr;
             int m;
             while (i + 16 >= bn)
-                eng32();
+                eng32(n);
             k = RK[(int)((bpos - i) * RP + 0.5)];
             xl = bl + i - 15;
             xr = br + i - 15;
@@ -213,6 +332,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         out_r[n] = lim(r);
         bpos += bstep;
     }
+    midi_block(frames);
     d = (int)bpos - (pass ? 0 : 15);     /* what no output needs any more */
     if (d > 0) {
         for (n = 0; n + d < bn; n++) {
@@ -394,6 +514,213 @@ static void fkey(int k, int d)           /* F1-F3 the sections A-C, F4 the fill;
         tap(FL_B_SEL + ui_part);
     if (k == 5 && d)
         help = !help;
+}
+
+/* ============================================= the DAW's parameters (SDK 8, 9, 11: automation, mixers, the Editor) === */
+/* What a DAW automates and a mixer controller works: each part's level and mute and which part is chosen (the SDK's
+   mix_* ids), the section, each part's sound and its four knobs, and the SPACE page's sixteen values. A value set from
+   outside goes to the audio flow as the knob or button would set it (Q_PARAM); a value FMLOOP changes itself (a knob, a
+   song loaded) goes back to the host (vibe_param_set), compared once a frame in the value's own steps, so automation
+   that plays is never answered with a rounded copy of itself. The ids are for ever: never rename one. */
+enum { P_LEVEL = 0, P_MUTE = 4, P_SELECT = 8, P_SECTION, P_SOUND, P_KNOB = P_SOUND + FL_NPART,
+       P_SPACE = P_KNOB + FL_NPART * FL_NKNOB, P_MIDI = P_SPACE + FL_NSPV, P_N };
+static const char *const P_ID[P_N] = {
+    "mix_1_level", "mix_2_level", "mix_3_level", "mix_4_level", "mix_1_mute", "mix_2_mute", "mix_3_mute", "mix_4_mute",
+    "mix_select", "section", "drums_sound", "bass_sound", "chords_sound", "lead_sound",
+    "drums_k1", "drums_k2", "drums_k3", "drums_k4", "bass_k1", "bass_k2", "bass_k3", "bass_k4",
+    "chords_k1", "chords_k2", "chords_k3", "chords_k4", "lead_k1", "lead_k2", "lead_k3", "lead_k4",
+    "space_time", "space_repeats", "space_size", "space_shimmer", "space_tone", "space_wobble", "space_duck",
+    "space_room_tone", "echo_drums", "echo_bass", "echo_chords", "echo_lead", "room_drums", "room_bass", "room_chords",
+    "room_lead", "midi_out"};
+static const char *const P_NAME[P_N] = {
+    "Drums level", "Bass level", "Chords level", "Lead level", "Drums mute", "Bass mute", "Chords mute", "Lead mute",
+    "Part", "Section", "Drum kit", "Bass sound", "Chords sound", "Lead sound",
+    "Drums knob 1", "Drums knob 2", "Drums knob 3", "Drums knob 4", "Bass knob 1", "Bass knob 2", "Bass knob 3",
+    "Bass knob 4", "Chords knob 1", "Chords knob 2", "Chords knob 3", "Chords knob 4", "Lead knob 1", "Lead knob 2",
+    "Lead knob 3", "Lead knob 4",
+    "Echo time", "Repeats", "Room size", "Shimmer", "Echo tone", "Wobble", "Duck", "Room tone",
+    "Drums to echo", "Bass to echo", "Chords to echo", "Lead to echo", "Drums to room", "Bass to room",
+    "Chords to room", "Lead to room", "MIDI out"};
+static const char *const P_GROUP[P_N] = {
+    "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · MUTES", "MIX · MUTES", "MIX · MUTES",
+    "MIX · MUTES", "MIX · SONG", "MIX · SONG",
+    "SOUNDS · DRUMS", "SOUNDS · BASS", "SOUNDS · CHORDS", "SOUNDS · LEAD",
+    "SOUNDS · DRUMS", "SOUNDS · DRUMS", "SOUNDS · DRUMS", "SOUNDS · DRUMS", "SOUNDS · BASS", "SOUNDS · BASS",
+    "SOUNDS · BASS", "SOUNDS · BASS", "SOUNDS · CHORDS", "SOUNDS · CHORDS", "SOUNDS · CHORDS", "SOUNDS · CHORDS",
+    "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD",
+    "SPACE · ECHO", "SPACE · ECHO", "SPACE · ROOM", "SPACE · ROOM", "SPACE · ECHO", "SPACE · ECHO", "SPACE · ECHO",
+    "SPACE · ROOM", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS",
+    "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "MIX · MIDI"};
+static const vibe_card P_CARDS[] = {
+    {"LEVELS", 6, "each part's level, as the MIX bars"}, {"MUTES", 3, "a part asleep"},
+    {"SONG", 3, "the part the knobs play; the section"},
+    {"MIDI", 12, "the band as MIDI: drums on channel 10, bass 2, chords 3, lead 4; the clock and START, STOP"},
+    {"DRUMS", 3, "the kit and its four knobs"}, {"BASS", 3, 0}, {"CHORDS", 3, 0}, {"LEAD", 3, 0},
+    {"ECHO", 6, "the echo the four parts share"}, {"ROOM", 6, "the room, its shimmer"},
+    {"SENDS", 12, "how much of each part goes to the echo and the room (5: as the sound was made)"}};
+static const char *const MUTEW[2] = {"PLAYS", "MUTED"};
+static const char *const SECW[FL_NSEC] = {"A", "B", "C"};
+static const char *const ONW[2] = {"OFF", "ON"};
+#define P_MAXSND 64
+static const char *snd_name[FL_NPART][P_MAXSND];
+static char sp_word[FL_NSPV][12][5];
+static const char *sp_choice[FL_NSPV][12];
+static vibe_param PL[P_N];
+static float pv[P_N];                    /* what the host has (the control flow's) */
+static int p_want[P_N] = {0};            /* a value set from outside, waiting to be heard: its steps, and until when */
+static uint32_t p_until[P_N];
+static int p_now(int i)                  /* what FMLOOP has now, in the value's own steps (a knob: in thousandths) */
+{
+    if (i < P_MUTE)
+        return FL.level[i - P_LEVEL];
+    if (i < P_SELECT)
+        return FL.tr[i - P_MUTE].mute != 0;
+    if (i == P_SELECT)
+        return FL.part + 1;
+    if (i == P_SECTION)
+        return FL.sec;
+    if (i < P_KNOB)
+        return fl_eng_patch_now(i - P_SOUND);
+    if (i < P_SPACE)
+        return (int)(fl_eng_knob_now((i - P_KNOB) / FL_NKNOB, (i - P_KNOB) % FL_NKNOB) * 1000.0f + 0.5f);
+    if (i < P_MIDI)
+        return FL.space[i - P_SPACE];
+    return midi_on;
+}
+static int p_steps_of(int i, float v)    /* a host value in the same steps */
+{
+    if (i < P_MUTE)
+        return (int)(v * 32.0f + 0.5f);
+    if (i >= P_KNOB && i < P_SPACE)
+        return (int)(v * 1000.0f + 0.5f);
+    return (int)(v + 0.5f);
+}
+static float p_value(int i, int n)       /* steps as the host's value */
+{
+    if (i < P_MUTE)
+        return (float)n * (1.0f / 32.0f);
+    if (i >= P_KNOB && i < P_SPACE)
+        return (float)n * 0.001f;
+    return (float)n;
+}
+static void params_init(void)
+{
+    int i, p, k, v;
+    char buf[4];
+    for (p = 0; p < FL_NPART; p++)
+        for (k = 0; k < fl_eng_npatch(p) && k < P_MAXSND; k++)
+            snd_name[p][k] = fl_eng_patch_name(p, k);
+    for (k = 0; k < FL_NSPV; k++)
+        for (v = 0; v < fl_seq_space_n(k) && v < 12; v++) {
+            const char *w = k < FL_NSPACE ? fl_eng_space_val(k, v, buf) : v == FL_SP_ROOMONLY ? "ONLY" : 0;
+            if (!w) {
+                buf[0] = (char)(v >= 10 ? '1' : '0' + v);
+                buf[1] = v >= 10 ? '0' : 0;
+                buf[2] = 0;
+                w = buf;
+            }
+            for (i = 0; i < 4 && w[i]; i++)
+                sp_word[k][v][i] = w[i];
+            sp_word[k][v][i] = 0;
+            sp_choice[k][v] = sp_word[k][v];
+        }
+    for (i = 0; i < P_N; i++) {
+        vibe_param *q = &PL[i];
+        q->id = P_ID[i];
+        q->name = P_NAME[i];
+        q->unit = "";
+        if (i < P_MUTE) {
+            q->min = 0.0f, q->max = 1.0f, q->def = 22.0f / 32.0f;
+        } else if (i < P_SELECT) {
+            q->max = 1.0f, q->steps = 2, q->choices = MUTEW;
+        } else if (i == P_SELECT) {
+            q->min = 1.0f, q->max = 4.0f, q->def = 4.0f, q->steps = 4, q->choices = PART;
+        } else if (i == P_SECTION) {
+            q->max = 2.0f, q->steps = FL_NSEC, q->choices = SECW;
+        } else if (i < P_KNOB) {
+            p = i - P_SOUND;
+            q->max = (float)(fl_eng_npatch(p) - 1), q->steps = fl_eng_npatch(p), q->choices = snd_name[p];
+        } else if (i < P_SPACE) {
+            q->max = 1.0f, q->def = 0.5f;
+        } else if (i < P_MIDI) {
+            k = i - P_SPACE;
+            q->max = (float)(fl_seq_space_n(k) - 1), q->steps = fl_seq_space_n(k), q->choices = sp_choice[k];
+            q->def = k < FL_NSPACE ? (float)fl_eng_space_home(k) : (float)FL_SP_SEND_HOME;
+        } else
+            q->max = 1.0f, q->def = 1.0f, q->steps = 2, q->choices = ONW;
+    }
+    vibe_params(PL, P_N);
+    vibe_param_groups(P_GROUP);
+    vibe_editor_cards(P_CARDS, (int)(sizeof P_CARDS / sizeof P_CARDS[0]));
+    for (i = 0; i < P_N; i++) {
+        if (i == P_SELECT || i == P_SECTION || (i >= P_SOUND && i < P_KNOB) || (i >= P_SPACE && i < P_MIDI))
+            vibe_editor_control(i, VIBE_CTL_MENU);
+        else if ((i >= P_MUTE && i < P_SELECT) || i == P_MIDI)
+            vibe_editor_control(i, VIBE_CTL_TOGGLE);
+        else if (i < P_MUTE)
+            vibe_editor_control(i, VIBE_CTL_SLIDER);
+    }
+    vibe_editor_accent(C_GOLD);
+    for (i = 0; i < P_N; i++) {
+        pv[i] = p_value(i, p_now(i));
+        vibe_param_set(i, pv[i]);
+    }
+}
+static void param_apply(int i, int v)    /* the audio flow: a value from outside, as its knob or button would set it */
+{
+    if (i < P_MUTE)
+        fl_seq_set_level(i - P_LEVEL, v);
+    else if (i < P_SELECT)
+        fl_seq_set_mute(i - P_MUTE, v);
+    else if (i >= P_SOUND && i < P_KNOB) {
+        if (v != fl_eng_patch_now(i - P_SOUND))
+            fl_eng_patch(i - P_SOUND, v < 0 ? 0 : v >= fl_eng_npatch(i - P_SOUND) ? fl_eng_npatch(i - P_SOUND) - 1 : v);
+    } else if (i >= P_KNOB && i < P_SPACE)
+        fl_eng_knob((i - P_KNOB) / FL_NKNOB, (i - P_KNOB) % FL_NKNOB, (float)v * 0.001f);
+    else if (i >= P_SPACE && i < P_MIDI)
+        fl_seq_set_space(i - P_SPACE, v);
+}
+static void param_in(int i, float value) /* the control flow: VIBE_EV_PARAM */
+{
+    int n;
+    uint32_t ms = __atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE);
+    if (i < 0 || i >= P_N)
+        return;
+    pv[i] = value;
+    n = p_steps_of(i, value);
+    p_want[i] = n;
+    p_until[i] = ms + (i == P_SECTION ? 8000u : 400u);   /* (a section waits for its bar line) */
+    if (n == p_now(i))
+        return;
+    if (i == P_SELECT) {                 /* the part's button: chosen (once: again would put it to sleep) */
+        if (n >= 1 && n <= FL_NPART && n - 1 != ui_part) {
+            ui_part = n - 1;
+            tap(FL_B_SEL + ui_part);
+        }
+    } else if (i == P_SECTION) {         /* as F1-F3: SEQ held and the section's button */
+        if (n >= 0 && n < FL_NSEC) {
+            btn(FL_B_SEQ, 1);
+            tap(FL_B_SEL + n);
+            btn(FL_B_SEQ, 0);
+        }
+    } else if (i == P_MIDI)
+        midi_on = n != 0;                /* (the audio flow lets every note it sent go when this turns off) */
+    else
+        put(Q_PARAM, i, n);
+}
+static void params_out(void)             /* the control flow, once a frame: what FMLOOP changed itself, to the host */
+{
+    uint32_t ms = __atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE);
+    int i;
+    for (i = 0; i < P_N; i++) {
+        int n = p_now(i);
+        if (n == p_steps_of(i, pv[i]))
+            continue;
+        if (n != p_want[i] && (int32_t)(p_until[i] - ms) > 0)
+            continue;                    /* (set from outside a moment ago, not heard yet) */
+        pv[i] = p_value(i, n);
+        vibe_param_set(i, pv[i]);
+    }
 }
 
 /* the screen's places (the same numbers draw and touch) */
@@ -647,6 +974,9 @@ void vibe_on_event(const vibe_event *e)
     case VIBE_EV_SAVE:
         song_store(1);
         break;
+    case VIBE_EV_PARAM:
+        param_in(e->id, e->value);
+        break;
     case VIBE_EV_TRANSPORT:              /* (a host that also fills vibe_transport() is followed from there) */
         if (e->id == VIBE_TRANSPORT_PLAY)
             ev_play = e->down;
@@ -694,6 +1024,8 @@ void vibe_on_init(float sample_rate)
         fl_seq_band_offer();             /* a first open: its first PLAY is the band */
     fl_view_init();
     ui_part = FL.part;
+    params_init();
+    vibe_clock_out(1);                   /* (silent while a DAW or a MIDI clock leads) */
     vf_mode(VF_ON_HOLD);                 /* DATA is the progression: ENTER held is FOCUS */
     vibe_stage(stage_fb, STW, STH, 0x0B1020u, 0);
     for (k = 0; k < 6; k++)
@@ -985,6 +1317,7 @@ void vibe_on_draw(uint16_t *fb)
     int b;
     if (q_empty())
         ui_part = FL.part;
+    params_out();
     if (k3_down && !k3_fired && !k3_turned && ms - k3_t0 >= 1000u) {
         k3_fired = 1;                    /* K3 held a second: the TAPE wiped */
         put(Q_TAPE, TAPE_WIPE, 0);

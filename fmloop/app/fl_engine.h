@@ -71,6 +71,9 @@ void fl_eng_note_off(int part, int note, int src);
  * console's arpeggio. 0 when it holds no such note */
 int fl_eng_note_move(int part, int from, int to, int src);
 void fl_eng_drum(int drum, float vel);
+int fl_eng_nvoice(void);                 /* (VIBE 2.5.0, MIDI out) the synth voices */
+int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1: voice i is held (id: each note's own) */
+unsigned fl_eng_drum_hits(int drum, float *vel); /* how many times the drum was struck (counting on), the last one's vel */
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */
 void fl_eng_click(int accent);
