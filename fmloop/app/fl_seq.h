@@ -64,7 +64,7 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
        FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
-       FL_MSG_MOVE };
+       FL_MSG_MOVE, FL_MSG_SPACENEW };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
@@ -137,8 +137,11 @@ typedef struct {
     uint16_t fx_held, fx_latch;
     uint8_t fx_focus;
     /* the page */
-    uint8_t setup;                      /* a page is open: 1 SETUP, 2 DICE (GLO goes round them, HOME back) */
+    uint8_t setup;                      /* a page is open: 1 SETUP, 2 DICE, 3 SPACE (GLO goes round them, HOME back) */
     uint8_t setup_row;
+    /* SPACE: the shared echo and room as the song has them (fl_engine.h FL_SP_*), the row of four the knobs turn
+     * (SELECT), the one turned last, and the space PRESETS chose last (FL_NSPPRE: the player's own) */
+    uint8_t space[FL_NSPACE], space_row, space_k, space_pre;
     uint8_t dice_row;
     uint8_t edit;                       /* the note editor is open (KEEP held): the knobs move the chosen note */
     int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
@@ -188,7 +191,10 @@ int fl_seq_style_row(int part);         /* the row of knobs the page shows: FL_R
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
-/* the rows of the setup page (0..FL_NSET-1) and then of the DICE page (FL_NSET + FL_DICE_*) */
+/* the rows of the setup page (0..FL_NSET-1), then of the DICE page (FL_NSET + FL_DICE_*), then SPACE's settings
+ * (FL_NSET + FL_NDICE + FL_SP_*) */
+#define FL_NSPPRE 8                     /* the spaces PRESETS turns through on the SPACE page */
+const char *fl_seq_space_pre(int i);    /* a space's name; FL_NSPPRE: "OWN" */
 const char *fl_seq_set_name(int row);
 const char *fl_seq_set_value(int row, char *buf);
 int fl_seq_row(void);                   /* the row chosen on the page that is open, numbered as above */
@@ -212,4 +218,4 @@ const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15
 int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_load(const uint8_t *buf, int n);
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
-                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16)
+                     4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16 + 3 + FL_NSPACE)

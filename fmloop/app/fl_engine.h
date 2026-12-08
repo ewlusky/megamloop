@@ -77,6 +77,13 @@ void fl_eng_fx(int type, int on);
 uint32_t fl_eng_fx_mask(void);                   /* the effects that are on, a bit each */
 int fl_eng_fx_solo(void);                        /* the parts SOLO keeps, a bit each (all four when it is off) */
 void fl_eng_fanfare(int root, int third, int fifth);     /* the hat party's fanfare: up the chord on root */
+/* SPACE: the shared echo and room as they rest (a punch-in that throws into them comes back to these). Each 0..10
+ * (TIME 0..5: 1/16, 1/8T, 1/8, 1/8., 1/4, 1/4.) */
+enum { FL_SP_TIME, FL_SP_REPEATS, FL_SP_SIZE, FL_SP_SHIMMER, FL_SP_TONE, FL_SP_WOBBLE, FL_SP_DUCK, FL_SP_RTONE, FL_NSPACE };
+void fl_eng_space(int k, int v);
+int fl_eng_space_n(int k);              /* how many values */
+int fl_eng_space_home(int k);           /* as a new song has it: the echo and room of 1.8 */
+const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */

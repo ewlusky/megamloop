@@ -71,7 +71,8 @@ def table(rows):
     out = []
     for mode, title in (("PLAY", "The main page"), ("FX", "While FX is held"), ("FXKEY", "While an effect key is held"),
                         ("STYLE", "While ARP is held"), ("SEQ", "While SEQ is held"), ("EDIT", "The note editor (KEEP held)"),
-                        ("SETUP", "The setup page (GLO)"), ("DICE", "The DICE page (GLO again)")):
+                        ("SETUP", "The setup page (GLO)"), ("DICE", "The DICE page (GLO again)"),
+                        ("SPACE", "The SPACE page (GLO a third time)")):
         out.append(f"### {title}\n")
         out.append("| Control | Part | Name | What it does |")
         out.append("| --- | --- | --- | --- |")
