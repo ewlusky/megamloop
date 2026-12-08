@@ -422,6 +422,14 @@ chord's notes above it, an octave's worth; two or more keys, those notes. A lead
 its notes are arpeggiated each time round. With no keys and no lead loop, while the song plays, the lead
 arpeggiates the chord by itself.
 
+**Your own arps (U1 to U8).** When an arp sounds right, hold **ARP** and tap **SAVE**: the screen says KEPT IN U1.
+What is kept is the arp as it plays at that moment: its style and four values, its FEEL and ECHO rows, PATTERN's
+run (the very notes, whatever ROLL says later) and the figure MUTATE has drifted to. The slots come after the
+machine's styles when you turn SELECT with ARP held, on the chords and on the lead alike (a strum is offered only to
+the chords). SAVE while a part plays a slot keeps over that slot; otherwise the first free one, and with all eight
+full, round from U1. The eight belong to the FM-1, kept in the flash for every song; a song that picks one keeps
+its own copy, so changing the slot later does not change the song.
+
 **How a strum is made, and how it was checked.** The numbers come from Evan's own guitar loops, measured onset by
 onset (the low strings' band against the high strings'): a strummed chord rises in 52 to 62 ms, a downstroke reaches
 the high strings 30 to 55 ms after the low ones (about 9 ms a string), downstrokes outnumber upstrokes about five to
@@ -689,16 +697,18 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round |
-| KNOB 1 | chords | RHYTHM / ORDER | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM) |
-| KNOB 2 | chords | STROKE / RATE | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). PICK, ARP, CHIP: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames: one voice that changes its note 30 or 60 times a second |
-| KNOB 3 | chords | FEEL / RANGE | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP: over 1 to 4 octaves |
-| KNOB 4 | chords | DICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say. 0: as set |
-| KNOB 1 | lead | ORDER | the order of the arpeggio's notes (as for the chords) |
-| KNOB 2 | lead | RATE | how fast (as for the chords) |
-| KNOB 3 | lead | RANGE | over 1 to 4 octaves |
-| KNOB 4 | lead | DICE | as for the chords |
-| HOME |  | OFF | the part plays as it is played (no style), and the style's four values are as they came |
+| SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round; on the chords and the lead, then the arps kept in U1 to U8 that the part can play (a strum is not offered to the lead) |
+| PRESETS |  | ROW | the arpeggio styles' row of knobs: VALUES (the style's own four), FEEL (GATE, SWING, MUTATE, ACCENT) or ECHO (DELAY, LEVEL, PITCH, REPEATS: the NES echo voice, a quieter copy of each note a step or so later) |
+| KNOB 1 | chords | RHYTHM / ORDER / SHAPE / HITS / LENGTH | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM, WALK). SHAPES: the figure (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT, BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE). EUCLID: HITS. PATTERN: its LENGTH, 2 to 16 steps (another length, another run). On the FEEL row GATE, on the ECHO row DELAY |
+| KNOB 2 | chords | STROKE / RATE / STEPS | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). The arpeggio styles: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames. EUCLID: STEPS, 2 to 16. On the FEEL row SWING, on the ECHO row LEVEL |
+| KNOB 3 | chords | FEEL / RANGE / LENGTH / TURN | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP, PATTERN: over 1 to 4 octaves. SHAPES: its phrase, 1, 2 or 4 bars. EUCLID: TURN, the rhythm moved round. On the FEEL row MUTATE (the figure drifts by the MiniFreak's odds), on the ECHO row PITCH |
+| KNOB 4 | chords | DICE / RATE / SPICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say (0: as set). EUCLID: its RATE. PATTERN: SPICE, rests, octave jumps and longer or shorter notes. On the FEEL row ACCENT, on the ECHO row REPEATS |
+| KNOB 1 | lead | ORDER / SHAPE / HITS / LENGTH | as for the chords' arpeggio styles |
+| KNOB 2 | lead | RATE / STEPS | as for the chords' arpeggio styles |
+| KNOB 3 | lead | RANGE / LENGTH / TURN | as for the chords' arpeggio styles |
+| KNOB 4 | lead | DICE / RATE / SPICE | as for the chords |
+| SAVE |  | KEEP ARP | the chords' or the lead's arp as it plays now (its style, four values, FEEL and ECHO rows, PATTERN's run and MUTATE's figure) into the slot the part plays, or the first free one of U1 to U8 (all full: round from U1); the screen says KEPT IN U3. The eight are the machine's, kept in the flash for every song; a song that picks one keeps its own copy |
+| HOME |  | OFF | the part plays as it is played (no style), and the style's four values are as they came. On the FEEL or ECHO row: that row as it came |
 | MASTER |  | VOLUME | the volume |
 
 ### While SEQ is held

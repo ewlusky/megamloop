@@ -77,16 +77,18 @@ CTL(FXKEY, HOME,  TAP,  ANY,    FX_ASNEW,     "AS NEW",   "this key gets back th
 CTL(FXKEY, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 
 /* ---- STYLE: while ARP is held (the main page's other controls keep their jobs) ------------------------------ */
-CTL(STYLE, SELECT, TURN, ANY,   STYLE_PICK,   "STYLE",    "the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round")
-CTL(STYLE, K1,    TURN, CHORDS, ST_FIRST_C,   "RHYTHM / ORDER", "STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM)")
-CTL(STYLE, K2,    TURN, CHORDS, ST_SECOND_C,  "STROKE / RATE", "STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). PICK, ARP, CHIP: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames: one voice that changes its note 30 or 60 times a second")
-CTL(STYLE, K3,    TURN, CHORDS, ST_THIRD_C,   "FEEL / RANGE", "STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP: over 1 to 4 octaves")
-CTL(STYLE, K4,    TURN, CHORDS, ST_DICE_C,    "DICE",     "0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say. 0: as set")
-CTL(STYLE, K1,    TURN, LEAD,   ST_ORDER_L,   "ORDER",    "the order of the arpeggio's notes (as for the chords)")
-CTL(STYLE, K2,    TURN, LEAD,   ST_RATE_L,    "RATE",     "how fast (as for the chords)")
-CTL(STYLE, K3,    TURN, LEAD,   ST_RANGE_L,   "RANGE",    "over 1 to 4 octaves")
-CTL(STYLE, K4,    TURN, LEAD,   ST_DICE_L,    "DICE",     "as for the chords")
-CTL(STYLE, HOME,  TAP,  ANY,    STYLE_OFF,    "OFF",      "the part plays as it is played (no style), and the style's four values are as they came")
+CTL(STYLE, SELECT, TURN, ANY,   STYLE_PICK,   "STYLE",    "the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round; on the chords and the lead, then the arps kept in U1 to U8 that the part can play (a strum is not offered to the lead)")
+CTL(STYLE, PRESET, TURN, ANY,   STYLE_ROW,    "ROW",      "the arpeggio styles' row of knobs: VALUES (the style's own four), FEEL (GATE, SWING, MUTATE, ACCENT) or ECHO (DELAY, LEVEL, PITCH, REPEATS: the NES echo voice, a quieter copy of each note a step or so later)")
+CTL(STYLE, K1,    TURN, CHORDS, ST_FIRST_C,   "RHYTHM / ORDER / SHAPE / HITS / LENGTH", "STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM, WALK). SHAPES: the figure (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT, BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE). EUCLID: HITS. PATTERN: its LENGTH, 2 to 16 steps (another length, another run). On the FEEL row GATE, on the ECHO row DELAY")
+CTL(STYLE, K2,    TURN, CHORDS, ST_SECOND_C,  "STROKE / RATE / STEPS", "STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). The arpeggio styles: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames. EUCLID: STEPS, 2 to 16. On the FEEL row SWING, on the ECHO row LEVEL")
+CTL(STYLE, K3,    TURN, CHORDS, ST_THIRD_C,   "FEEL / RANGE / LENGTH / TURN", "STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP, PATTERN: over 1 to 4 octaves. SHAPES: its phrase, 1, 2 or 4 bars. EUCLID: TURN, the rhythm moved round. On the FEEL row MUTATE (the figure drifts by the MiniFreak's odds), on the ECHO row PITCH")
+CTL(STYLE, K4,    TURN, CHORDS, ST_DICE_C,    "DICE / RATE / SPICE", "0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say (0: as set). EUCLID: its RATE. PATTERN: SPICE, rests, octave jumps and longer or shorter notes. On the FEEL row ACCENT, on the ECHO row REPEATS")
+CTL(STYLE, K1,    TURN, LEAD,   ST_ORDER_L,   "ORDER / SHAPE / HITS / LENGTH", "as for the chords' arpeggio styles")
+CTL(STYLE, K2,    TURN, LEAD,   ST_RATE_L,    "RATE / STEPS", "as for the chords' arpeggio styles")
+CTL(STYLE, K3,    TURN, LEAD,   ST_RANGE_L,   "RANGE / LENGTH / TURN", "as for the chords' arpeggio styles")
+CTL(STYLE, K4,    TURN, LEAD,   ST_DICE_L,    "DICE / RATE / SPICE", "as for the chords")
+CTL(STYLE, SAVE,  TAP,  ANY,    KEEP_ARP,     "KEEP ARP", "the chords' or the lead's arp as it plays now (its style, four values, FEEL and ECHO rows, PATTERN's run and MUTATE's figure) into the slot the part plays, or the first free one of U1 to U8 (all full: round from U1); the screen says KEPT IN U3. The eight are the machine's, kept in the flash for every song; a song that picks one keeps its own copy")
+CTL(STYLE, HOME,  TAP,  ANY,    STYLE_OFF,    "OFF",      "the part plays as it is played (no style), and the style's four values are as they came. On the FEEL or ECHO row: that row as it came")
 CTL(STYLE, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SEQ: while SEQ is held ----------------------------------------------------------------------------- */
