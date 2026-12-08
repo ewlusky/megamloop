@@ -201,6 +201,7 @@ int fl_row_n(int row, int k);
 const char *fl_row_word(int row, int k, int v, char *buf);       /* 0: an amount, shown as a bar */
 void fl_row_home(int row, uint8_t *v);
 float fl_echo_steps(int v);             /* ECHO DELAY's value in steps of the arpeggio (0: off) */
+int fl_echo_level(int v);               /* ECHO LEVEL's value: the echo's level, % of the note's (4 to 100) */
 /* MUTATE (the MiniFreak's odds): what one note does once round, by a 16-bit roll and MUTATE's amount 0..10 (10: the
  * MiniFreak's own, 75 % it stays): FL_MU_KEEP, a fifth up, a fourth down, an octave up or down, swaps with the next
  * note or the one after */
