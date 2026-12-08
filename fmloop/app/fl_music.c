@@ -474,10 +474,10 @@ int fl_prog_step(const fl_prog *p, int meter, int32_t at, int32_t *end)
 /* drums by their place in the kit: 0 kick, 1 second kick, 2 snare, 3 clap, 4 rim, 5 hat, 6 open hat, 7 shaker,
  * 8..10 toms, 11 crash, 12 cowbell, 13 zap, 14 coin, 15 blast */
 static const fl_beat BEATS[] = {
-    {"OFF", 0, {{-1, 0}}},
+    {"OFF", 0, {{-1, 0}}, {{0, 0}}, 0},
     {"FOUR FLOOR", 0, {{0, "X...X...X...X..."}, {3, "....x.......x..."}, {5, "x.o.x.o.x.o.x.o."}, {6, "..x...x...x...x."}, {-1, 0}},
      {{3, ".xxX"}}, 0},
-    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}},
+    {"BACKBEAT", 0, {{0, "X.......x.x....."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}}, {{0, 0}}, 0},
     {"BOOM BAP", 28, {{0, "X.....x...x....."}, {2, "....X.......X..o"}, {5, "x.x.x.x.x.x.x.x."}, {-1, 0}},
      {{0, "x..x"}, {2, "..x."}}, 6},
     {"BREAK", 0, {{0, "X.x.......x....."}, {2, "....X..o.o..X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..............x."}, {-1, 0}},
@@ -486,7 +486,7 @@ static const fl_beat BEATS[] = {
      {{10, "x..."}, {8, "..xX"}}, 0},
     {"CHIP RUN", 0, {{0, "X...x...X...x..."}, {2, "....X.......X.x."}, {5, "xoxoxoxoxoxoxoxo"}, {-1, 0}},
      {{2, "oxxX"}}, 0},
-    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}},
+    {"SHUFFLE", 60, {{0, "X.....x.X......."}, {2, "....X.......X..."}, {5, "x.xxx.xxx.xxx.xx"}, {-1, 0}}, {{0, 0}}, 0},
     {"TRIBAL", 0, {{0, "X..x..x...x.x..."}, {8, "..x.....x......."}, {9, ".....x.......x.."}, {7, "x.x.x.x.x.x.x.x."}, {4, "....x.......x..."}},
      {{10, "xx.."}, {8, "..xX"}}, 0},
     {"DISCO", 0, {{0, "X...X...X...X..."}, {2, "....X.......X..."}, {5, "x.x.x.x.x.x.x.x."}, {6, "..x...x...x...x."}, {12, "x..x..x.x..x..x."}},
@@ -517,14 +517,14 @@ const fl_beat *fl_beat_get(int i) { return &BEATS[i < 0 || i >= fl_nbeat() ? 0 :
 /* fills: what the drums play to the end of the bar when one is asked for. Each is a whole bar that gets busier as it
  * goes, so that it is a fill from wherever in the bar it starts: the snare's roll, down the toms, stops */
 static const fl_beat FILLS[] = {
-    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}},
-    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}},
-    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}},
+    {"ROLL", 0, {{0, "X.......X......."}, {2, "....o.o.o.ooxxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"TOMS", 0, {{0, "X.....x........."}, {2, "....X..x........"}, {10, "........xx......"}, {9, "...........xx..."}, {8, "..............xX"}}, {{0, 0}}, 0},
+    {"STOPS", 0, {{0, "X.....X...X....."}, {2, "...X.....X..X.xX"}, {6, "......x........."}, {-1, 0}}, {{0, 0}}, 0},
     /* (1.9) four more: the hats open up; the drums drop out and come back in; claps; hits with the band */
-    {"LIFT", 0, {{0, "X...X...X...X..."}, {6, "..x...x...x...x."}, {2, "........o.x.xxxX"}, {-1, 0}}},
-    {"GAP", 0, {{5, "x.x.x.x.x......."}, {0, "X.............xX"}, {-1, 0}}},
-    {"CLAPS", 0, {{0, "X.......X......."}, {3, "....x...x.x.xxxX"}, {5, "x.x.x.x.x.x....."}, {-1, 0}}},
-    {"HITS", 0, {{0, "X..X..X...X.X..X"}, {11, "X..X..X........."}, {2, "..........x.x.xX"}, {-1, 0}}},
+    {"LIFT", 0, {{0, "X...X...X...X..."}, {6, "..x...x...x...x."}, {2, "........o.x.xxxX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"GAP", 0, {{5, "x.x.x.x.x......."}, {0, "X.............xX"}, {-1, 0}}, {{0, 0}}, 0},
+    {"CLAPS", 0, {{0, "X.......X......."}, {3, "....x...x.x.xxxX"}, {5, "x.x.x.x.x.x....."}, {-1, 0}}, {{0, 0}}, 0},
+    {"HITS", 0, {{0, "X..X..X...X.X..X"}, {11, "X..X..X........."}, {2, "..........x.x.xX"}, {-1, 0}}, {{0, 0}}, 0},
 };
 int fl_nfill(void) { return (int)(sizeof FILLS / sizeof FILLS[0]); }
 const fl_beat *fl_fill_get(int i) { return &FILLS[i < 0 || i >= fl_nfill() ? 0 : i]; }

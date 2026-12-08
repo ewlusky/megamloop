@@ -82,8 +82,8 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT |
-| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT; the games' own drums (FM-1 only): SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT |
+| ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS, JOKER BASS, SHINOBI BASS, SPARK BASS, RISTAR BASS; 808 BOOM, REESE, SID BASS, DPCM BASS, WAVE BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
 | EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
 
@@ -410,7 +410,7 @@ and the song keeps them.
 
 | Part | Styles |
 | --- | --- |
-| DRUMS | FOUR FLOOR, BACKBEAT, BOOM BAP, BREAK, HALF TIME, CHIP RUN, SHUFFLE, TRIBAL, DISCO |
+| DRUMS | FOUR FLOOR, BACKBEAT, BOOM BAP, BREAK, HALF TIME, CHIP RUN, SHUFFLE, TRIBAL, DISCO, RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA, ONE DROP, THUNDER. Each turns into every fourth bar its own way (claps, toms, a snare run, a kick pickup) and lands on a crash, an open hat or nothing |
 | BASS | ROOTS, EIGHTHS, OCTAVES, OFFBEAT, WALK, PUSH, GALLOP, CHIP ARP, CLIMB, PEDAL (the key's note whatever the chord), APPROACH (roots, and the half step under the next root before each change); all follow the chord sounding |
 | CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP, SHAPES, EUCLID, PATTERN: how every chord is played, by hand, by a chords loop or by the progression; then the arps you kept (U1 to U8) |
 | LEAD | OFF, ARP, CHIP, TWINKLE, SHAPES, EUCLID, PATTERN: the lead's own arpeggiator; then the arps you kept |
@@ -576,7 +576,8 @@ beat, another progression, a part put to sleep) makes B its own: from then on A 
 letter stands on white. So the way to a chorus is: build the verse, tap SEQ, and change what should be different.
 
 **The fill** takes the kit for the rest of the bar, whatever beat or drum loop was playing, gets louder as it goes
-and ends in a crash on the "one". There are three (a snare roll, down the toms, stops), played in turn, in the beat's
+and ends in a crash on the "one". There are seven, played in turn: a snare roll, down the toms, stops, LIFT (the hats open up), GAP (the drums drop out
+and come back in on a kick pickup), CLAPS and HITS (stabs with the crash while the band plays on), in the beat's
 own swing. A fill asked for late in the bar is short.
 
 **Recording goes with you.** With REC on, a change of section ends what was being recorded at the bar line (a first
@@ -1068,7 +1069,38 @@ makes the `.fwsc` package.
 
 MIT, see `LICENSE` at the top of this repository. Built on fm1-base by Charles Vestal (MPL-2.0) and the felucca
 board support it uses. The sounds take their bearings from the Mega Man pocket operator and the Gamma mini synth;
-no code or samples of either are used, and every sound is made by the firmware.
+no code or samples of either are used. Every sound is made by the firmware, except in the FM-1 edition's four sampled
+kits: their drums are the samples the games themselves play (Sonic the Hedgehog 2, Streets of Rage 2, Gunstar Heroes,
+Shinobi III), cut from the games' VGM rips by `tools/dac_kits`.
+
+## Changes in 1.9 (experimental: the sounds, the basses, the kits)
+
+Evan's playtest of 1.8: "the bass could still use some work", "some of the parameters for sounds seem a bit lazy,
+like repeats just tossed in that don't do much", "the drum kits could use a bit more variety".
+
+- **Every knob measured** (`test/knob_check.c`): each knob turned end to end, the change in the sound's spectrum
+  measured. In 1.8, 72 of 280 knobs changed the sound by under 3 dB (VANIA FLUTE's FEEDBACK, VANIA HARP's BRIGHT,
+  WING STRINGS' LENGTH did nothing at all). Now 0 of 332: `build.sh check` fails on a knob under its floor.
+- **No echo or room on a sound's knobs**: the SPACE page sends each part to the echo and the room. In their place,
+  new jobs: PUNCH (the attack's thump), PLUCK, FAT, CHIP LFO (the chip's own vibrato and tremolo), GRIT (the
+  YM2612's ladder distortion), TIMBRE (an operator's multiple), WEIGHT (a sine under the note), BREATH (wind and a
+  chiff), VARY (each note a little different, as played by hand). VIBRATO, MOTION, SLIDE and DETUNE reach further.
+- **The bass on a small speaker**: under 250 Hz the FM-1's speaker gives little, so a bass was 6 to 10 dB under the
+  lead there. Each bass now adds the harmonics that make the ear hear its note (as a phone speaker plays a bass), and
+  every bass is levelled by its riff's loudness (`test/bass_cal.c`): all at -11.3 LUFS on headphones, within 4 dB of
+  each other through a small-speaker model (were 11 dB apart).
+- **Nine new basses** (at the end of the list, so a song keeps its own): JOKER BASS (Batman: Revenge of the Joker),
+  SHINOBI BASS (Shinobi III), SPARK BASS (Sparkster), RISTAR BASS (Ristar), each the game's patch register for
+  register from its VGM rip; 808 BOOM (a sine that drops into the note), REESE (two detuned saws), SID BASS (pulse
+  width swept through a resonant filter), DPCM BASS (the NES delta channel: 7 bits, steps of 4/127, its 16 clock
+  rates on RATE), WAVE BASS (the Game Boy's wave channel: eight 32-step, 4-bit shapes on SHAPE).
+- **Four kits of the games' own drums** (FM-1 edition only): SONIC KIT, RAGE KIT (Streets of Rage 2), GUNSTAR KIT,
+  SHINOBI KIT, 32 samples cut from the games' sound drivers by `tools/dac_kits` and played as the Mega Drive's DAC
+  played them, at each game's own rate. PITCH, TONE, PUNCH, CRUNCH and DRIVE in four different sets; each kit's
+  other slots play a synth kit's drums (PSG noise hats under SONIC, FM hats under the others).
+- **Nine new beats** (RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA, ONE DROP, THUNDER) and **four new
+  fills** (LIFT, GAP, CLAPS, HITS). The beats' turn into every fourth bar was the same three snare hits in every beat;
+  now most beats have their own, and land on a crash, an open hat or nothing.
 
 ## Changes in 1.8 (strums and arpeggios)
 
