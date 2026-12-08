@@ -63,7 +63,8 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_LOCK, FL_MSG_FREE, FL_MSG_FXSWAP, FL_MSG_ASNEW, FL_MSG_FXNEW,
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
-       FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK };
+       FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
+       FL_MSG_MOVE };
 /* an effect key: which of the pool's effects it holds, and that effect's three values as this key has them */
 typedef struct {
     uint8_t type, v[FL_NFXP];
@@ -83,7 +84,8 @@ typedef struct {
     uint16_t tempo;                     /* beats a minute, 40..240 */
     uint8_t key, scale;                 /* 0..11, 0..FL_NSCALE-1 */
     uint8_t meter;                      /* 0..FL_NMETER-1: 4/4, 3/4, 5/4, 7/8. It can change only while there are no loops */
-    uint8_t in_key;                     /* the white keys of BASS and LEAD follow the song's key */
+    uint8_t in_key;                     /* KEYS: 0 PIANO, 1 IN KEY (the white keys of BASS and LEAD follow the song's
+                                           key), 2 CHORD (and the chord's notes; the black keys are moves) */
     uint8_t quant;                      /* 0 off, 1 a 32nd, 2 a 16th, 3 an 8th */
     uint8_t countin;                    /* bars counted in before a recording from a stop, 0..2 */
     uint8_t loop_len;                   /* FL_LOOP_*: a first take closes by itself after that many bars (AUTO: when REC
@@ -129,6 +131,7 @@ typedef struct {
     uint8_t chord_deg, chord_live;
     uint16_t chord_mods;
     uint16_t mods_held, mods_latch;
+    uint16_t moves_held, moves_latch;   /* KEYS = CHORD: the moves (FL_MV_*) held on black keys, and those that stay on */
     int8_t prog_step;                   /* the progression's step that plays, -1 none */
     /* effects: the keys held, the keys locked; the key whose effect the knobs turn (1..16, 0: none is held) */
     uint16_t fx_held, fx_latch;

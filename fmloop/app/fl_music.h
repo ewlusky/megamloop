@@ -41,6 +41,11 @@ const char *fl_scale_name(int scale);
 const char *fl_key_name(int key);
 const char *fl_mod_name(int bit);       /* 0..10: FLIP 7TH SUS4 ADD9 FLAT 6TH SUS2 DIM INV 1 INV 2 WIDE */
 unsigned fl_black_mod(int black);       /* black key 0..10 of the FM-1's (F#3 .. F#5): the FL_M_* bit it holds */
+/* KEYS = CHORD: the black keys of BASS and LEAD are moves, from the left (F#3 .. F#5) in this order */
+enum { FL_MV_GRACE, FL_MV_SLIDE, FL_MV_3RD, FL_MV_6TH, FL_MV_OCT, FL_MV_HOP, FL_MV_TRILL, FL_MV_FALL, FL_MV_ECHO,
+       FL_MV_PEDAL, FL_MV_FLAT, FL_NMOVE };
+const char *fl_move_name(int m);
+const char *fl_move_what(int m);        /* what it does, a few words */
 /* the notes a melody keeps to (five in a pentatonic), and the seven the chords are built from (a pentatonic's parent) */
 uint16_t fl_scale_pcs(int key, int scale);
 uint16_t fl_scale7_pcs(int key, int scale);
@@ -50,6 +55,11 @@ void fl_chord_build(fl_chord *c, int key, int scale, int degree, unsigned mods);
 int fl_chord_voice(const fl_chord *c, int centre, uint8_t *notes);
 /* which of the twelve notes to light over a chord: its root, its other notes, and the scale's notes that do not rub */
 void fl_guide(const fl_chord *c, int key, int scale, uint16_t *root, uint16_t *tones, uint16_t *safe);
+/* KEYS = CHORD: a note of the scale (as fl_map_note gives it) as the chord spells it. Each of the chord's notes has a
+ * step of the scale by its name (the third two steps up from the root, the seventh six, a root not in the scale the
+ * step it flattens, or else sharpens); a step whose note the chord changes plays the chord's (C major under an E
+ * chord: G plays G#, under Bb: B plays Bb, under Fm: A plays Ab). Other notes, and every note without a chord, stay */
+int fl_chord_alter(const fl_chord *c, int key, int scale, int note);
 /* a key as played (a MIDI note on the FM-1's own keys) to the note that sounds: in_key moves the white keys onto the
  * scale, so the C key is always the first note of the key; otherwise the note as it is */
 int fl_map_note(int note, int key, int scale, int in_key);

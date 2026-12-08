@@ -51,6 +51,15 @@ const char *fl_scale_name(int s) { return SCALE_NAME[s < 0 || s >= FL_NSCALE ? 0
 const char *fl_key_name(int k) { return KEYN[((k % 12) + 12) % 12]; }
 const char *fl_mod_name(int b) { return MODN[b < 0 || b >= FL_NMOD ? 0 : b]; }
 unsigned fl_black_mod(int k) { return k < 0 || k >= 11 ? 0u : BLACKMOD[k]; }
+static const char *const MOVEN[FL_NMOVE] = {"GRACE", "SLIDE", "3RD", "6TH", "OCTAVE", "HOP", "TRILL", "FALL", "ECHO",
+                                            "PEDAL", "FLAT"};
+static const char *const MOVEW[FL_NMOVE] = {"A QUICK NOTE UNDER IT FIRST", "SLIDES IN FROM THE LAST NOTE",
+                                            "A THIRD ABOVE WITH IT", "A SIXTH ABOVE WITH IT", "AN OCTAVE ABOVE WITH IT",
+                                            "HOPS AN OCTAVE EACH EIGHTH", "TRILLS WITH THE NOTE ABOVE",
+                                            "FALLS AWAY WHEN LET GO", "THREE ECHOES BEHIND IT",
+                                            "TAPS THE KEY NOTE UNDER IT", "A HALF STEP DOWN"};
+const char *fl_move_name(int m) { return MOVEN[m < 0 || m >= FL_NMOVE ? 0 : m]; }
+const char *fl_move_what(int m) { return MOVEW[m < 0 || m >= FL_NMOVE ? 0 : m]; }
 
 uint16_t fl_scale7_pcs(int key, int scale)
 {
@@ -218,6 +227,44 @@ void fl_guide(const fl_chord *c, int key, int scale, uint16_t *root, uint16_t *t
     *root = (uint16_t)(1u << c->root);
     *tones = (uint16_t)(c->pcs & ~*root);
     *safe = (uint16_t)(sc & ~c->pcs & ~rub);
+}
+
+int fl_chord_alter(const fl_chord *c, int key, int scale, int note)
+{
+    static const int8_t STEP[12] = {0, 1, 1, 2, 2, 3, 4, 4, 4, 5, 6, 6};  /* an interval's name: the root's step + this */
+    const uint8_t *s;
+    int i, d, rd = -1, r, pc;
+    if (!c || note < 0)
+        return note;
+    key = ((key % 12) + 12) % 12;
+    s = SCALES[scale < 0 || scale >= FL_NSCALE ? 0 : scale];
+    r = (c->root - key + 12) % 12;
+    pc = ((note - key) % 12 + 12) % 12;
+    for (i = 0; i < 7 && rd < 0; i++)    /* the root's step: its own, the one it flattens, the one it sharpens */
+        if (s[i] == r)
+            rd = i;
+    for (i = 0; i < 7 && rd < 0; i++)
+        if (s[i] == (r + 1) % 12)
+            rd = i;
+    for (i = 0; i < 7 && rd < 0; i++)
+        if (s[i] == (r + 11) % 12)
+            rd = i;
+    if (rd < 0)
+        return note;
+    for (i = 0; i < c->n && i < 5; i++) {
+        int iv = c->iv[i] % 12, t = (rd + STEP[iv]) % 7, cn = (r + iv) % 12;
+        if (s[t] != pc)
+            continue;
+        for (d = 0; d < 7 && s[d] != cn; d++)
+            ;
+        if (d < 7)                       /* the chord's note is one of the scale's own: no accidental to take */
+            continue;
+        if (c->pcs >> ((key + s[t]) % 12) & 1u)  /* the scale's note is the chord's own too */
+            return note;
+        d = ((r + iv - s[t]) % 12 + 18) % 12 - 6;
+        return d >= -2 && d <= 2 ? note + d : note;
+    }
+    return note;
 }
 
 int fl_map_note(int note, int key, int scale, int in_key)
