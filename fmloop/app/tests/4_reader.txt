@@ -132,6 +132,14 @@ wait 400
 said CHORDS IMPROVISE 2
 turn K3 -2
 wait 400
+# GLO again: the SPACE page, the setting turned last said; a knob turned, that one
+tap GLO
+said SPACE. ECHO TIME 1/8.
+turn K4 3
+wait 400
+said SHIMMER 3
+turn K4 -3
+wait 400
 tap GLO
 said MAIN PAGE
 # the sections: stopped, SEQ goes to B at once; B has nothing of its own yet

@@ -422,6 +422,14 @@ chord's notes above it, an octave's worth; two or more keys, those notes. A lead
 its notes are arpeggiated each time round. With no keys and no lead loop, while the song plays, the lead
 arpeggiates the chord by itself.
 
+**Your own arps (U1 to U8).** When an arp sounds right, hold **ARP** and tap **SAVE**: the screen says KEPT IN U1.
+What is kept is the arp as it plays at that moment: its style and four values, its FEEL and ECHO rows, PATTERN's
+run (the very notes, whatever ROLL says later) and the figure MUTATE has drifted to. The slots come after the
+machine's styles when you turn SELECT with ARP held, on the chords and on the lead alike (a strum is offered only to
+the chords). SAVE while a part plays a slot keeps over that slot; otherwise the first free one, and with all eight
+full, round from U1. The eight belong to the FM-1, kept in the flash for every song; a song that picks one keeps
+its own copy, so changing the slot later does not change the song.
+
 **How a strum is made, and how it was checked.** The numbers come from Evan's own guitar loops, measured onset by
 onset (the low strings' band against the high strings'): a strummed chord rises in 52 to 62 ms, a downstroke reaches
 the high strings 30 to 55 ms after the low ones (about 9 ms a string), downstrokes outnumber upstrokes about five to
@@ -689,16 +697,18 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
-| SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round |
-| KNOB 1 | chords | RHYTHM / ORDER | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM) |
-| KNOB 2 | chords | STROKE / RATE | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). PICK, ARP, CHIP: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames: one voice that changes its note 30 or 60 times a second |
-| KNOB 3 | chords | FEEL / RANGE | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP: over 1 to 4 octaves |
-| KNOB 4 | chords | DICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say. 0: as set |
-| KNOB 1 | lead | ORDER | the order of the arpeggio's notes (as for the chords) |
-| KNOB 2 | lead | RATE | how fast (as for the chords) |
-| KNOB 3 | lead | RANGE | over 1 to 4 octaves |
-| KNOB 4 | lead | DICE | as for the chords |
-| HOME |  | OFF | the part plays as it is played (no style), and the style's four values are as they came |
+| SELECT |  | STYLE | the chosen part's style, from OFF (BLOCK on the chords) through each one, without tapping round; on the chords and the lead, then the arps kept in U1 to U8 that the part can play (a strum is not offered to the lead) |
+| PRESETS |  | ROW | the arpeggio styles' row of knobs: VALUES (the style's own four), FEEL (GATE, SWING, MUTATE, ACCENT) or ECHO (DELAY, LEVEL, PITCH, REPEATS: the NES echo voice, a quieter copy of each note a step or so later) |
+| KNOB 1 | chords | RHYTHM / ORDER / SHAPE / HITS / LENGTH | STRUM and STAB: the rhythm of strokes (ONCE, HALVES, QUARTERS, EIGHTHS, FOLK, POP, FUNK, CHUCK, PUSH, COMP, OFFBEAT, GALLOP). PICK, ARP, CHIP: the order of the notes (UP, DOWN, UP DOWN, DOWN UP, INWARD, OUTWARD, THUMB, PINKY, ALBERTI, STAIRS, TRAVIS, RANDOM, WALK). SHAPES: the figure (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT, BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE). EUCLID: HITS. PATTERN: its LENGTH, 2 to 16 steps (another length, another run). On the FEEL row GATE, on the ECHO row DELAY |
+| KNOB 2 | chords | STROKE / RATE / STEPS | STRUM and STAB: the time from string to string, TOGETHER (a stab) to 23 ms (9 ms as a guitarist strums). The arpeggio styles: how fast, 1/4 to 1/32 with triplets, or CHIP 30 and CHIP 60, a console's frames. EUCLID: STEPS, 2 to 16. On the FEEL row SWING, on the ECHO row LEVEL |
+| KNOB 3 | chords | FEEL / RANGE / LENGTH / TURN | STRUM and STAB: where the strokes fall: STRAIGHT, HUMAN, BEHIND, AHEAD, SWING, SHUFFLE. PICK, ARP, CHIP, PATTERN: over 1 to 4 octaves. SHAPES: its phrase, 1, 2 or 4 bars. EUCLID: TURN, the rhythm moved round. On the FEEL row MUTATE (the figure drifts by the MiniFreak's odds), on the ECHO row PITCH |
+| KNOB 4 | chords | DICE / RATE / SPICE | 0 to 10: strokes or notes left out, added, played harder or softer, an octave up or twice in a step; a new variation every two bars as the DICE page's ROLL, HOLD and RETURN say (0: as set). EUCLID: its RATE. PATTERN: SPICE, rests, octave jumps and longer or shorter notes. On the FEEL row ACCENT, on the ECHO row REPEATS |
+| KNOB 1 | lead | ORDER / SHAPE / HITS / LENGTH | as for the chords' arpeggio styles |
+| KNOB 2 | lead | RATE / STEPS | as for the chords' arpeggio styles |
+| KNOB 3 | lead | RANGE / LENGTH / TURN | as for the chords' arpeggio styles |
+| KNOB 4 | lead | DICE / RATE / SPICE | as for the chords |
+| SAVE |  | KEEP ARP | the chords' or the lead's arp as it plays now (its style, four values, FEEL and ECHO rows, PATTERN's run and MUTATE's figure) into the slot the part plays, or the first free one of U1 to U8 (all full: round from U1); the screen says KEPT IN U3. The eight are the machine's, kept in the flash for every song; a song that picks one keeps its own copy |
+| HOME |  | OFF | the part plays as it is played (no style), and the style's four values are as they came. On the FEEL or ECHO row: that row as it came |
 | MASTER |  | VOLUME | the volume |
 
 ### While SEQ is held
@@ -753,6 +763,22 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SELECT |  | ROW | ROLL, HOLD or RETURN |
 | PRESETS |  | VALUE | change it. ROLL 1 to 99: other dice, other variations (the same ROLL plays the same again). HOLD: a variation plays 1, 2 or 4 times round. RETURN: the loop as played comes back every 2nd, 4th or 8th time, or never |
 | HOME held |  | AS PLAYED | held two seconds: all four back to 0, every loop as it was played |
+| GLO |  | SPACE | the SPACE page (the next table) |
+| HOME |  | BACK | back to the main page |
+| PLAY |  | PLAY | start from the top, or stop |
+| MASTER |  | VOLUME | the volume |
+
+### The SPACE page (GLO a third time)
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| KNOB 1 |  | TIME / TONE / DRUMS | row one: the echo's TIME, a sixteenth to a dotted quarter. Row two: the echo's TONE, dark (0) to bright (10); each repeat darker by as much. Rows three and four: the drums' ECHO and ROOM sends |
+| KNOB 2 |  | REPEATS / WOBBLE / BASS | row one: how many times the echo comes back, from once to nearly for ever. Row two: WOBBLE, the repeats bend in pitch like a worn tape (OFF to 10). Rows three and four: the bass's sends |
+| KNOB 3 |  | SIZE / DUCK / CHORDS | row one: the room's SIZE, a booth to a cathedral. Row two: DUCK, the echo dips while the lead plays and swells up in its gaps (OFF to 10). Rows three and four: the chords' sends |
+| KNOB 4 |  | SHIMMER / ROOM TONE / LEAD | row one: SHIMMER, the room's tail climbs an octave and again (OFF to 10). Row two: the room's TONE, a dark hall (0) to a bright plate (10). Rows three and four: the lead's sends |
+| SELECT |  | ROW | ECHO AND ROOM, TONE AND MOTION, ECHO SENDS or ROOM SENDS. A send is how much of the part goes to the echo or the room: OFF to 10, AS MADE in the middle (as the sound was made). At the top of ROOM, ROOM ONLY: the part's own sound goes and only its room (and its echo) is heard, so an arpeggio becomes a wash of chords |
+| PRESETS |  | SPACE | eight spaces: AS MADE, SLAPBACK, DUB, TAPE, CATHEDRAL, SHIMMER, UNDERWATER, CLEAR ARPS. A space with a knob turned is OWN, and PRESETS from OWN goes back to the space it came from |
+| HOME held |  | AS MADE | held two seconds: the echo, the room and every send as a new song has them |
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
@@ -779,7 +805,7 @@ blocks that came late.
 
 ## The DICE page (GLO again): the band improvises
 
-Press **GLO** on the setup page and the DICE page opens (GLO a third time, or HOME, goes back). Its four knobs say how
+Press **GLO** on the setup page and the DICE page opens (HOME goes back; GLO a third time opens SPACE). Its four knobs say how
 far each part **improvises** on its own loop, 0 to 10, drawn as bars like the MIX of the setup page. At 0 a part plays
 its loop exactly as you played it, note for note; that is how every song starts, and how every older song opens.
 
@@ -819,6 +845,49 @@ a variable-order Markov model read straight from your loop (after François Pach
 IDyOM), Riemann's moves on the 24 major and minor chords for the walks (after Richard Cohn and Dmitri Tymoczko), and a
 form that holds, returns and repeats (after the deja vu of Mutable Instruments Marbles). Every choice is a roll of
 dice that depend only on the song, ROLL, the part, the variation and the note: nothing random is kept, nothing grows.
+
+## The SPACE page (GLO a third time): the echo and the room
+
+The four parts share one echo and one room. The SPACE page is how they sound, and how much of each part goes to
+them. Press **GLO** on the DICE page to open it (GLO again or HOME goes back to the main page). The
+keys go on playing, so you hear each turn of a knob.
+
+| Row | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
+| --- | --- | --- | --- | --- |
+| ECHO AND ROOM | TIME: 1/16, 1/8T, 1/8, 1/8., 1/4, 1/4. | REPEATS: once to nearly for ever | SIZE: a booth to a cathedral | SHIMMER: the room's tail climbs in octaves |
+| TONE AND MOTION | TONE: each repeat darker (0) or brighter (10) | WOBBLE: the repeats bend like a worn tape | DUCK: the echo dips while the lead plays | ROOM TONE: a dark hall (0) to a bright plate (10) |
+| ECHO SENDS | DRUMS | BASS | CHORDS | LEAD |
+| ROOM SENDS | DRUMS | BASS | CHORDS | LEAD |
+
+SELECT goes through the four rows. A send runs from OFF to 10, with AS MADE in the middle (as the sound was made, so
+a song sounds as before until you turn it). At the top of each ROOM send is **ROOM ONLY**: the part's own sound goes
+and only its room is heard (with its echo, as its ECHO send says), at twice the send, so an arpeggio turns into a wash
+of chords behind the band (Sound On Sound's trick of an arp fed only into a long reverb). On the bench, a lead note
+with ROOM ONLY kept 1.8 % of its energy in the first 0.2 s and all of its tail.
+
+**PRESETS** turns through eight spaces:
+
+| Space | What it is |
+| --- | --- |
+| AS MADE | the echo and room every song had before SPACE: a dotted eighth, a medium room |
+| SLAPBACK | one quick repeat and a small bright room: rockabilly, chip leads |
+| DUB | long dark repeats that dip under the lead |
+| TAPE | a worn tape echo: its repeats bend |
+| CATHEDRAL | a huge room, a little shimmer |
+| SHIMMER | the room climbs an octave and again behind the music |
+| UNDERWATER | dark, slow, wobbling |
+| CLEAR ARPS | the echo only in the gaps between the lead's notes (full DUCK) |
+
+A space with a knob turned is **OWN**; turn the knob back and it has its name again, and PRESETS from OWN goes back to
+the space it came from. PRESETS leaves the sends as they are. **HOME held two seconds** gives AS MADE, sends and all. A new song starts AS MADE; the song keeps its space,
+and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
+after it had 47 times the energy in CATHEDRAL as in SLAPBACK.
+
+How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
+Valhalla Shimmer), high-passed and scaled so the tail never grows however long the room; WOBBLE moves the echo's time
+with two slow oscillators that do not repeat together (wow and flutter); DUCK follows the lead's level and lowers the
+echo's return while it plays (as a dub engineer rides the send); the repeats go round as they were, only what is
+heard dips.
 
 ## What the lights say
 

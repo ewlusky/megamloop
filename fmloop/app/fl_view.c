@@ -7,7 +7,8 @@
  * While FX is held LANES shows the sixteen effect keys and KNOBS the four levels; while an effect key is held KNOBS
  * shows that effect: its three values and its lock. While SEQ is held KNOBS shows the three sections and the fill.
  * The setup page takes STAGE and LANES, and KNOBS shows the four levels; the DICE page (GLO again) the same with
- * the four parts' IMPROVISE, and LANES says what each part plays now. */
+ * the four parts' IMPROVISE, and LANES says what each part plays now; the SPACE page (GLO once more) its eight
+ * settings, a picture of the echo and the room, and the row of four the knobs turn. */
 #include "fl_view.h"
 #include "fl_seq.h"
 #include "fl_art.h"
@@ -27,6 +28,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDIT "K1 OR RETURN: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
+#define HINT_SPACE "A: ROW  B: SPACE  RETURN 2 S: AS MADE"
 #define HINT_STYLE "A: STYLE    RETURN: OFF"
 #define HINT_ROW "B: FEEL AND ECHO KNOBS"
 #define HINT_LAST "RETURN HELD: YOUR LAST SONG"
@@ -40,6 +42,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_EDIT "KEEP OR HOME: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
+#define HINT_SPACE "SELECT: ROW  PRESETS: SPACE  HOME 2 S: AS MADE"
 #define HINT_STYLE "SELECT: STYLE    HOME: OFF"
 #define HINT_ROW "PRESETS: FEEL AND ECHO KNOBS"
 #define HINT_LAST "HOME HELD: YOUR LAST SONG"
@@ -590,6 +593,33 @@ static void draw_head(void)
     text_right(W - 4, 12, pr->name, pr->n ? FL_COL_GOLD : FL_COL_LINE, 1);
 }
 
+/* SPACE: the space PRESETS chose, and its eight settings, the four the knobs turn now marked */
+static void draw_space_rows(void)
+{
+    char buf[24], *d;
+    int k;
+    fill(0, 0, W, BH, FL_COL_BG);
+    text(8, 3, "SPACE", FL_COL_GOLD, 1);
+    if (msg_live() && FL.msg == FL_MSG_SPACENEW)
+        text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_GOLD, 1);
+    else {
+        d = put(buf, "PRESETS: ");
+        put(d, fl_seq_space_pre(FL.space_pre));
+        text_right(W - 8, 3, buf, FL.space_pre < FL_NSPPRE ? FL_COL_TEXT : FL_COL_DIM, 1);
+    }
+    pill(4, 13 + (FL.space_row & 1) * 36, W - 8, 34, FL_COL_GROUND);
+    for (k = (FL.space_row & 2) * 4; k < (FL.space_row & 2) * 4 + 8; k++) {   /* (the two rows the chosen one is with) */
+        int y = 15 + (k / 4 & 1) * 36 + (k % 4) * 8, on = k / 4 == FL.space_row;
+        if (on) {
+            char kb[3] = {'K', (char)('1' + k % 4), 0};
+            text(10, y, kb, FL_COL_DIM, 1);
+        }
+        text(28, y, fl_seq_set_name(FL_NSET + FL_NDICE + k), on ? FL_COL_TEXT : FL_COL_DIM, 1);
+        text_right(W - 10, y, fl_seq_set_value(FL_NSET + FL_NDICE + k, buf),
+                   on ? (k == FL.space_k ? FL_COL_GOLD : FL_COL_TEXT) : FL_COL_LINE, 1);
+    }
+    text_mid(120, 88, HINT_SPACE, FL_COL_LINE, 1);
+}
 static void draw_setup_rows(void)
 {
     /* the DICE page in a few words, under its three rows */
@@ -600,6 +630,10 @@ static void draw_setup_rows(void)
     char buf[16];
     int r, dice = FL.setup == 2, nrow = dice ? FL_NDICE : FL_NSET, base = dice ? FL_NSET : 0;
     int row = dice ? FL.dice_row : FL.setup_row;
+    if (FL.setup == 3) {
+        draw_space_rows();
+        return;
+    }
     fill(0, 0, W, BH, FL_COL_BG);
     text(8, 3, dice ? "DICE" : "SETUP", FL_COL_GOLD, 1);
     if (msg_live() && FL.msg == FL_MSG_NOMETER && !dice)     /* (the words the player says on these pages: why */
@@ -1236,6 +1270,51 @@ static void draw_lanes(void)
         draw_style();
         return;
     }
+    if (FL.setup == 3 && FL.space_row >= 2) {    /* SPACE, the sends: each part's ECHO and ROOM as two bars */
+        int p;
+        fill(0, 0, W, BH, FL_COL_BG);
+        fill(0, 0, W, 1, FL_COL_LINE);
+        text(6, 6, "WHAT EACH PART SENDS", FL_COL_GOLD, 1);
+        for (p = 0; p < FL_NPART; p++) {
+            int x = 8 + p * 58, e = FL.space[FL_NSPACE + p], r = FL.space[FL_NSPACE + FL_NPART + p];
+            int he = e * 30 / 10, hr = (r > 10 ? 10 : r) * 30 / 10;
+            fill(x, 52 - he, 12, he, FL_PARTCOL[p][0]);
+            fill(x + 16, 52 - hr, 12, hr, r >= FL_SP_ROOMONLY ? FL_COL_GOLD : FL_COL_DIM);
+            fill(x - 2, 52 - FL_SP_SEND_HOME * 3, 32, 1, FL_COL_LINE);      /* (as the sound was made) */
+            text(x, 56, r >= FL_SP_ROOMONLY ? "ONLY" : "E  R", r >= FL_SP_ROOMONLY ? FL_COL_GOLD : FL_COL_DIM, 1);
+        }
+        return;
+    }
+    if (FL.setup == 3) {                 /* SPACE: the echo's repeats as bars (TIME apart, each REPEATS as tall as the
+                                            last), the room as a cloud as wide as its SIZE, sparks over it for SHIMMER */
+        static const uint8_t TW[6] = {6, 8, 12, 18, 24, 36};      /* (a 16th, an 8th triplet .. a dotted quarter, in pixels) */
+        int x, i, h = 40, gap = TW[FL.space[FL_SP_TIME] % 6], rep = FL.space[FL_SP_REPEATS];
+        int sz = 30 + FL.space[FL_SP_SIZE] * 9, tone = FL.space[FL_SP_TONE], wob = FL.space[FL_SP_WOBBLE];
+        fill(0, 0, W, BH, FL_COL_BG);
+        fill(0, 0, W, 1, FL_COL_LINE);
+        text(6, 6, "ECHO", FL_COL_GOLD, 1);
+        text(130, 6, "ROOM", FL_COL_GOLD, 1);
+        fill(10, 56 - h, 3, h, FL_COL_TEXT);                    /* the note */
+        for (i = 1, x = 10 + gap; i < 12 && x < 116 && h > 1; i++, x += gap) {
+            int dy = wob ? ((i * 7) % 5 - 2) * wob / 5 : 0;     /* (WOBBLE: the repeats a little out of line) */
+            h = h * (10 + 7 * rep) / 100 + (rep ? 1 : 0);
+            if (h > 40)
+                h = 40;
+            fill(x, 56 - h + dy, 2, h, tone >= 5 ? FL_COL_TEXT : tone >= 2 ? FL_COL_DIM : FL_COL_LINE);
+        }
+        for (i = 0; i < sz / 6; i++) {                           /* the room: a cloud of dots, denser in the middle */
+            int px = 130 + (i * 37) % sz, py = 22 + (i * 23) % 32;
+            if (px < W - 4)
+                fill(px, py, 2, 2, FL.space[FL_SP_RTONE] >= 5 ? FL_COL_TEXT : FL_COL_DIM);
+        }
+        for (i = 0; i < FL.space[FL_SP_SHIMMER] * 2; i++) {      /* SHIMMER: sparks climbing over it */
+            int px = 134 + (i * 29) % (sz > 100 ? 100 : sz), py = 18 - (i * 5) % 10;
+            fill(px, py, 1, 1, FL_COL_GOLD);
+        }
+        if (FL.space[FL_SP_DUCK])
+            text(6, 58, "DIPS UNDER THE LEAD", FL_COL_DIM, 1);
+        return;
+    }
     if (FL.setup == 2) {                 /* DICE: what each part plays now */
         char buf[16];
         fill(0, 0, W, BH, FL_COL_BG);
@@ -1435,6 +1514,26 @@ static void draw_knobs(void)
                  FL_COL_LINE, 1);
         return;
     }
+    if (FL.setup == 3) {                 /* SPACE: the row of four the knobs turn */
+        static const char *const ROWN[4] = {"ECHO AND ROOM", "TONE AND MOTION", "ECHO SENDS", "ROOM SENDS"};
+        text(6, 4, ROWN[FL.space_row & 3], FL_COL_GOLD, 1);
+        text_right(W - 6, 4, "SELECT: 4 ROWS", FL_COL_DIM, 1);
+        for (i = 0; i < 4; i++) {
+            int x = i * 60, k = FL.space_row * 4 + i, n = fl_seq_space_n(k), v = FL.space[k] * 48 / (n - 1);
+            char nb[12];
+            if (k < FL_NSPACE)
+                text_mid(x + 30, 17, fl_seq_set_name(FL_NSET + FL_NDICE + k), FL_COL_TEXT, 1);
+            else {                       /* a part's send: its name in its colour, a mark where the sound was made */
+                text_mid(x + 30, 17, PART_NAME[i], FL_PARTCOL[i][0], 1);
+                fill(x + 6 + FL_SP_SEND_HOME * 48 / (n - 1), 37, 1, 3, FL_COL_DIM);
+            }
+            fill(x + 6, 29, 48, 7, FL_COL_GROUND);
+            fill(x + 6, 29, v, 7, FL_COL_GOLD);
+            fill(x + 6 + (v > 46 ? 46 : v), 27, 2, 11, FL_COL_TEXT);
+            text_mid(x + 30, 41, fl_seq_set_value(FL_NSET + FL_NDICE + k, nb), FL.space[k] ? FL_COL_TEXT : FL_COL_LINE, 1);
+        }
+        return;
+    }
     if (FL.setup == 2) {                 /* DICE: the four knobs are how far the four parts improvise */
         text(6, 4, "IMPROVISE", FL_COL_GOLD, 1);
         text_right(W - 6, 4, "0: THE LOOP AS PLAYED", FL_COL_DIM, 1);
@@ -1607,6 +1706,10 @@ static uint32_t sum_of(int band)
     case FL_BAND_STAGE:
         if (FL.setup) {
             h = mix(h, FL.setup); h = mix(h, FL.dice_row); h = mix(h, FL.dice); h = mix(h, FL.hold); h = mix(h, FL.ret);
+            for (i = 0; i < FL_NSPV; i++)
+                h = mix(h, FL.space[i]);
+            h = mix(h, FL.space_row); h = mix(h, FL.space_k); h = mix(h, FL.space_pre);
+            h = mix(h, msg_live() && FL.msg == FL_MSG_SPACENEW);
             h = mix(h, msg_live() && FL.msg == FL_MSG_ASPLAYED);
             h = mix(h, FL.setup_row); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.in_key); h = mix(h, FL.quant); h = mix(h, FL.loop_len);
             h = mix(h, FL.meter); h = mix(h, msg_live() && FL.msg == FL_MSG_NOMETER);
@@ -1654,6 +1757,12 @@ static uint32_t sum_of(int band)
             for (i = 0; i < FL_NFXKEY; i++) {
                 h = mix(h, FL.fx_slot[i].type); h = mix(h, FL.fx_slot[i].v[0]);
             }
+            break;
+        }
+        if (FL.setup == 3) {
+            for (i = 0; i < FL_NSPV; i++)
+                h = mix(h, FL.space[i]);
+            h = mix(h, FL.space_row >= 2);
             break;
         }
         if (FL.setup == 2) {
@@ -1726,6 +1835,9 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.tr[FL.part].style); h = mix(h, (uint32_t)FL.tr[FL.part].oct); h = mix(h, FL.mods_held);
         h = mix(h, FL.mods_latch); h = mix(h, FL.last_drum); h = mix(h, FL.in_key);
         h = mix(h, FL.moves_held); h = mix(h, FL.moves_latch);
+        for (i = 0; i < FL_NSPV; i++)
+            h = mix(h, FL.space[i]);
+        h = mix(h, FL.space_row); h = mix(h, FL.space_k);
         for (i = 0; i < 4; i++) {
             h = mix(h, (uint32_t)(fl_eng_knob_now(FL.part, i) * 48.0f + 0.5f));
             h = mix(h, FL.level[i]);
