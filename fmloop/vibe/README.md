@@ -8,7 +8,7 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.4.0.** This is FMLOOP 1.8 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
+**Status: version 2.5.0.** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on the VIBE FM SDK: the
 same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch, the stage and VIBE FM
 Link. It passes the SDK's `vibe-check` and runs in the [VIBE FM Playground](https://play.thefirmwarehub.com/). There
 is no VIBE Box to try it on yet.
@@ -20,11 +20,16 @@ lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style 
 **encoders 1 to 4** its four values, **RETURN** turns it off. See
 [the band and the styles](../README.md#the-band-and-the-styles-arp).
 
-**New in the experimental edition** (the FM-1 edition's, see [the SPACE page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room)
-and [the band and the styles](../README.md#the-band-and-the-styles-arp)): new styles (SHAPES, EUCLID, PATTERN) with
-FEEL and ECHO rows (**K4 held**, then **B**), your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by
-every song), ten more scales, KEYS = CHORD with eleven black-key moves, and **K2** a third time: the SPACE page, the
-shared echo and room (eight spaces on **B**, four rows on **A**, each part's ECHO and ROOM sends, ROOM ONLY).
+**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): new styles
+for the chords and the lead, SHAPES (eleven figures that build, wait and resolve over a phrase), EUCLID and PATTERN,
+with FEEL and ECHO rows (**K4 held**, then **B**); your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots
+shared by every song, kept in `bank.fl`); ten more scales, four more progressions, two more bass lines; KEYS = CHORD
+with eleven black-key moves; and **K2** a third time: the SPACE page, the echo and room the parts share (eight spaces
+on **B**, four rows on **A**, each part's ECHO and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs
+re-picked and measured, nine new beats with their own turns. The FM-1's four kits of the games' own drum samples are
+not in this edition (an SDK firmware carries no samples). Unlike the FM-1, the VIBE edition opens the song it had: a
+DAW project expects to come back as it was saved. See [the SPACE page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room)
+and [the band and the styles](../README.md#the-band-and-the-styles-arp).
 
 **New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
 improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each

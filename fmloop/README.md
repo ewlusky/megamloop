@@ -6,17 +6,25 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.8: the chords strum and the parts arpeggiate (listed at the end, "Changes in 1.8").** The
-chords can be played the way a guitarist plays them, STRUM (downstrokes low to high, upstrokes on the top strings,
-in a rhythm), PICK (one string at a time, a thumb on the bass) or STAB (all together, on the off-beats), or by an
-arpeggiator, ARP (twelve orders, eight rates, one to four octaves) and CHIP (one voice changing its note 30 or 60
-times a second, the way the old consoles played chords). The lead gets the arpeggiator too: hold a key and it runs
-up the chord from it. ARP held opens each style's page, four knobs of its own, DICE among them. The strums were
-measured with the same meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). It passes its
-checks here (the player's 964, the simulator's seven scripts), and on 7 December 2026 it played on a real FM-1:
-the strums measured off its USB output rise and spread as the guitars' do, CHIP stepped through the chord about thirty
-notes a second, the lead's arpeggio ran in sixteenths up from a held key, and with the chords strumming the load was
-at most 53 %.
+**Status: version 1.9, the release candidate: arpeggios with a sense of form, a shared echo and room, new basses and
+the games' own drums (listed at the end, "Changes in 1.9").** The chords and the lead get three more ways to play:
+SHAPES (eleven figures that know where they are in a phrase of 1, 2 or 4 bars: they build, wait and resolve, as game
+themes do), EUCLID (hits spread evenly over 2 to 16 steps) and PATTERN (a run rolled by the dice and kept as places
+in the chord). Every arpeggio has a FEEL row (gate, swing, mutate, accent) and the NES games' ECHO voice (measured
+over 156 tracks). ARP held + SAVE keeps the arp you made in one of eight slots, U1 to U8, for every song. KEYS =
+CHORD makes the white keys spell the chord that sounds and the eleven black keys moves (grace, slide, trill, fall and
+seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
+part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
+sound's four knobs re-picked and measured; four kits of the games' own drum samples; nine new beats with their own
+turns. The FM-1 starts with a new song, and HOME held brings the last one back. It passes its checks here (the
+player's 1,203, the adversarial player's 1,995, the app's 95, the simulator's seven scripts), and in the FM-1
+emulator the whole band with the shimmer at its fullest used at most 41 % of an audio block (1.8's band, with its own
+kit, 44 % in the same test), with no block late.
+
+Version 1.8, the chords strum and the parts arpeggiate: STRUM, PICK and STAB play the chords the way a guitarist
+does, ARP and CHIP arpeggiate them, and the lead gets the arpeggiator too. The strums were measured with the same
+meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). On 7 December 2026 it played on a real
+FM-1, with the chords strumming the load at most 53 %. It is the release before 1.9.
 
 Version 1.7, the band improvises: GLO twice opens the DICE page,
 where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
@@ -52,7 +60,8 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-**On the VIBE FM:** FMLOOP 2.0.0, the same band with a TAPE that loops IN 1, is in [vibe/](vibe/README.md).
+**On the VIBE FM:** FMLOOP 2.5.0, the same band (all of 1.9 but the sampled kits) with a TAPE that loops IN 1, is in
+[vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -1073,7 +1082,49 @@ no code or samples of either are used. Every sound is made by the firmware, exce
 kits: their drums are the samples the games themselves play (Sonic the Hedgehog 2, Streets of Rage 2, Gunstar Heroes,
 Shinobi III), cut from the games' VGM rips by `tools/dac_kits`.
 
-## Changes in 1.9 (experimental: the sounds, the basses, the kits)
+## Changes in 1.9 (forms, space, sounds, kits)
+
+The wishes Evan sent after 1.8 (arpeggio shapes from game music, a shimmer, more scales, "keeps starting with stuff
+on the tracks already that doesn't make sense"), worked out in the design doc "FMLOOP: arps, sequences and
+game-music forms", and his playtest of 1.8.
+
+**The arps and the forms**
+
+- **Three new styles** for the chords and the lead: **SHAPES** (SHOUT AND FALL, HOP, BUILD, ARROW, ARROW OPEN, WAIT,
+  BUMP, HORROR, PRELUDE, PEDAL, SEQUENCE: each knows where it is in its phrase of 1, 2 or 4 bars), **EUCLID** (HITS
+  over 2 to 16 STEPS, TURN, RATE) and **PATTERN** (a dice-rolled run of 2 to 16 steps, the MiniFreak's rule, kept as
+  places in the chord; SPICE adds rests, octave jumps and longer or shorter notes). ORDER gains **WALK** (next 50 %,
+  stay 25 %, back 25 %).
+- **FEEL and ECHO rows** (ARP held, PRESETS): GATE, SWING, MUTATE (the figure drifts by the MiniFreak's odds and comes
+  home on the DICE page's RETURN), ACCENT; and the NES echo voice, DELAY (OFF as it comes), LEVEL (0.64, the games'
+  median), PITCH, REPEATS. Measured over 156 tracks of ten NES games' music, played back from their own code.
+- **LATCH**: tap ARP while holding the lead's keys and they play on. A drum fill doubles the arps' rate for its bar.
+- **Your own arps, U1 to U8**: ARP held + SAVE keeps the arp as it plays (style, values, FEEL and ECHO rows, PATTERN's
+  run and MUTATE's figure) in the FM-1's flash for every song; they follow the built-in styles in the list, and a song
+  that uses one keeps its own copy.
+- **KEYS = CHORD** (setup page): the white keys play the scale with the sounding chord's own notes in it, and the
+  eleven black keys are moves: GRACE, SLIDE, 3RD, 6TH, OCTAVE, HOP, TRILL, FALL, ECHO, PEDAL, FLAT. Hold one, or tap it
+  twice to latch it; several add up; HOME lets them go; a loop keeps each note's moves.
+- **Ten more scales** (MAJ PENTA, MIN PENTA, BLUES, LOCRIAN, MELODIC minor, PHRYG DOM, HUNGARIAN minor, DOUBLE HARM,
+  HIRAJOSHI, IN SEN), **four more progressions** (MINOR FOUR, PEDAL RISE, SLASH WALK, GRAVITY) and **two bass lines**
+  (PEDAL, APPROACH).
+
+**The space**
+
+- **The SPACE page** (GLO a third time): a tempo echo and a room (four delay lines and two all-passes) that the four
+  parts share. Row 1 ECHO TIME, REPEATS, ROOM SIZE, SHIMMER (an octave-up voice fed back into the room); row 2 ECHO
+  TONE, WOBBLE, DUCK (the echo bows out while the band plays), ROOM TONE; rows 3 and 4 each part's echo and room
+  send, as the sound made it at 5, ROOM ONLY at the top. PRESETS turns through eight spaces, AS MADE to CLEAR ARPS.
+  The ECHO and WASH effect keys throw into the same echo and room.
+- **DICE page, HOME held**: every die back to 0 at once, the arp styles' DICE and SPICE and both MUTATEs too.
+
+**The start**
+
+- **The FM-1 starts with a new song**, so nothing plays that you did not put there. The last song is kept: HOME held
+  brings it back until you record something new.
+
+**The sounds, the basses, the kits**
+
 
 Evan's playtest of 1.8: "the bass could still use some work", "some of the parameters for sounds seem a bit lazy,
 like repeats just tossed in that don't do much", "the drum kits could use a bit more variety".
