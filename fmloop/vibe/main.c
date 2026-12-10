@@ -540,7 +540,7 @@ static void fkey(int k, int d)           /* F1-F3 the sections A-C, F4 the fill;
    song loaded) goes back to the host (vibe_param_set), compared once a frame in the value's own steps, so automation
    that plays is never answered with a rounded copy of itself. The ids are for ever: never rename one. */
 enum { P_LEVEL = 0, P_MUTE = 4, P_SELECT = 8, P_SECTION, P_SOUND, P_KNOB = P_SOUND + FL_NPART,
-       P_SPACE = P_KNOB + FL_NPART * FL_NKNOB, P_MIDI = P_SPACE + FL_NSPV, P_N };
+       P_SPACE = P_KNOB + FL_NPART * FL_NKNOB, P_MIDI = P_SPACE + FL_NSPV, P_INTEN, P_N };
 static const char *const P_ID[P_N] = {
     "mix_1_level", "mix_2_level", "mix_3_level", "mix_4_level", "mix_1_mute", "mix_2_mute", "mix_3_mute", "mix_4_mute",
     "mix_select", "section", "drums_sound", "bass_sound", "chords_sound", "lead_sound",
@@ -548,7 +548,7 @@ static const char *const P_ID[P_N] = {
     "chords_k1", "chords_k2", "chords_k3", "chords_k4", "lead_k1", "lead_k2", "lead_k3", "lead_k4",
     "space_time", "space_repeats", "space_size", "space_shimmer", "space_tone", "space_wobble", "space_duck",
     "space_room_tone", "echo_drums", "echo_bass", "echo_chords", "echo_lead", "room_drums", "room_bass", "room_chords",
-    "room_lead", "midi_out"};
+    "room_lead", "midi_out", "intensity"};
 static const char *const P_NAME[P_N] = {
     "Drums level", "Bass level", "Chords level", "Lead level", "Drums mute", "Bass mute", "Chords mute", "Lead mute",
     "Part", "Section", "Drum kit", "Bass sound", "Chords sound", "Lead sound",
@@ -557,7 +557,7 @@ static const char *const P_NAME[P_N] = {
     "Lead knob 3", "Lead knob 4",
     "Echo time", "Repeats", "Room size", "Shimmer", "Echo tone", "Wobble", "Duck", "Room tone",
     "Drums to echo", "Bass to echo", "Chords to echo", "Lead to echo", "Drums to room", "Bass to room",
-    "Chords to room", "Lead to room", "MIDI out"};
+    "Chords to room", "Lead to room", "MIDI out", "Intensity"};
 static const char *const P_GROUP[P_N] = {
     "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · MUTES", "MIX · MUTES", "MIX · MUTES",
     "MIX · MUTES", "MIX · SONG", "MIX · SONG",
@@ -567,10 +567,10 @@ static const char *const P_GROUP[P_N] = {
     "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD",
     "SPACE · ECHO", "SPACE · ECHO", "SPACE · ROOM", "SPACE · ROOM", "SPACE · ECHO", "SPACE · ECHO", "SPACE · ECHO",
     "SPACE · ROOM", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS",
-    "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "MIX · MIDI"};
+    "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "MIX · MIDI", "MIX · SONG"};
 static const vibe_card P_CARDS[] = {
     {"LEVELS", 6, "each part's level, as the MIX bars"}, {"MUTES", 3, "a part asleep"},
-    {"SONG", 3, "the part the knobs play; the section"},
+    {"SONG", 3, "the part the knobs play; the section; INTENSITY, the band from the kick alone up to all of it"},
     {"MIDI", 12, "the band as MIDI: drums on channel 10, bass 2, chords 3, lead 4; the clock and START, STOP"},
     {"DRUMS", 3, "the kit and its four knobs"}, {"BASS", 3, 0}, {"CHORDS", 3, 0}, {"LEAD", 3, 0},
     {"ECHO", 6, "the echo the four parts share"}, {"ROOM", 6, "the room, its shimmer"},
@@ -578,6 +578,7 @@ static const vibe_card P_CARDS[] = {
 static const char *const MUTEW[2] = {"PLAYS", "MUTED"};
 static const char *const SECW[FL_NSEC] = {"A", "B", "C"};
 static const char *const ONW[2] = {"OFF", "ON"};
+static const char *inten_w[FL_INTEN_MAX + 1];
 #define P_MAXSND 64
 static const char *snd_name[FL_NPART][P_MAXSND];
 static char sp_word[FL_NSPV][12][5];
@@ -602,7 +603,9 @@ static int p_now(int i)                  /* what FMLOOP has now, in the value's 
         return (int)(fl_eng_knob_now((i - P_KNOB) / FL_NKNOB, (i - P_KNOB) % FL_NKNOB) * 1000.0f + 0.5f);
     if (i < P_MIDI)
         return FL.space[i - P_SPACE];
-    return midi_on;
+    if (i == P_MIDI)
+        return midi_on;
+    return fl_seq_intensity();
 }
 static int p_steps_of(int i, float v)    /* a host value in the same steps */
 {
@@ -663,8 +666,13 @@ static void params_init(void)
             k = i - P_SPACE;
             q->max = (float)(fl_seq_space_n(k) - 1), q->steps = fl_seq_space_n(k), q->choices = sp_choice[k];
             q->def = k < FL_NSPACE ? (float)fl_eng_space_home(k) : (float)FL_SP_SEND_HOME;
-        } else
+        } else if (i == P_MIDI)
             q->max = 1.0f, q->def = 1.0f, q->steps = 2, q->choices = ONW;
+        else {                           /* INTENSITY: what each level brings in */
+            for (k = 0; k <= FL_INTEN_MAX; k++)
+                inten_w[k] = fl_seq_intensity_name(k);
+            q->max = q->def = (float)FL_INTEN_MAX, q->steps = FL_INTEN_MAX + 1, q->choices = inten_w;
+        }
     }
     vibe_params(PL, P_N);
     vibe_param_groups(P_GROUP);
@@ -674,7 +682,7 @@ static void params_init(void)
             vibe_editor_control(i, VIBE_CTL_MENU);
         else if ((i >= P_MUTE && i < P_SELECT) || i == P_MIDI)
             vibe_editor_control(i, VIBE_CTL_TOGGLE);
-        else if (i < P_MUTE)
+        else if (i < P_MUTE || i == P_INTEN)
             vibe_editor_control(i, VIBE_CTL_SLIDER);
     }
     vibe_editor_accent(C_GOLD);
@@ -696,6 +704,8 @@ static void param_apply(int i, int v)    /* the audio flow: a value from outside
         fl_eng_knob((i - P_KNOB) / FL_NKNOB, (i - P_KNOB) % FL_NKNOB, (float)v * 0.001f);
     else if (i >= P_SPACE && i < P_MIDI)
         fl_seq_set_space(i - P_SPACE, v);
+    else if (i == P_INTEN)
+        fl_seq_set_intensity(v);
 }
 static void param_in(int i, float value) /* the control flow: VIBE_EV_PARAM */
 {
@@ -739,6 +749,22 @@ static void params_out(void)             /* the control flow, once a frame: what
         vibe_param_set(i, pv[i]);
     }
 }
+/* INTENSITY (fl_seq.c): SHIFT + B, an expression pedal, the stage's strip, the DAW. ui_inten is the level the
+   controls have set; the audio flow's follows through the queue (the DAW's parameter reports it back, as any value) */
+static int ui_inten = FL_INTEN_MAX;
+static void inten_set(int v)
+{
+    v = v < 0 ? 0 : v > FL_INTEN_MAX ? FL_INTEN_MAX : v;
+    if (v == ui_inten)
+        return;
+    ui_inten = v;
+    put(Q_PARAM, P_INTEN, v);
+}
+static int inten_out(int p)              /* the part is not heard at this INTENSITY (the drums always are: the kick) */
+{
+    int lv = fl_seq_intensity();
+    return p == FL_BASS ? lv < 3 : p == FL_CHORDS ? lv < 5 : p == FL_LEAD ? lv < 6 : 0;
+}
 
 /* the screen's places (the same numbers draw and touch) */
 #define PIC_X 0
@@ -762,7 +788,9 @@ static int pad_at(int x, int y)
  * of keys (slide along them: a glissando) and the computer's keys for all of it, written under them */
 #define SG_X 744                         /* the right side: pads, keys, buttons */
 #define SG_PADY 100
-#define SG_PAD 112
+#define SG_PAD 100
+#define SG_INTY (SG_PADY + 4 * SG_PAD + 6)    /* INTENSITY under the pads: eight steps, KICK to ALL */
+#define SG_INTH 44
 #define SG_KEYY 560
 #define SG_KEYW 448
 #define SG_KEYH 120
@@ -776,6 +804,15 @@ static const int SG_BTNX[3] = {SG_X + SG_KEYW - 3 * SG_BTNW - 16, SG_X + SG_KEYW
 static int8_t st_key[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /* what each pointer holds: a key, a pad, */
 static int8_t st_pad[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /*  a button (0 PLAY, 1 REC, 2 STOP) */
 static int8_t st_btn[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static int8_t st_int[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /*  or INTENSITY's strip */
+static int stage_int_at(int x, int y, int drag)  /* the step of INTENSITY under a point (drag: anywhere along it) */
+{
+    int k;
+    if (!drag && (y < SG_INTY || y >= SG_INTY + SG_INTH || x < SG_X || x >= SG_X + SG_KEYW))
+        return -1;
+    k = (x - SG_X) * (FL_INTEN_MAX + 1) / SG_KEYW;
+    return k < 0 ? 0 : k > FL_INTEN_MAX ? FL_INTEN_MAX : k;
+}
 static int stage_key_at(int x, int y)    /* the note under a point of the stage's keys, -1 none (black keys lie on top) */
 {
     static const int8_t WH[7] = {0, 2, 4, 5, 7, 9, 11};
@@ -826,6 +863,9 @@ static void stage_touch(const vibe_event *e)
         } else if ((n = stage_btn_at(x, y)) >= 0) {
             st_btn[f] = (int8_t)n;
             stage_btn(n, 1);
+        } else if ((n = stage_int_at(x, y, 0)) >= 0) {
+            st_int[f] = 1;
+            inten_set(n);
         } else {
             if (x < 3 * FL_VIEW_W)       /* a creature on the picture */
                 n = pad_at(x / 3, y / 3);
@@ -836,6 +876,8 @@ static void stage_touch(const vibe_event *e)
                 pad(n, 1);
             }
         }
+    } else if (e->id == VIBE_STAGE_MOVE && st_int[f] >= 0) {     /* along INTENSITY's strip */
+        inten_set(stage_int_at(x, y, 1));
     } else if (e->id == VIBE_STAGE_MOVE && st_key[f] >= 0) {     /* along the keys: the next one */
         n = stage_key_at(x, y);
         if (n >= 0 && n != st_key[f]) {
@@ -852,7 +894,7 @@ static void stage_touch(const vibe_event *e)
                 pad(st_pad[a], 0);
             if (st_btn[a] >= 0)
                 stage_btn(st_btn[a], 0);
-            st_key[a] = st_pad[a] = st_btn[a] = -1;
+            st_key[a] = st_pad[a] = st_btn[a] = st_int[a] = -1;
         }
     }
 }
@@ -907,6 +949,8 @@ void vibe_on_event(const vibe_event *e)
             }
         } else if (k <= VE_4)
             put(Q_TURN, FL_E_K1 + k, c);
+        else if (k == VE_B && shift)     /* SHIFT + B: INTENSITY (SHIFT + DATA is the SDK's: the soft keys) */
+            inten_set(ui_inten + c);
         else if (k == VE_B)
             put(Q_TURN, FL_E_PRESET, c);
         else if (k == VE_DATA)
@@ -955,9 +999,12 @@ void vibe_on_event(const vibe_event *e)
             break;
         }
         break;
-    case VIBE_EV_PEDAL:                  /* the switch is REC: tap to loop, hold to take the last layer back */
+    case VIBE_EV_PEDAL:                  /* the switch is REC: tap to loop, hold to take the last layer back; an
+                                            expression pedal is INTENSITY, heel the kick alone, toe all of it */
         if (e->id == VIBE_PEDAL_SWITCH)
             btn(FL_B_REC, e->down);
+        else if (e->id == VIBE_PEDAL_EXPR)
+            inten_set((int)(vd_clamp(e->value, 0.0f, 1.0f) * (float)FL_INTEN_MAX + 0.5f));
         break;
     case VIBE_EV_TOUCH: {
         int x = VIBE_TOUCH_X(e), y = VIBE_TOUCH_Y(e);
@@ -1058,9 +1105,9 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "PAD + ENC 1-4", "its values; 4: lock",
     "ENC 1-4", "the part's values",
     "A / B", "part / its sound",
-    "SHIFT + A", "the tempo",
+    "SHIFT + A / B", "tempo / intensity",
     "DATA", "chord progression",
-    "REC", "loop; held: undo",
+    "REC, PEDAL", "loop; held: undo",
     "F1 F2 F3", "sections A B C",
     "F4 / F5", "a fill / mute",
     "SHIFT + F1-F4", "the four parts",
@@ -1081,7 +1128,7 @@ static void lights(void)
     uint32_t held = FL.fx_held | FL.fx_latch;
     for (p = 0; p < 16; p++) {
         if (p < 4) {
-            float lv = FL.tr[p].mute ? 0.06f : p == FL.part ? 1.0f : fl_seq_stage(p) ? 0.4f : 0.15f;
+            float lv = FL.tr[p].mute || inten_out(p) ? 0.06f : p == FL.part ? 1.0f : fl_seq_stage(p) ? 0.4f : 0.15f;
             if (FL.tr[p].rec) lv = (FL.now_ms >> 7 & 1u) ? 1.0f : 0.3f;
             vibe_led_pad(p, FL.tr[p].rec ? 0xFF3040u : rgb(PARTCOL[p]), lv);
         } else {
@@ -1150,13 +1197,13 @@ static void draw_pads(int x0, int y0, int w, int h, int big)
         int x = x0 + p % 4 * w, y = y0 + p / 4 * h;
         if (p < 4) {
             uint32_t c = rgb(PARTCOL[p]);
-            int on = p == FL.part, mute = FL.tr[p].mute;
-            vg_round(x + 1, y + 1, w - 2, h - 2, 5, on ? c : vg_mix(C_BG2, c, mute ? 0.12f : 0.3f));
+            int on = p == FL.part, mute = FL.tr[p].mute, out = inten_out(p);
+            vg_round(x + 1, y + 1, w - 2, h - 2, 5, on ? c : vg_mix(C_BG2, c, mute || out ? 0.12f : 0.3f));
             if (FL.tr[p].rec)
                 vg_frame(x + 1, y + 1, w - 2, h - 2, 2, C_RED);
-            vg_text(PART[p], x + w / 2, y + h / 2 - vg_font_height(big ? VG_BIG : VG_BOLD) / 2 - (big ? 8 : 0), big ? VG_BIG : VG_BOLD, on ? C_INK : mute ? C_DIM : C_TEXT, VG_CENTER);
+            vg_text(PART[p], x + w / 2, y + h / 2 - vg_font_height(big ? VG_BIG : VG_BOLD) / 2 - (big ? 8 : 0), big ? VG_BIG : VG_BOLD, on ? C_INK : mute || out ? C_DIM : C_TEXT, VG_CENTER);
             if (big)
-                vg_text(mute ? "MUTED" : fl_seq_stage(p) ? "LOOP" : FL.tr[p].style ? fl_seq_style_name(p) : "EGG",
+                vg_text(mute ? "MUTED" : out ? "QUIET" : fl_seq_stage(p) ? "LOOP" : FL.tr[p].style ? fl_seq_style_name(p) : "EGG",
                         x + w / 2, y + h / 2 + 16, VG_SMALL, on ? C_INK : C_DIM, VG_CENTER);  /* (no loop but a style:
                                                                                                   what plays) */
         } else {
@@ -1311,6 +1358,36 @@ static void draw_fkeys(void)
     }
 }
 
+/* INTENSITY as eight steps, KICK to ALL: lit up to the level, the level itself gold */
+static void draw_inten(int x, int y, int w, int h)
+{
+    int k, lv = fl_seq_intensity(), sw = w / (FL_INTEN_MAX + 1);
+    int f = vg_text_width("BASSLINE", VG_BOLD) <= sw - 6 ? VG_BOLD : VG_SMALL;
+    for (k = 0; k <= FL_INTEN_MAX; k++) {
+        uint32_t c = k == lv ? C_GOLD : k < lv ? vg_mix(C_BG2, C_GOLD, 0.42f) : C_BG2;
+        vg_round(x + k * sw + 1, y, sw - 2, h, 6, c);
+        vg_text(fl_seq_intensity_name(k), x + k * sw + sw / 2, y + (h - vg_font_height(f)) / 2, f,
+                k <= lv ? C_INK : C_DIM, VG_CENTER);
+    }
+}
+static const char *const INTEN_SAY[FL_INTEN_MAX + 1] = {"the kick alone", "+ snare, clap, rim", "+ hats, shaker",
+                                                        "+ the bass on the beat", "+ all of the bass", "+ the chords",
+                                                        "+ the lead", "all of it"};
+static int inten_seen = FL_INTEN_MAX, inten_pop;
+static uint32_t inten_t;
+static void draw_inten_pop(void)         /* the screen: a moment after INTENSITY moves, over the pads */
+{
+    int b, x = PADS_X + 8;
+    vg_round(x, 56, 224, 116, 8, C_BG2);
+    vg_frame(x, 56, 224, 116, 2, C_GOLD);
+    vg_text("INTENSITY", x + 112, 62, VG_SMALL, C_DIM, VG_CENTER);
+    vg_text(fl_seq_intensity_name(inten_seen), x + 112, 76, VG_BIG, C_GOLD, VG_CENTER);
+    for (b = 0; b <= FL_INTEN_MAX; b++)
+        vg_rect(x + 16 + b * 24, 108, 20, 12, b <= inten_seen ? C_GOLD : C_LINE);
+    vg_text(INTEN_SAY[inten_seen], x + 112, 128, VG_SMALL, C_TEXT, VG_CENTER);
+    vg_text("SHIFT + B", x + 112, 148, VG_SMALL, C_DIM, VG_CENTER);
+}
+
 /* the TAPE in the corner: what it does now, where it is in its loop, what comes in */
 static void draw_tape(int x, int y, int w, int h)
 {
@@ -1332,9 +1409,17 @@ void vibe_on_draw(uint16_t *fb)
 {
     uint32_t ms = __atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE);
     int b;
-    if (q_empty())
+    if (q_empty()) {
         ui_part = FL.part;
+        ui_inten = fl_seq_intensity();
+    }
     params_out();
+    if (fl_seq_intensity() != inten_seen) {     /* INTENSITY moved (a knob, the pedal, the stage, the DAW): shown */
+        inten_seen = fl_seq_intensity();
+        inten_t = ms;
+        inten_pop = 1;
+    } else if (inten_pop && ms - inten_t > 1600u)
+        inten_pop = 0;
     if (k3_down && !k3_fired && !k3_turned && ms - k3_t0 >= 1000u) {
         k3_fired = 1;                    /* K3 held a second: the TAPE wiped */
         put(Q_TAPE, TAPE_WIPE, 0);
@@ -1370,6 +1455,11 @@ void vibe_on_draw(uint16_t *fb)
     draw_tape(392, 3, 84, 31);
     draw_pads(PADS_X, PADS_Y, TILE_W, TILE_H, 0);
     draw_keys(PADS_X, KEYS_Y, 240, 38);
+    if (inten_seen < FL_INTEN_MAX)       /* the band thinned: a small meter beside the part's name */
+        for (b = 0; b <= FL_INTEN_MAX; b++)
+            vg_rect(298 + b * 11, 6, 9, 7, b <= inten_seen ? C_GOLD : C_LINE);
+    if (inten_pop)
+        draw_inten_pop();
     vf_begin();
     draw_values();
     for (b = 0; b < 4; b++)
@@ -1408,6 +1498,7 @@ void vibe_on_stage(uint16_t *fbs, int w, int h)
     }
     draw_tape(SG_X, SG_TAPEY, SG_TAPEW, SG_TAPEH);
     draw_pads(SG_X, SG_PADY, SG_PAD, SG_PAD, 1);
+    draw_inten(SG_X, SG_INTY, SG_KEYW, SG_INTH);
     draw_keys(SG_X, SG_KEYY, SG_KEYW, SG_KEYH);
     f = vg_text_width(KEYS, VG_BIG) <= SG_KEYW ? VG_BIG : VG_MED;
     vg_text(KEYS, SG_X + SG_KEYW / 2, SG_KEYY + SG_KEYH + 10, f, C_DIM, VG_CENTER);

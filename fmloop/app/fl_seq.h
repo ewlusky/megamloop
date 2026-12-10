@@ -233,6 +233,12 @@ const uint8_t *fl_seq_row_vals(int part, int row);  /* the FEEL or ECHO row the 
 void fl_seq_set_level(int p, int v);
 void fl_seq_set_mute(int p, int on);
 void fl_seq_set_space(int k, int v);
+/* (VIBE 2.6.0) INTENSITY: the band from the kick alone (0) up to all of it (FL_INTEN_MAX), layer by layer, as the loops
+ * and the band play. Only the VIBE FM edition has it: fl_seq.c defines these when FL_VIBE is defined */
+#define FL_INTEN_MAX 7
+void fl_seq_set_intensity(int v);
+int fl_seq_intensity(void);
+const char *fl_seq_intensity_name(int v);           /* what the level brings in: "KICK" .. "ALL" */
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
