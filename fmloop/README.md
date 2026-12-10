@@ -61,8 +61,8 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-**On the VIBE FM:** FMLOOP 2.5.1, the same band (all of 1.9) with a TAPE that loops IN 1, is in
-[vibe/](vibe/README.md).
+**On the VIBE FM:** FMLOOP 2.6.0, the same band (all of 1.9) with a TAPE that loops IN 1 and INTENSITY (one control
+that builds the band up from the kick alone), is in [vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
