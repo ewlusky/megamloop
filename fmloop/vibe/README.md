@@ -8,12 +8,12 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.5.1 (2.5.0 is the release).** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on
+**Status: version 2.5.1.** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
 [VIBE FM Playground](https://play.thefirmwarehub.com/). There is no VIBE Box to try it on yet.
 
-**2.5.1** (not yet released) changes no sound: what it plays is 2.5.0's, sample for sample. In a DAW whose bar is 5,
+**New in 2.5.1** (released 10 December 2026) changes no sound: what it plays is 2.5.0's, sample for sample. In a DAW whose bar is 5,
 7 or 9 eighths long while FMLOOP's METER is another, the song no longer skips half a beat at each of the DAW's bar
 lines: FMLOOP stays on the DAW's beats, as "In a DAW" below says. And a host at a sample rate under 5.6 kHz (none is
 known) no longer stops the audio.
