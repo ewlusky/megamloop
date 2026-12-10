@@ -1,6 +1,5 @@
 {
   "what": "A chip band in a loop pedal. Press PLAY and the band starts: play the lead over it, press REC and it loops. Drums, bass, chords and lead are pixel creatures, lit keys fit the chord, the band improvises on your loops, sections A B C have fills, IN 1 loops a guitar. No pads needed.",
-  "displayname": "FMLOOP",
   "author": "Evan",
   "kinds": [
     "groove"
