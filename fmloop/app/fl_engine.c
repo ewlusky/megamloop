@@ -706,6 +706,10 @@ static uint32_t serial;
 static float tempo_bpm = 120.0f;
 static float beat_pos, beat_inc;         /* the clock, in beats, and its step a sample */
 static float bus[FL_NPART][CH];
+/* the FM-1's second core (fl_eng_cores): it makes the chords' voices and the room while the first core makes the rest */
+static int (*cpu2_kick)(void (*fn)(uint32_t));
+static int (*cpu2_join)(void);
+static volatile int vcap = NV;          /* the synth voices allowed to sound at once (fl_eng_voice_cap) */
 /* W_OPN: how far each of the chip's 64 envelope rates moves in a chunk. The chip steps its envelopes 17,756 times a
  * second (its 53,267 Hz rate over three), in 1024 steps of 3/32 dB down to 96 dB; rate r = 4q + s moves (4 + s) x 2^(q-14)
  * steps a tick. A decay adds that; an attack takes away a sixteenth of what is left each step, so it falls as a curve.
@@ -738,6 +742,9 @@ static float echo_x, echo_x2, echo_d;   /* the last two samples in, the last out
 static float rv0[RV0], rv1[RV1], rv2[RV2], rv3[RV3], ap0[AP0], ap1[AP1];
 static uint32_t rvi0, rvi1, rvi2, rvi3, api0, api1;
 static float rvd0, rvd1, rvd2, rvd3;
+/* (2.0) what goes into the room, made a chunk ago, and what came out of it this chunk: the room runs a chunk behind
+ * (0.7 ms, a reverb's pre-delay), so the second core can make it while the first makes this chunk's music */
+static float rv_in[CH], rv_out_l[CH], rv_out_r[CH];
 /* SPACE (the page after DICE): what the echo and the room are when no punch-in throws into them, for the song. The
  * echo's time, repeats and tone; WOBBLE, a tape machine's slow drift on its time (two slow sines, so it never quite
  * repeats); DUCK, the echo dipping while the lead plays and swelling in the gaps (an envelope follower on the lead).
@@ -1296,6 +1303,7 @@ void fl_eng_init(void)
     memset(tape, 0, sizeof tape);
     memset(rv0, 0, sizeof rv0); memset(rv1, 0, sizeof rv1); memset(rv2, 0, sizeof rv2); memset(rv3, 0, sizeof rv3);
     memset(ap0, 0, sizeof ap0); memset(ap1, 0, sizeof ap1);
+    memset(rv_in, 0, sizeof rv_in); memset(rv_out_l, 0, sizeof rv_out_l); memset(rv_out_r, 0, sizeof rv_out_r);
     memset(cho_buf, 0, sizeof cho_buf);
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
     echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
@@ -1381,6 +1389,40 @@ static void voice_release(fl_voice *v, int fast)
             v->fast = 1;
     }
 }
+/* the voice cap: one voice cut short (quickly let go) to make room, the oldest let go first, else the oldest held
+ * (of part `own` first, -1 any). 1 when one was */
+static int voice_shed(int own)
+{
+    int i, best = -1, pass;
+    uint32_t oldest = 0xFFFFFFFFu;
+    for (i = 0; i < NV; i++)
+        if (V[i].on == 2 && !V[i].fast && V[i].serial < oldest) {
+            oldest = V[i].serial;
+            best = i;
+        }
+    for (pass = own >= 0 ? 0 : 1; best < 0 && pass < 2; pass++)
+        for (i = 0; i < NV; i++)
+            if (V[i].on == 1 && (pass || V[i].part == own) && V[i].serial < oldest) {
+                oldest = V[i].serial;
+                best = i;
+            }
+    if (best < 0)
+        return 0;
+    if (V[best].on == 1)
+        voice_release(&V[best], 1);
+    else
+        V[best].fast = 1;
+    return 1;
+}
+static int voices_live(void)            /* the synth voices sounding that are not being cut short */
+{
+    int i, n = 0;
+    for (i = 0; i < NV; i++)
+        n += V[i].on && !V[i].fast;
+    return n;
+}
+void fl_eng_voice_cap(int n) { vcap = n < FL_VOICE_CAP_MIN ? FL_VOICE_CAP_MIN : n > NV ? NV : n; }
+int fl_eng_voice_cap_now(void) { return vcap; }
 #ifdef FL_DEBUG
 void (*fl_eng_heard)(int what, int a, int b);    /* a test's ear: 0 a note (part, note), 1 a drum, 2 a click (accented) */
 #define HEARD(w, a, b) do { if (fl_eng_heard) fl_eng_heard(w, a, b); } while (0)
@@ -1426,6 +1468,8 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     for (i = pp->first; i < pp->first + pp->cap; i++)      /* the same note again from the same player: that voice */
         if (V[i].on == 1 && V[i].note == note && V[i].src == src)
             voice_release(&V[i], 1);
+    if (vcap < NV && voices_live() >= vcap)
+        voice_shed(part);                /* (the voice cap: room made first) */
     for (i = pp->first; i < pp->first + pp->cap; i++) {
         if (!V[i].on) {
             best = i;
@@ -3276,10 +3320,94 @@ static void fx_chain(float *l, float *r)
 #ifdef FL_VIBE
 void fl_vibe_tape(float *l, float *r, float *verb_in, int n);
 #endif
+/* the room's loop, a chunk: rv_in through it into rv_out_l and rv_out_r (chunk() sets its size, tone and shimmer) */
+static void room_run(void)
+{
+    int i;
+    for (i = 0; i < CH; i++) {
+        float x = rv_in[i] + sh_now * sh_out, y, a, b2, c, d2, s;
+        y = ap0[api0];                                   /* two all-passes smear the input */
+        s = x + 0.6f * y;
+        ap0[api0] = s;
+        x = y - 0.6f * s;
+        if (++api0 >= AP0) api0 = 0;
+        y = ap1[api1];
+        s = x + 0.6f * y;
+        ap1[api1] = s;
+        x = y - 0.6f * s;
+        if (++api1 >= AP1) api1 = 0;
+        a = rv0[rvi0]; b2 = rv1[rvi1]; c = rv2[rvi2]; d2 = rv3[rvi3];
+        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
+        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
+        a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
+        s = 0.5f * (a + b2 + c + d2);
+        rv0[rvi0] = x + fx.rv_fb * (a - s);
+        rv1[rvi1] = x + fx.rv_fb * (b2 - s);
+        rv2[rvi2] = x + fx.rv_fb * (c - s);
+        rv3[rvi3] = x + fx.rv_fb * (d2 - s);
+        if (++rvi0 >= RV0) rvi0 = 0;
+        if (++rvi1 >= RV1) rvi1 = 0;
+        if (++rvi2 >= RV2) rvi2 = 0;
+        if (++rvi3 >= RV3) rvi3 = 0;
+        rv_out_l[i] = 0.7f * (a + c);
+        rv_out_r[i] = 0.7f * (b2 + d2);
+        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
+            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
+            int32_t k1, k2;
+            if (dd >= SH_D)
+                dd -= SH_D;
+            if (fl_abs(q) > sh_pk)
+                sh_pk = fl_abs(q);
+            sh_buf[sh_w] = to16(sh_fg * q);
+            p1 = (float)sh_w - d1;
+            p2 = (float)sh_w - dd;
+            if (p1 < 0.0f) p1 += (float)SH_N;
+            if (p2 < 0.0f) p2 += (float)SH_N;
+            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
+            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
+            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
+            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
+            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D) - 1.0f);  /* (each head silent where it jumps) */
+            sh_lp += 0.45f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);  /* (above 4 kHz: away) */
+            sh_hp += 0.02f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
+            sh_out = sh_lp - sh_hp;
+            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
+            sh_w = (sh_w + 1u) & (SH_N - 1u);
+            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
+            if (sh_ph < 0.0f)
+                sh_ph += SH_D;
+        } else
+            sh_out = 0.0f;
+    }
+    if (fl_abs(rvd0) < 1e-12f) rvd0 = 0.0f;
+    if (fl_abs(rvd1) < 1e-12f) rvd1 = 0.0f;
+    if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
+    if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
+}
+
+/* the second core's share of a chunk (fl_eng_cores): the chords' voices into their bus, and the room. It writes only
+ * those voices, their bus, the room's own state and P[FL_CHORDS].last_at (a gate let go); it reads what the first
+ * core set before handing it over, and nothing the first core writes meanwhile */
+static void chunk2(uint32_t arg)
+{
+    int i, e = P[FL_CHORDS].first + P[FL_CHORDS].cap;
+    (void)arg;
+    for (i = P[FL_CHORDS].first; i < e; i++)
+        if (V[i].on)
+            voice_run(&V[i]);
+    room_run();
+}
+
+void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void))
+{
+    cpu2_kick = kick && join ? kick : 0;
+    cpu2_join = kick && join ? join : 0;
+}
+
 static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
-    int i, p;
+    int i, p, on2, c0 = P[FL_CHORDS].first, c1 = c0 + P[FL_CHORDS].cap;
     now_chunk++;
     for (p = 0; p < FL_NPART; p++) {
         fl_part *pp = &P[p];
@@ -3306,19 +3434,24 @@ static void chunk(float *l, float *r)
         } else
             pp->wpm = pp->wam = 0.0f;
     }
-    for (i = 0; i < ND; i++)
+    if (vcap < NV && voices_live() > vcap)
+        voice_shed(-1);                  /* (the cap came down: one a chunk cut short until it holds) */
+    voices_busy = 0;
+    for (i = 0; i < NV; i++)
+        voices_busy += V[i].on != 0;
+    on2 = cpu2_kick && cpu2_kick(chunk2);   /* the chords' voices and the room on the second core, */
+    for (i = 0; i < ND; i++)            /* the drums, the bass and the lead here */
         if (DV[i].on) {
             if (DV[i].s)
                 samp_run(&DV[i]);
             else
                 drum_run(&DV[i]);
         }
-    voices_busy = 0;
     for (i = 0; i < NV; i++)
-        voices_busy += V[i].on != 0;
-    for (i = 0; i < NV; i++)
-        if (V[i].on)
+        if (V[i].on && (i < c0 || i >= c1))
             voice_run(&V[i]);
+    if (!on2 || cpu2_join() != 0)
+        chunk2(0);                       /* (one core, or it dropped the job: here) */
     for (i = 0; i < CH; i++) {
         l[i] = r[i] = 0.0f;
         verb_in[i] = 1e-18f;
@@ -3591,65 +3724,11 @@ static void chunk(float *l, float *r)
         if (fx.wash < 0.0005f)
             fx.wash = 0.0f;
     }
-    for (i = 0; i < CH; i++) {
-        float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]) + sh_now * sh_out, y, a, b2, c, d2, s;
-        y = ap0[api0];                                   /* two all-passes smear the input */
-        s = x + 0.6f * y;
-        ap0[api0] = s;
-        x = y - 0.6f * s;
-        if (++api0 >= AP0) api0 = 0;
-        y = ap1[api1];
-        s = x + 0.6f * y;
-        ap1[api1] = s;
-        x = y - 0.6f * s;
-        if (++api1 >= AP1) api1 = 0;
-        a = rv0[rvi0]; b2 = rv1[rvi1]; c = rv2[rvi2]; d2 = rv3[rvi3];
-        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
-        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
-        a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
-        s = 0.5f * (a + b2 + c + d2);
-        rv0[rvi0] = x + fx.rv_fb * (a - s);
-        rv1[rvi1] = x + fx.rv_fb * (b2 - s);
-        rv2[rvi2] = x + fx.rv_fb * (c - s);
-        rv3[rvi3] = x + fx.rv_fb * (d2 - s);
-        if (++rvi0 >= RV0) rvi0 = 0;
-        if (++rvi1 >= RV1) rvi1 = 0;
-        if (++rvi2 >= RV2) rvi2 = 0;
-        if (++rvi3 >= RV3) rvi3 = 0;
-        l[i] += 0.7f * (a + c);
-        r[i] += 0.7f * (b2 + d2);
-        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
-            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
-            int32_t k1, k2;
-            if (dd >= SH_D)
-                dd -= SH_D;
-            if (fl_abs(q) > sh_pk)
-                sh_pk = fl_abs(q);
-            sh_buf[sh_w] = to16(sh_fg * q);
-            p1 = (float)sh_w - d1;
-            p2 = (float)sh_w - dd;
-            if (p1 < 0.0f) p1 += (float)SH_N;
-            if (p2 < 0.0f) p2 += (float)SH_N;
-            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
-            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
-            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
-            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
-            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D) - 1.0f);  /* (each head silent where it jumps) */
-            sh_lp += 0.45f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);  /* (above 4 kHz: away) */
-            sh_hp += 0.02f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
-            sh_out = sh_lp - sh_hp;
-            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
-            sh_w = (sh_w + 1u) & (SH_N - 1u);
-            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
-            if (sh_ph < 0.0f)
-                sh_ph += SH_D;
-        } else
-            sh_out = 0.0f;
+    for (i = 0; i < CH; i++) {         /* (2.0) the room takes this chunk and gives the one before's */
+        rv_in[i] = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]);
+        l[i] += rv_out_l[i];
+        r[i] += rv_out_r[i];
     }
-    if (fl_abs(rvd0) < 1e-12f) rvd0 = 0.0f;
-    if (fl_abs(rvd1) < 1e-12f) rvd1 = 0.0f;
-    if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
-    if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
 
     /* the punch-in effects: those of the tape, then the rest */
     fx_tape(l, r);

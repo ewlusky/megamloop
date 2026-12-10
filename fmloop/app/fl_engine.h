@@ -97,6 +97,17 @@ const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */
+/* (FM-1 2.0) The FM-1's second core. kick hands it fn(0) and returns 1, or 0 when it cannot take it; join waits for it
+ * and returns 0, or -1 when it dropped the job. In each chunk the second core makes the chords' voices and the room
+ * while the first makes the rest; without the two (the VIBE edition, the PC's tests) the first makes it all, the same
+ * sound. */
+void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void));
+/* (FM-1 2.0) the synth voices allowed to sound at once (FL_VOICE_CAP_MIN .. fl_eng_nvoice()): past it a new note first
+ * cuts the oldest let-go voice short (else the oldest held, its own part's first); lowered by the app when a block
+ * runs late, raised again when there is room */
+#define FL_VOICE_CAP_MIN 8
+void fl_eng_voice_cap(int n);
+int fl_eng_voice_cap_now(void);
 /* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the
  * loudest of the last block, let go over a few (the app writes the flash only when it has been under 0.001) */
 float fl_eng_loud(void);

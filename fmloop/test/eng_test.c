@@ -213,6 +213,25 @@ static double db(double x) { return x > 1e-9 ? 20.0 * log10(x) : -180.0; }
 /* the effects' tune: drums, a bass line, chords and a lead at 120, sixteen steps a bar; effect fx (or none: -1) is
  * on from bar `from` up to bar `to`. tune_par: its three values for that time; tune_turn: its values are turned,
  * each through all its places, while it is on */
+/* (2.0) a stand-in second core: 1 does the job the moment it is handed over (before the first core's share), 2 when it
+ * is waited for (after), 3 drops it (the fallback does it), 4 never takes it */
+static void (*t2_job)(uint32_t);
+static int t2_mode;
+static int t2_kick(void (*fn)(uint32_t))
+{
+    if (t2_mode == 4)
+        return 0;
+    if (t2_mode == 1)
+        fn(0);
+    t2_job = fn;
+    return 1;
+}
+static int t2_join(void)
+{
+    if (t2_mode == 2)
+        t2_job(0);
+    return t2_mode == 3 ? -1 : 0;
+}
 static const int *tune_par;
 static int tune_turn, tune_pad;          /* tune_pad: held chords and a bass alone, so that a click stands out */
 static int tune_all;                     /* every effect that can be on with others comes on with the one given */
@@ -921,6 +940,42 @@ int main(int argc, char **argv)
         printf("the room after ten seconds played as loud as it goes: under -60 dBFS within %.1f s at any SIZE and SHIMMER, "
                "%.1f s with WASH locked at its biggest (%.1f s without SHIMMER)\n", worst_space, worst, plain);
         check(worst_space <= 10.0, "seconds until SPACE's biggest room with SHIMMER is under -60 dBFS", "the room", worst_space, 10.0);
+    }
+
+    /* ---- (2.0) two cores: the chords' voices and the room on the second core sound the same whichever core is first,
+     * dropped or not taken; and the voice cap holds ---- */
+    {
+        static int32_t one[FL_SR * 9 * 2];
+        int n1 = 0, m, bad = 0, live;
+        for (m = 0; m <= 4; m++) {
+            int n;
+            t2_mode = m;
+            fl_eng_cores(m ? t2_kick : 0, m ? t2_join : 0);
+            tune_all = 1;
+            n = tune(buf, 4, FL_FX_WASH, 1, 3);
+            tune_all = 0;
+            if (!m) {
+                n1 = n;
+                memcpy(one, buf, sizeof(int32_t) * 2 * (size_t)n);
+            } else if (n != n1 || memcmp(one, buf, sizeof(int32_t) * 2 * (size_t)n))
+                bad++;
+        }
+        fl_eng_cores(0, 0);
+        check(!bad, "renders that differ from one core's", "two cores", bad, 0);
+        fl_eng_init();
+        fl_eng_voice_cap(FL_VOICE_CAP_MIN);
+        for (k = 0; k < 10; k++)
+            fl_eng_note_on(FL_CHORDS, 48 + k * 2, 0.8f, 0, 0);
+        for (k = 0; k < 6; k++)
+            fl_eng_note_on(FL_LEAD, 60 + k * 3, 0.8f, k & 3, 0);
+        render(buf, FL_SR / 10);
+        live = fl_eng_voices();
+        check(live <= FL_VOICE_CAP_MIN, "voices sounding with the cap at its least", "voice cap", live, FL_VOICE_CAP_MIN);
+        for (k = 0; k < 6; k++)          /* the lead's newest notes are what is held */
+            fl_eng_note_off(FL_LEAD, 60 + k * 3, k & 3);
+        fl_eng_voice_cap(fl_eng_nvoice());
+        printf("two cores: the same sound whichever core is first, dropped or not taken; %d voices under the least cap\n",
+               live);
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
