@@ -279,11 +279,23 @@ static void midi_block(int frames)       /* the end of a block: what falls in it
     }
     hf = end;
 }
+static void used(void)                   /* what no output needs any more is let go */
+{
+    int d = (int)bpos - (pass ? 0 : 15), n;
+    if (d > 0) {
+        for (n = 0; n + d < bn; n++) {
+            bl[n] = bl[n + d];
+            br[n] = br[n + d];
+        }
+        bn -= d;
+        bpos -= d;
+    }
+}
 static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
 static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 {
-    int n, d;
+    int n;
     float mon = TP.mon * TP.mon;
     {                                    /* a DAW or a MIDI clock leads: its tempo, start and stop, bar lines. Its place is
                                             this block's first frame; the player's next step plays the engine's frames
@@ -292,11 +304,20 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         if (tp && tp->has) {
             double ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR, q = tp->beat + ahead * (double)tp->bpm / 60.0;
             double bar = tp->sig_den > 0 ? (double)tp->sig_num * 4.0 / (double)tp->sig_den : 4.0, in, t;
-            in = q - (tp->bar_start <= q ? tp->bar_start : 0.0);
-            t = in * FL_PPQ;
-            t -= (double)(long long)(t / (bar * FL_PPQ)) * bar * FL_PPQ;     /* (a bar line passed since) */
-            if (t < 0.0)
-                t += bar * FL_PPQ;
+            if ((int32_t)(bar * FL_PPQ + 0.5) == FL.bar) {
+                in = q - (tp->bar_start <= q ? tp->bar_start : 0.0);
+                t = in * FL_PPQ;
+                t -= (double)(long long)(t / (bar * FL_PPQ)) * bar * FL_PPQ;     /* (a bar line passed since) */
+                if (t < 0.0)
+                    t += bar * FL_PPQ;
+            } else {                     /* another meter: the host's beats are followed, counted from its song's start,
+                                            not from its bar line (a bar of 5, 7 or 9 eighths ends on half a beat: counted
+                                            from each line, the beat turned round at every bar and the song jumped) */
+                t = q * FL_PPQ;
+                t -= (double)(long long)(t / FL_PPQ) * FL_PPQ;
+                if (t < 0.0)
+                    t += FL_PPQ;
+            }
             fl_seq_follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
         } else
             fl_seq_follow(ev_play, ev_bpm, -1, 0);
@@ -331,17 +352,13 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         out_l[n] = lim(l);
         out_r[n] = lim(r);
         bpos += bstep;
+        if (bpos > (double)(RN - 128))   /* (a host far below 44.1 kHz in long blocks: the engine's frames of one block
+                                            do not fit the buffer, so what is used is let go within it. Below 5.6 kHz
+                                            the wait above never ended) */
+            used();
     }
     midi_block(frames);
-    d = (int)bpos - (pass ? 0 : 15);     /* what no output needs any more */
-    if (d > 0) {
-        for (n = 0; n + d < bn; n++) {
-            bl[n] = bl[n + d];
-            br[n] = br[n + d];
-        }
-        bn -= d;
-        bpos -= d;
-    }
+    used();
 }
 
 /* ================================================================== the song (control flow) === */
