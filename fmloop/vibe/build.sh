@@ -38,4 +38,10 @@ if [ "$2" = check ]; then
         ASAN_OPTIONS=detect_leaks=0 "$HERE/out/vibe/host_test" $c
     done
     echo "host: all passed"
+    # INTENSITY as a host plays it: the levels, the hands, the DAW, the pedal, the stage (test/vibe_inten_test.c)
+    ${CC:-cc} -std=gnu99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DFL_DEBUG \
+        -I"$SDK/sdk/include" -I"$SDK/sdk/src" -I"$S" -o "$HERE/out/vibe/inten_test" \
+        "$HERE/test/vibe_inten_test.c" "$S/main.c" "$S/tape.c" "$S/fl_engine.c" "$S/fl_music.c" "$S/fl_seq.c" \
+        "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
+    ASAN_OPTIONS=detect_leaks=0 "$HERE/out/vibe/inten_test"
 fi
