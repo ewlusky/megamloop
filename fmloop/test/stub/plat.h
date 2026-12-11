@@ -71,6 +71,23 @@ extern uint32_t st_cpu_pct, st_t24;     /* the load the platform reports; the fr
 #define PLAT_TICKS_PER_US 24u
 static inline uint32_t plat_cpu_pct(void) { return st_cpu_pct; }
 static inline uint32_t plat_xruns(void) { return 0; }
+/* the second core, as fm1-base's host simulator has it: a job runs the moment it is handed over (st_cpu2 0: none) */
+extern int st_cpu2;
+static inline int plat_cpu2_set(int on) { return on && st_cpu2 ? 0 : -1; }
+static inline int plat_cpu2_on(void) { return st_cpu2; }
+static inline int plat_cpu2_run(void (*fn)(uint32_t), uint32_t arg)
+{
+    if (!st_cpu2)
+        return 0;
+    fn(arg);
+    return 1;
+}
+static inline int plat_cpu2_wait(void) { return 0; }
+extern int st_jack;                      /* plat_headphones: 1 headphones in, 0 nothing (the speaker), -1 not read yet */
+static inline int plat_headphones(void) { return st_jack; }
+static inline int plat_cpu2_gave_up(void) { return 0; }
+static inline uint32_t plat_cpu2_bad(void) { return 0; }
+static inline uint32_t plat_cpu2_stack(void) { return st_cpu2 ? 1024u : 0u; }
 static inline uint32_t plat_ticks24(void) { return st_t24 += 24u * 700u; }   /* (every read 700 us after the one before) */
 static inline void lcd_sync(void) {}
 static inline void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) { (void)x, (void)y, (void)w, (void)h, (void)c; }
