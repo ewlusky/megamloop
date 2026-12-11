@@ -9,14 +9,14 @@ with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-i
 
 | Edition | Where | Manual |
 | --- | --- | --- |
-| **VIBE FM** 2.0.0, with the TAPE: a loop of a guitar or a voice from IN 1 | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
-| **FM-1** 1.4.1 (native, on fm1-base) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
+| **VIBE FM** 2.7.0, with the TAPE (a loop of a guitar or a voice from IN 1) and INTENSITY | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
+| **FM-1** 2.0 (native, on fm1-base, both cores, stereo in headphones) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
 
 Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made
 with the [VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk); the FM-1 edition is a `.fwsc` package made on
 GitHub Actions.
 
-*Built with the VIBE FM SDK.* All sounds are made by the firmware. No samples ship with it.
+*Built with the VIBE FM SDK.* The sounds are made by the firmware, except six drum kits played from 8-bit samples.
 
 The rest of this page is LOOPTRON, FMLOOP's forerunner on the VIBE FM: a loop station that records audio on four
 tape tracks. Its files are the ones at the top of this repository (`main.c`, `lt_engine.c`), and `fm1/` is its

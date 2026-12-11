@@ -6,8 +6,18 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 1.9, the release candidate: arpeggios with a sense of form, a shared echo and room, new basses and
-new drum kits (listed at the end, "Changes in 1.9").** The chords and the lead get three more ways to play:
+**Status: version 2.0: the band on both of the FM-1's cores, stereo in headphones, drum kits as loud as one another
+(listed at the end, "Changes in 2.0").** The heaviest band FMLOOP can play (every part on a Mega Drive FM sound, the
+FM drum kit, the chords strumming, SPACE at its fullest) used at most 68 % of an audio block on a real FM-1 (11
+December 2026), where 1.9 used 80 % on one core, and a block that ever runs long now lets the oldest voices go
+instead of breaking up. In headphones every part and every drum has its place and the echo's repeats go from side
+to side; the FM-1's own speaker plays the mix as 1.9 did. The thirteen kits are as loud as one another (they were 9
+LU apart), FOUR BIT no longer buzzes in its top octaves, a silent FMLOOP no longer slows itself down, and the first
+PLAY's hint is shown whole. It passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's
+130, the engine's own, every sound's tails, the simulator's seven scripts).
+
+Version 1.9, the release before 2.0: arpeggios with a sense of form, a shared echo and room, new basses and new drum
+kits ("Changes in 1.9"). The chords and the lead get three more ways to play:
 SHAPES (eleven figures that know where they are in a phrase of 1, 2 or 4 bars: they build, wait and resolve, as game
 themes do), EUCLID (hits spread evenly over 2 to 16 steps) and PATTERN (a run rolled by the dice and kept as places
 in the chord). Every arpeggio has a FEEL row (gate, swing, mutate, accent) and the NES games' ECHO voice (measured
@@ -61,8 +71,8 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-**On the VIBE FM:** FMLOOP 2.6.0, the same band (all of 1.9) with a TAPE that loops IN 1 and INTENSITY (one control
-that builds the band up from the kick alone), is in [vibe/](vibe/README.md).
+**On the VIBE FM:** FMLOOP 2.7.0, the same band (all of 2.0, in stereo) with a TAPE that loops IN 1 and INTENSITY
+(one control that builds the band up from the kick alone), is in [vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -1044,10 +1054,10 @@ no MIDI yet and does not follow MIDI clock.
 | Where a recorded note lands | within 1 ms of where it was played against what was heard | in the simulator's timing model: yes (`test/seq_test.c`) |
 | Loop length | exact, in whole bars | yes: positions are counted in ticks of the tempo clock |
 | Playhead | at the audio's own position | yes: `fl_seq_heard()` |
-| Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): in the FM-1 emulator at most 53 % (the longest block 3.1 ms of its 5.8); on a real FM-1 (10 December 2026, the release package) at most 80 % (4.6 ms), 67 % on average, seventeen voices at most; the chords arpeggiating instead, 70 %; eight effects held on top of that, 82 % (4.8 ms); no late block. That heaviest case leaves a fifth of a block, not the quarter the design asks for. The hardware reads about 1.5 times the emulator |
+| Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): in the FM-1 emulator at most 53 % (the longest block 3.1 ms of its 5.8); on a real FM-1 (10 December 2026, the release package) at most 80 % (4.6 ms), 67 % on average, seventeen voices at most; the chords arpeggiating instead, 70 %; eight effects held on top of that, 82 % (4.8 ms); no late block. That heaviest case leaves a fifth of a block, not the quarter the design asks for. The hardware reads about 1.5 times the emulator. Version 2.0, the same heaviest band made on both cores: in the FM-1 emulator at most 35 %; on a real FM-1 (11 December 2026, the release package) at most 68 % (4.0 ms), 56 % on average, 17 voices at most; the chords arpeggiating, 58 %; eight effects held on top, 68 %; no late block and no voice let go |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop. Version 1.9 on a real FM-1: never more than 104 microseconds while the heaviest band played with eight effects held; once 17 ms, eight seconds after the stop, while an arp kept in U1 was written to the flash with everything silent (the audio's blocks 18 ms apart that once, and none late) |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1). Version 2.0: 455 KB used, 20 KB free (the sampled kits, the parts' arrays for the two cores, the stereo) |
 
 ### What the FM-1 says about itself
 
@@ -1060,6 +1070,8 @@ fmloop 1.3 load 28 peak 31               the load in percent of a block's time, 
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
+cores 2 cap 19 off 0 bad 0 stack 600     (2.0) cores making the sound, the voices allowed (fewer after a long block),
+                                         the second core's jobs given up, its faults, the bytes of its stack used
 song saves 2 fails 0 run 2 lat 14        the song's writes to the flash, the transport, the LATENCY setting
 ```
 
@@ -1107,6 +1119,43 @@ board support it uses. The sounds take their bearings from the Mega Man pocket o
 no code or samples of either are used. Every sound is made by the firmware, except the six sampled kits in both
 editions: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
 `tools/dac_kits` into `app/fl_dacs.h`.
+
+## Changes in 2.0 (two cores, stereo, kits)
+
+From the adversarial review of the three FM-1 firmwares (10 December 2026): FMLOOP made all of its sound on one of
+the FM-1's two cores, at 80 % of a block at the heaviest with nothing to catch a block that ran late; its mix was
+mono; its kits were far apart in loudness; the 4-bit triangle folded back as a buzz; and a silent FMLOOP worked
+harder than a playing one on a computer without flush-to-zero.
+
+- **Both cores.** Each part (its voices and its own treatment: PUNCH, CRUNCH, the bass's harmonics, the chords'
+  chorus...) and the first half of the room go, chunk by chunk, to whichever core has less to do (fm1-base's
+  `cpu2`, with `cpu2_fallback` so that a unit whose second core fails plays on with one). Every part writes only its
+  own arrays and the first core adds them up in a fixed order, so the sound is the same, sample for sample,
+  whichever core made what, and the same as one core's: the engine's test renders a band five ways (one core, the
+  second core first or last, a job dropped, a job not taken) and compares them. The room is split where it can be
+  exactly: its delay lines are read at least 1117 samples after they are written. The heaviest band strummed: 80 %
+  of a block on the real FM-1 in 1.9, 68 % now, which leaves the quarter of a block the design asks for (in the
+  emulator 53 % went to 35 %: the real second core gains less, as it shares the first one's cache and flash).
+- **When a block runs long anyway** (over 90 % of its time), one voice fewer may sound (the oldest goes first, never
+  fewer than eight), and one comes back every 3 s once the load is under 65 %. The readout says how many may sound.
+- **Stereo.** In headphones each part and each drum has a place: the bass, the kick and the snare in the middle, the
+  chords a little left and the lead a little right, the hats and the cowbell right, the shaker and the crash left,
+  the toms from left to right; and the echo's repeats go from side to side. A place is a gain of 1 - x on the left
+  and 1 + x on the right, so left and right added up are what the mono mix was. On the FM-1's speaker (nothing in the
+  jack) the width is 0, which is 1.9's mix sample for sample: one speaker has no sides to give, and nobody has yet
+  measured whether it plays their sum or one of them. A recording over USB with nothing in the jack is the speaker's
+  mix: put headphones in for the stereo. The width glides when a plug goes in or out.
+- **The kits as loud as one another.** Each drum was set by its peak, and a long kick or a ringing bell at the same
+  peak is far louder than a short one: on two standard beats the kits were 9 LU apart (TABLA the loudest, SONIC the
+  quietest). Each kit now has its own level, measured (ITU-R BS.1770) against CHIP KIT's, which is unchanged: all
+  thirteen are within -0.5 to +0.3 LU of it. A quiet kit comes up 2.5 dB at most, so that its peaks stay below the
+  others'.
+- **FOUR BIT and TRI BASS**: the console's sixteen-step triangle keeps its steps, but each is band-limited, and from
+  F5 to F6 they fade into a plain triangle, which is all of them that fits under half the sample rate. The buzz that
+  folded back was 24 to 37 dB under the note from C4 to G6; now 46 to 78 dB.
+- **Quiet when silent.** Two places (the output's soft limit and the DUCK follower) made denormal numbers once the
+  sound died away; a computer without flush-to-zero took 43 microseconds a block to make silence, now 14.
+- **The first PLAY's hint** ("KEYS PLAY OVER IT, REC LOOPS IT") was cut by the chord's bubble; it goes under it.
 
 ## Changes in 1.9 (forms, space, sounds, kits)
 
