@@ -9,7 +9,7 @@ with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-i
 
 | Edition | Where | Manual |
 | --- | --- | --- |
-| **VIBE FM** 2.7.0, with the TAPE (a loop of a guitar or a voice from IN 1) and INTENSITY | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
+| **VIBE FM** 2.8.0, with the TAPE (a loop of a guitar or a voice from IN 1), INTENSITY and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
 | **FM-1** 2.0 (native, on fm1-base, both cores, stereo in headphones) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
 
 Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made
