@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -61,6 +61,8 @@ static void put(int t, int id, int v)
 }
 static int q_empty(void) { return __atomic_load_n(&q_r, __ATOMIC_ACQUIRE) == q_w; }
 static void param_apply(int i, int v);   /* (the DAW's parameters, below) */
+static int clk_play(int down);           /* (CLK IN, below: PLAY from a stop waits for the next pulse) */
+static void clk_in(int what, int v);
 static void drain(void)                  /* the audio flow */
 {
     uint32_t w = __atomic_load_n(&q_w, __ATOMIC_ACQUIRE), r = q_r, ms = eng_ms;
@@ -68,10 +70,14 @@ static void drain(void)                  /* the audio flow */
         const qcmd *c = &Q[r % QN];
         switch (c->t) {
         case Q_KEY: fl_seq_key(c->id, c->v, ms); break;
-        case Q_BTN: fl_seq_button(c->id, c->v, ms); break;
+        case Q_BTN:
+            if (c->id != FL_B_PLAY || !clk_play(c->v))
+                fl_seq_button(c->id, c->v, ms);
+            break;
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
         case Q_TAPE: tape_cmd(c->id, c->v); break;
         case Q_PARAM: param_apply(c->id, c->v); break;
+        case Q_CLK: clk_in(c->id, c->v); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -139,12 +145,14 @@ static void conv_init(float sr)
     tape_init(sr, bstep, bpos, pass);
 }
 static uint64_t hf;                      /* host frames before this block (MIDI out) */
+static int eng_n;                        /* the host frame of this block the engine is at (a pulse taken now came here) */
 static void midi_scan(uint64_t at);
 static void eng32(int n)                 /* 32 frames more from the engine (n: the host frame of this block we are at) */
 {
     int i;
     if (bn + 32 > RN)
         bn = RN - 32;                    /* (never: what is used is let go after every block) */
+    eng_n = n;
     drain();
     fl_seq_render(elr, 32, 1.0f, eng_ms);
     {                                    /* buffer place bn comes out when the converter's place bpos reaches it */
@@ -187,7 +195,9 @@ static uint32_t vid[VMAX];
 static uint8_t nref[FL_NPART][128];
 static unsigned dseen[FL_NDRUM];
 static uint64_t doff[FL_NDRUM];          /* a drum's note off, when (0: none) */
-static int m_was, m_run, m_bpm;
+static int m_was, m_run;
+static float m_tempo;                    /* the tempo FMLOOP's MIDI clock was last given */
+static float clk_tempo_out(void);        /* (CLK IN, below: its tempo while it leads, else 0) */
 static void mpush(uint64_t at, int st, int d1, int d2)
 {
     if (mq_w - mq_r >= MQN)
@@ -216,10 +226,95 @@ static void m_all_off(uint64_t at)       /* every note sent lets go (MIDI out tu
             doff[d] = 0;
         }
 }
+/* =========================================== CV OUT and GATE OUT (2.8: the rear's 3.5 mm jacks, audio flow) === */
+/* One part plays a modular. BASS or LEAD: GATE OUT is 5 V while one of the part's notes is held, and drops to 0 V for one
+   block when a new note comes while it is high, so the modular's envelope starts again; a note shorter than a block is
+   still a block long. CV OUT is the part's newest note held, 1 V an octave, 0 V at C1 (the bass plays from about A1,
+   0.75 V), and it holds between notes. KICK: GATE OUT opens for a sixteenth on every kick (both kick drums), CV OUT is
+   the kick's accent, 0 to 5 V. OFF: both at 0 V. A muted part, or one INTENSITY has taken out, plays no notes here
+   either. The voices are read every 32 frames of the engine (with MIDI out) and the jacks are set once a block. */
+enum { CV_OFF, CV_BASS, CV_LEAD, CV_KICK, CV_N };
+static const char *const CVW[CV_N] = {"OFF", "BASS", "LEAD", "KICK"};
+static volatile int cv_mode = CV_BASS;   /* the control flow's (the parameter) */
+static int cv_m = -1, cv_began, cv_held, cv_g, cv_owe;
+static uint32_t cv_ser;
+static float cv_v;
+static int32_t cv_left;                  /* KICK: host frames its gate stays open */
+static void cv_scan(void)                /* every 32 frames of the engine, before the drums are read */
+{
+    int m = cv_mode, i, nv, best = -1, part;
+    uint32_t bs = 0;
+    if (m != cv_m) {                     /* another part, or off: from nothing */
+        cv_m = m;
+        cv_began = cv_held = cv_owe = 0;
+        cv_ser = 0;
+        cv_left = 0;
+        cv_v = 0.0f;
+    }
+    if (m != CV_BASS && m != CV_LEAD)
+        return;
+    part = m == CV_BASS ? FL_BASS : FL_LEAD;
+    nv = fl_eng_nvoice();
+    for (i = 0; i < nv; i++) {
+        int pp, n;
+        uint32_t id;
+        float vel;
+        if (fl_eng_voice(i, &pp, &n, &id, &vel) && pp == part && n >= 0 && n < 128 && (best < 0 || (int32_t)(id - bs) > 0)) {
+            best = n;
+            bs = id;
+        }
+    }
+    cv_held = best >= 0;
+    if (best >= 0) {
+        if ((int32_t)(bs - cv_ser) > 0) {    /* a newer note than any before: the envelope starts again */
+            cv_began = 1;
+            cv_ser = bs;
+        }
+        cv_v = (float)(best - 24) * (1.0f / 12.0f);
+    }
+}
+static void cv_kick(float vel)           /* a kick: KICK's gate for a sixteenth, its accent on CV OUT */
+{
+    float t = FL.tempo > 0 ? (float)FL.tempo : 120.0f;
+    cv_began = 1;
+    cv_v = 5.0f * (vel < 0.0f ? 0.0f : vel > 1.0f ? 1.0f : vel);
+    cv_left = (int32_t)(host_sr * 15.0f / t);
+}
+static void cv_block(int frames)         /* the end of a block: the jacks */
+{
+    int g;
+    union { float f; uint32_t u; } b;
+    if (cv_m <= CV_OFF || cv_m >= CV_N) {
+        cv_g = cv_owe = cv_began = 0;
+        vibe_gate_out(0);
+        vibe_cv_out(0.0f);
+        return;
+    }
+    if (cv_m == CV_KICK) {
+        cv_held = cv_left > 0;
+        cv_left = cv_left > frames ? cv_left - frames : 0;
+    }
+    if (cv_began && cv_g) {              /* a new note while the gate is high: one block low */
+        g = 0;
+        cv_owe = 1;
+    } else if (cv_began || cv_owe) {     /* a new note: at least one block high */
+        g = 1;
+        cv_owe = 0;
+    } else
+        g = cv_held;
+    cv_began = 0;
+    cv_g = g;
+    b.f = cv_v;
+    if (((b.u >> 23) & 255u) == 255u)    /* (never a NaN or an infinity on a jack: by the bits, -ffast-math) */
+        cv_v = 0.0f;
+    vibe_gate_out(g);
+    vibe_cv_out(cv_v < 0.0f ? 0.0f : cv_v > 5.0f ? 5.0f : cv_v);
+}
 static void midi_scan(uint64_t at)       /* after each 32 frames of the engine; at: the host frame they come out on */
 {
     int i, nv = fl_eng_nvoice(), on = midi_on;
     uint64_t gap = (uint64_t)(host_sr * 0.05f);
+    cv_scan();
     if (on != m_was) {
         if (!on)
             m_all_off(at);
@@ -231,6 +326,8 @@ static void midi_scan(uint64_t at)       /* after each 32 frames of the engine; 
         if (h == dseen[i])
             continue;
         dseen[i] = h;
+        if (i < 2 && cv_m == CV_KICK)    /* (GM 36 and 35: the kicks) */
+            cv_kick(vel);
         if (!on)
             continue;
         if (doff[i])
@@ -259,10 +356,14 @@ static void midi_block(int frames)       /* the end of a block: what falls in it
 {
     uint64_t end = hf + (uint64_t)frames;
     int d, run = FL.run != 0;
-    if ((int)FL.tempo != m_bpm) {
-        m_bpm = FL.tempo;
-        vibe_tempo_set((float)m_bpm);
+    float tempo = clk_tempo_out();       /* CLK IN leads: its tempo as it is (a fraction too), else the song's */
+    if (!(tempo > 0.0f))
+        tempo = (float)FL.tempo;
+    if (tempo != m_tempo) {
+        m_tempo = tempo;
+        vibe_tempo_set(tempo);
     }
+    cv_block(frames);
     if (run != m_run) {
         m_run = run;
         vibe_transport_out(run);
@@ -293,6 +394,150 @@ static void used(void)                   /* what no output needs any more is let
 }
 static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
 static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
+/* ======================================================== CLK IN (2.8: the rear's clock input, audio flow) === */
+/* A modular's clock, or the Playground's CLK IN (its taps, or a MIDI clock as sixteenths), leads when no DAW or MIDI
+   clock does. Pulses less than 230 ms apart are sixteenths (four a beat), more than 270 ms apart quarter notes (taps on
+   the beat); between, they stay what they were. The tempo is the mean of the last eight (a step of more than 6 %, 20 %
+   for taps, starts the mean anew). PLAY from a stop waits for the next pulse and starts the song there, on a bar line;
+   a song that already plays when the pulses come is taken where it is. From then on the song is held on the pulses as
+   on a DAW's beats (fl_seq_follow): sixteenths hold its bar lines, taps its beats. No pulse for a second (or for two
+   and a half of them) and the song plays on at the clock's last tempo. FMLOOP's MIDI clock goes out at the clock's
+   tempo, so FMLOOP passes a modular's clock on to MIDI. */
+static int ci_on, ci_div = 4, ci_n, ci_arm, ci_eat, ci_run, ci_said;
+static float ci_iv[8], ci_bpm;
+static int64_t ci_cnt;                   /* pulses since the song was put on the clock (its place: ci_cnt pulses on) */
+static uint64_t ci_at;                   /* the host frame of the last pulse */
+static uint32_t ci_said_ms;
+static int clk_leads(void)
+{
+    const vibe_transport_info *tp = vibe_transport();
+    return ci_on && !(tp && tp->has) && !(ev_bpm > 0.0f);
+}
+static float clk_tempo_out(void) { return clk_leads() ? ci_bpm : 0.0f; }
+static void clk_start(void)              /* the song starts on this pulse */
+{
+    uint32_t ms = eng_ms;
+    ci_arm = 0;
+    fl_seq_button(FL_B_PLAY, 1, ms);
+    fl_seq_button(FL_B_PLAY, 0, ms);
+    ci_run = FL.run != 0;
+    ci_cnt = 0;
+}
+static int clk_play(int down)            /* PLAY (the audio flow): 1 = CLK IN took it */
+{
+    if (!down && ci_eat) {               /* (the release of the press it took) */
+        ci_eat = 0;
+        return 1;
+    }
+    if (!down || FL.run || !clk_leads())
+        return 0;
+    ci_arm = !ci_arm;                    /* PLAY again before the pulse: never mind */
+    ci_eat = 1;
+    return 1;
+}
+static void clk_in(int what, int v)      /* what 0: a pulse, v tenths of a ms since the one before (0: the first);
+                                            1: STOP while it waits: the wait ends */
+{
+    float s = (float)v * 1e-4f, avg = 0.0f, tol;
+    int i, d;
+    if (what == 1) {
+        ci_arm = 0;
+        return;
+    }
+    ci_at = hf + (uint64_t)eng_n;
+    if (ci_run && FL.run)
+        ci_cnt++;
+    if (v > 0 && s <= 2.0f) {            /* (the first pulse, or one after a pause, brings no tempo) */
+        d = s > 0.270f ? 1 : s < 0.230f ? 4 : ci_div;
+        if (d != ci_div) {               /* sixteenths become taps, or taps sixteenths: the mean anew, the place counted
+                                            in the new pulses from where the song is */
+            ci_div = d;
+            ci_n = 0;
+            if (ci_run && FL.run)
+                ci_cnt = ((int64_t)FL.tick * d + FL_PPQ / 2) / FL_PPQ;
+        }
+        tol = ci_div == 1 ? 0.20f : 0.06f;
+        if (ci_n) {
+            for (i = 0; i < ci_n; i++)
+                avg += ci_iv[i];
+            avg /= (float)ci_n;
+            if (s > avg * (1.0f + tol) || s < avg * (1.0f - tol))
+                ci_n = 0;                /* another tempo: from this pulse on */
+        }
+        if (ci_n == 8) {
+            for (i = 0; i < 7; i++)
+                ci_iv[i] = ci_iv[i + 1];
+            ci_n = 7;
+        }
+        ci_iv[ci_n++] = s;
+        for (avg = 0.0f, i = 0; i < ci_n; i++)
+            avg += ci_iv[i];
+        avg /= (float)ci_n;
+        ci_bpm = 60.0f / (avg * (float)ci_div);
+        if (!ci_on) {
+            ci_on = 1;
+            ci_said = 0;
+        }
+    } else if (!ci_on)
+        return;
+    if (!clk_leads())
+        return;
+    if (ci_arm && !FL.run)
+        clk_start();
+    else if (FL.run && !ci_run) {        /* the song played when the clock came: taken on at the pulse nearest its place */
+        ci_run = 1;
+        ci_cnt = ((int64_t)FL.tick * ci_div + FL_PPQ / 2) / FL_PPQ;
+    }
+}
+static void clk_block(void)              /* once a block, before the song plays it: the clock leads, or it stopped */
+{
+    float per, quiet;
+    if (!ci_on)
+        return;
+    per = 60.0f / (ci_bpm * (float)ci_div);
+    quiet = (float)(int64_t)(hf - ci_at) / host_sr;
+    if (quiet > (per * 2.5f > 1.0f ? per * 2.5f : 1.0f)) {   /* no pulse: the song plays on at the clock's tempo */
+        int lead = clk_leads(), t = (int)(ci_bpm + 0.5f);
+        ci_on = ci_run = ci_n = 0;
+        if (!lead)
+            return;
+        fl_seq_follow(0, 0.0f, -1, 0);
+        if (t >= 40 && t <= 240) {
+            FL.tempo = (uint16_t)t;
+            fl_seq_latency(FL.lat_ms);   /* (which applies the tempo) */
+        }
+        if (ci_arm)                      /* PLAY waited for a pulse that never came: it starts now */
+            clk_start();
+        return;
+    }
+    if (!clk_leads()) {                  /* a DAW or a MIDI clock leads: CLK IN waits */
+        ci_arm = ci_run = 0;
+        return;
+    }
+    {
+        double tpp = (double)FL_PPQ / (double)ci_div, fpp = (double)host_sr * per, frac, ahead, q;
+        int32_t pos = -1, bar = ci_div == 4 ? FL.bar : 0, m = bar > 0 ? bar : FL_PPQ;
+        if (!FL.run)
+            ci_run = 0;
+        if (ci_run) {                    /* where the pulses say the song is: at this block's first frame, plus what the
+                                            engine has made already (as for a DAW) */
+            frac = (double)(int64_t)(hf - ci_at) / fpp;
+            frac = frac < 0.0 ? 0.0 : frac > 1.0 ? 1.0 : frac;   /* (a late pulse: the song waits, never runs past it) */
+            ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR;
+            q = ((double)ci_cnt + frac) * tpp + ahead * (double)ci_bpm / 60.0 * FL_PPQ;
+            q -= (double)(int64_t)(q / m) * m;
+            pos = (int32_t)q;
+        }
+        fl_seq_follow(FL.run != 0, ci_bpm, pos, bar);
+    }
+    if (!ci_said || (FL.tempo > ci_said + 1 || FL.tempo + 1 < ci_said)) {   /* the clock's tempo, on the screen */
+        if (eng_ms - ci_said_ms > 1000u || !ci_said) {
+            ci_said = FL.tempo;
+            ci_said_ms = eng_ms;
+            fl_seq_say(FL_MSG_TEMPO);
+        }
+    }
+}
 void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 {
     int n;
@@ -301,6 +546,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
                                             this block's first frame; the player's next step plays the engine's frames
                                             already made later (and the resampler's middle, 7.5 frames, earlier) */
         const vibe_transport_info *tp = vibe_transport();
+        clk_block();                     /* (CLK IN: below a DAW and a MIDI clock, above FMLOOP's own) */
         if (tp && tp->has) {
             double ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR, q = tp->beat + ahead * (double)tp->bpm / 60.0;
             double bar = tp->sig_den > 0 ? (double)tp->sig_num * 4.0 / (double)tp->sig_den : 4.0, in, t;
@@ -319,7 +565,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
                     t += FL_PPQ;
             }
             fl_seq_follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
-        } else
+        } else if (!clk_leads())
             fl_seq_follow(ev_play, ev_bpm, -1, 0);
     }
     tape_input(in, frames);
@@ -540,7 +786,7 @@ static void fkey(int k, int d)           /* F1-F3 the sections A-C, F4 the fill;
    song loaded) goes back to the host (vibe_param_set), compared once a frame in the value's own steps, so automation
    that plays is never answered with a rounded copy of itself. The ids are for ever: never rename one. */
 enum { P_LEVEL = 0, P_MUTE = 4, P_SELECT = 8, P_SECTION, P_SOUND, P_KNOB = P_SOUND + FL_NPART,
-       P_SPACE = P_KNOB + FL_NPART * FL_NKNOB, P_MIDI = P_SPACE + FL_NSPV, P_INTEN, P_N };
+       P_SPACE = P_KNOB + FL_NPART * FL_NKNOB, P_MIDI = P_SPACE + FL_NSPV, P_INTEN, P_CVOUT, P_N };
 static const char *const P_ID[P_N] = {
     "mix_1_level", "mix_2_level", "mix_3_level", "mix_4_level", "mix_1_mute", "mix_2_mute", "mix_3_mute", "mix_4_mute",
     "mix_select", "section", "drums_sound", "bass_sound", "chords_sound", "lead_sound",
@@ -548,7 +794,7 @@ static const char *const P_ID[P_N] = {
     "chords_k1", "chords_k2", "chords_k3", "chords_k4", "lead_k1", "lead_k2", "lead_k3", "lead_k4",
     "space_time", "space_repeats", "space_size", "space_shimmer", "space_tone", "space_wobble", "space_duck",
     "space_room_tone", "echo_drums", "echo_bass", "echo_chords", "echo_lead", "room_drums", "room_bass", "room_chords",
-    "room_lead", "midi_out", "intensity"};
+    "room_lead", "midi_out", "intensity", "cv_out"};
 static const char *const P_NAME[P_N] = {
     "Drums level", "Bass level", "Chords level", "Lead level", "Drums mute", "Bass mute", "Chords mute", "Lead mute",
     "Part", "Section", "Drum kit", "Bass sound", "Chords sound", "Lead sound",
@@ -557,7 +803,7 @@ static const char *const P_NAME[P_N] = {
     "Lead knob 3", "Lead knob 4",
     "Echo time", "Repeats", "Room size", "Shimmer", "Echo tone", "Wobble", "Duck", "Room tone",
     "Drums to echo", "Bass to echo", "Chords to echo", "Lead to echo", "Drums to room", "Bass to room",
-    "Chords to room", "Lead to room", "MIDI out", "Intensity"};
+    "Chords to room", "Lead to room", "MIDI out", "Intensity", "CV out"};
 static const char *const P_GROUP[P_N] = {
     "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · LEVELS", "MIX · MUTES", "MIX · MUTES", "MIX · MUTES",
     "MIX · MUTES", "MIX · SONG", "MIX · SONG",
@@ -567,11 +813,12 @@ static const char *const P_GROUP[P_N] = {
     "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD", "SOUNDS · LEAD",
     "SPACE · ECHO", "SPACE · ECHO", "SPACE · ROOM", "SPACE · ROOM", "SPACE · ECHO", "SPACE · ECHO", "SPACE · ECHO",
     "SPACE · ROOM", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS",
-    "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "MIX · MIDI", "MIX · SONG"};
+    "SPACE · SENDS", "SPACE · SENDS", "SPACE · SENDS", "MIX · MIDI", "MIX · SONG", "MIX · REAR"};
 static const vibe_card P_CARDS[] = {
     {"LEVELS", 6, "each part's level, as the MIX bars"}, {"MUTES", 3, "a part asleep"},
     {"SONG", 3, "the part the knobs play; the section; INTENSITY, the band from the kick alone up to all of it"},
     {"MIDI", 12, "the band as MIDI: drums on channel 10, bass 2, chords 3, lead 4; the clock and START, STOP"},
+    {"REAR", 12, "a part on a modular from CV and GATE OUT (1 V an octave, 0 V at C1); CLK IN leads the tempo"},
     {"DRUMS", 3, "the kit and its four knobs"}, {"BASS", 3, 0}, {"CHORDS", 3, 0}, {"LEAD", 3, 0},
     {"ECHO", 6, "the echo the four parts share"}, {"ROOM", 6, "the room, its shimmer"},
     {"SENDS", 12, "how much of each part goes to the echo and the room (5: as the sound was made)"}};
@@ -605,6 +852,8 @@ static int p_now(int i)                  /* what FMLOOP has now, in the value's 
         return FL.space[i - P_SPACE];
     if (i == P_MIDI)
         return midi_on;
+    if (i == P_CVOUT)
+        return cv_mode;
     return fl_seq_intensity();
 }
 static int p_steps_of(int i, float v)    /* a host value in the same steps */
@@ -668,6 +917,8 @@ static void params_init(void)
             q->def = k < FL_NSPACE ? (float)fl_eng_space_home(k) : (float)FL_SP_SEND_HOME;
         } else if (i == P_MIDI)
             q->max = 1.0f, q->def = 1.0f, q->steps = 2, q->choices = ONW;
+        else if (i == P_CVOUT)
+            q->max = (float)(CV_N - 1), q->def = (float)CV_BASS, q->steps = CV_N, q->choices = CVW;
         else {                           /* INTENSITY: what each level brings in */
             for (k = 0; k <= FL_INTEN_MAX; k++)
                 inten_w[k] = fl_seq_intensity_name(k);
@@ -678,7 +929,7 @@ static void params_init(void)
     vibe_param_groups(P_GROUP);
     vibe_editor_cards(P_CARDS, (int)(sizeof P_CARDS / sizeof P_CARDS[0]));
     for (i = 0; i < P_N; i++) {
-        if (i == P_SELECT || i == P_SECTION || (i >= P_SOUND && i < P_KNOB) || (i >= P_SPACE && i < P_MIDI))
+        if (i == P_SELECT || i == P_SECTION || (i >= P_SOUND && i < P_KNOB) || (i >= P_SPACE && i < P_MIDI) || i == P_CVOUT)
             vibe_editor_control(i, VIBE_CTL_MENU);
         else if ((i >= P_MUTE && i < P_SELECT) || i == P_MIDI)
             vibe_editor_control(i, VIBE_CTL_TOGGLE);
@@ -732,6 +983,8 @@ static void param_in(int i, float value) /* the control flow: VIBE_EV_PARAM */
         }
     } else if (i == P_MIDI)
         midi_on = n != 0;                /* (the audio flow lets every note it sent go when this turns off) */
+    else if (i == P_CVOUT)
+        cv_mode = n < 0 ? 0 : n >= CV_N ? CV_N - 1 : n;   /* (the audio flow sets the jacks from the next block) */
     else
         put(Q_PARAM, i, n);
 }
@@ -849,6 +1102,8 @@ static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP, an
         btn(FL_B_REC, d);
     else if (b == 2 && d && FL.run)
         tap(FL_B_PLAY);
+    else if (b == 2 && d)
+        put(Q_CLK, 1, 0);
 }
 static uint32_t st_dirty = 0xFFFFFFFFu;  /* the picture's bands the stage has not drawn since they changed */
 static void stage_touch(const vibe_event *e)
@@ -974,7 +1229,12 @@ void vibe_on_event(const vibe_event *e)
                 btn(FL_B_HOME, e->down);
             break;
         case VB_PLAY: btn(FL_B_PLAY, e->down); break;
-        case VB_STOP: if (e->down && FL.run) tap(FL_B_PLAY); break;
+        case VB_STOP:
+            if (e->down && FL.run)
+                tap(FL_B_PLAY);
+            else if (e->down)
+                put(Q_CLK, 1, 0);    /* (PLAY waiting for CLK IN's next pulse: it waits no more) */
+            break;
         case VB_REC: btn(FL_B_REC, e->down); break;
         case VB_OCT_DOWN: btn(FL_B_OCTDN, e->down); break;
         case VB_OCT_UP: btn(FL_B_OCTUP, e->down); break;
@@ -1041,6 +1301,11 @@ void vibe_on_event(const vibe_event *e)
     case VIBE_EV_PARAM:
         param_in(e->id, e->value);
         break;
+    case VIBE_EV_CLOCK: {                /* CLK IN: a pulse, value = seconds since the one before (0: the first) */
+        float t = e->value * 10000.0f;
+        put(Q_CLK, 0, !(t > 0.0f) ? 0 : t > 32767.0f ? 32767 : t < 1.0f ? 1 : (int)(t + 0.5f));
+        break;
+    }
     case VIBE_EV_TRANSPORT:              /* (a host that also fills vibe_transport() is followed from there) */
         if (e->id == VIBE_TRANSPORT_PLAY)
             ev_play = e->down;
@@ -1139,7 +1404,8 @@ static void lights(void)
     }
     for (p = 0; p < 4; p++) a |= FL.tr[p].rec;
     vibe_led_button(VB_REC, 0xFF3040u, a || FL.rec ? 1.0f : 0.1f);
-    vibe_led_button(VB_PLAY, FL.led_play & FL_LED_RED ? 0xFF3040u : 0x40FF70u, FL.run ? 1.0f : 0.1f);
+    vibe_led_button(VB_PLAY, FL.led_play & FL_LED_RED ? 0xFF3040u : 0x40FF70u,
+                    FL.run || (ci_arm && (FL.now_ms >> 7 & 1u)) ? 1.0f : 0.1f);   /* (blinks: PLAY waits for CLK IN) */
     vibe_led_button(VB_K5, 0xFFD166u, FL.fx_layer ? 1.0f : 0.15f);
     vibe_led_button(VB_K6, 0xFFD166u, FL.seq_held ? 1.0f : 0.15f);
     vibe_led_button(VB_K2, FL.setup == 3 ? 0xB48CFFu : FL.setup == 2 ? 0x58C8FFu : 0xFFD166u, FL.setup ? 1.0f : 0.15f);

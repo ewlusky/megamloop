@@ -8,10 +8,18 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.7.0.** This is FMLOOP 2.0 for the FM-1 (the folder above this one) on
+**Status: version 2.8.0.** This is FMLOOP 2.0 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
-the stage, INTENSITY and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
+the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
 [VIBE FM Playground](https://play.thefirmwarehub.com/). There is no VIBE Box to try it on yet.
+
+**New in 2.8.0: the rear jacks.** **CV OUT** and **GATE OUT** play a modular synth from the band: the bass as it
+opens, or the lead, or a trigger on every kick (the `cv_out` parameter, on the Editor's REAR card). The pitch is 1 V
+an octave, 0 V at C1, and the gate drops for a moment between two notes, so the modular's envelope starts again.
+**CLK IN** leads the tempo: a modular's clock in sixteenths, or quarter notes tapped on a button. With pulses coming
+in, PLAY waits for the next one, so the song starts in time, and the bars stay on the pulses the way they stay on a
+DAW's beats. When the pulses stop, the song plays on at their tempo. See [A modular](#a-modular-cv-gate-and-clk-in)
+below. What FMLOOP plays is 2.7.0's, sample for sample.
 
 **New in 2.7.0** (FMLOOP 2.0's sound, see [its changes](../README.md#changes-in-20-two-cores-stereo-kits)): stereo.
 Every part and every drum has its place (the bass, the kick and the snare in the middle, the chords a little left,
@@ -138,6 +146,8 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **Pedal** (expression) | INTENSITY: heel, the kick alone; toe, all of it |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
 | **MIDI out** | the band as it is heard: drums on channel 10 (General MIDI notes), bass on 2, chords on 3, the lead on 4; the clock, START and STOP while FMLOOP keeps the time |
+| **CV OUT** · **GATE OUT** | the bass on a modular (or the lead, or the kicks: the `cv_out` parameter): 1 V an octave, 0 V at C1; the gate is up while a note is held |
+| **CLK IN** | a modular's clock (sixteenths) or taps (quarter notes) lead the tempo; PLAY then starts on the next pulse, STOP before it lets go |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
 | **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; INTENSITY's eight steps under them (tap one, or drag along them); two octaves of keys to play (slide along them); the computer's keys written under them |
 
@@ -205,12 +215,13 @@ When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock in
 Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
 millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
 
-**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; 48 on eleven cards on three tabs):
+**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; 49 on twelve cards on three tabs):
 
 - **MIX**: each part's level (as the MIX bars of the setup page) and mute, the part the knobs play (`mix_select`) and
   the section, A, B or C (it changes at the bar line, as **F1** to **F3** would). The ids are the SDK's mixer ones
   (`mix_1_level` … `mix_4_mute`), so a mixer controller works the four parts. MIDI out on or off. **INTENSITY**
-  (`intensity`, KICK to ALL; since 2.6.0).
+  (`intensity`, KICK to ALL; since 2.6.0). **CV out** (`cv_out`, OFF, BASS, LEAD or KICK, on the REAR card; since
+  2.8.0).
 - **SOUNDS**: each part's sound (the drum kit, the bass, the chords, the lead) and its four knobs, which do what the
   sound's own knobs do (their names change with the sound, so the Editor calls them knob 1 to 4).
 - **SPACE**: the SPACE page's sixteen values: echo time, repeats, tone, wobble and duck; room size, shimmer and tone;
@@ -225,6 +236,36 @@ on), bass on channel 2, chords on 3, the lead on 4. A note goes out on the sampl
 the SDK's wasmtest: the first kick's note within a tenth of a millisecond of its sound) and lets go when its voice
 does, so nothing hangs. While FMLOOP keeps the time (no DAW or MIDI clock leading) it also sends the MIDI clock at its
 tempo and START and STOP with its PLAY. The **MIDI out** parameter turns the notes off.
+
+## A modular: CV, GATE and CLK IN
+
+The VIBE FM's rear jacks (in the Playground, its ⋯ menu shows them):
+
+- **CV OUT** and **GATE OUT** play one part of the band, whoever plays it (a loop, a style, a progression, the
+  keys). The **CV out** parameter, on the REAR card, picks it: **BASS** (as FMLOOP opens), **LEAD**, **KICK** or
+  OFF.
+  - **BASS** and **LEAD**: the CV is the pitch of the newest note the part holds, 1 V an octave with 0 V at C1 (A1,
+    the band's usual lowest bass note, is 0.75 V). It stays where it was between notes, so a release keeps its
+    pitch. The gate is up (5 V) while a note is held; a new note while it is up drops it for one host block, a few
+    milliseconds, so the modular's envelope starts again.
+  - **KICK**: a gate a sixteenth long on every kick, with the kick's accent as the CV (5 V at full strength), for a
+    modular's drum voice or a VCA that pumps.
+  - A part that is muted, or that INTENSITY has taken out, sends nothing, as it plays nothing. After STOP the gate
+    falls and the CV holds.
+- **CLK IN** leads the tempo when nothing else does (a DAW or a MIDI clock wins). Pulses less than about a quarter of
+  a second apart are sixteenths, a modular's clock; slower ones are quarter notes, someone tapping. The tempo is the
+  mean of the last eight pulses, so a steady clock is followed exactly and taps settle within a few beats.
+  - While the pulses lead and the song is stopped, **PLAY** arms it (its light blinks) and the song starts on the
+    next pulse; **STOP** lets the arm go. A song already playing when the pulses come is taken on where it is,
+    without a jump.
+  - The bars stay on the pulses as they stay on a DAW's beats: a drift is closed within half a second. When the
+    pulses stop, the song plays on at their tempo.
+  - FMLOOP's own MIDI clock then runs at the pulses' tempo, so a drum machine on MIDI out follows the modular too.
+
+Checked in the live VIBE FM Playground (11 December 2026, its rear panel): with the band playing, CV OUT walked the
+bass line (0.75 to 2.58 V) and GATE OUT blinked with it; after STOP the CV held. Five taps on CLK IN 500 ms apart set
+120 BPM, PLAY then waited with its light blinking and started on the next tap, the song played on when the taps
+stopped, and sixteenths 150 ms apart set 100 BPM.
 
 ## The screen
 
