@@ -230,12 +230,32 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
-    ok(bn_n == 5 && !bn_long, "five lines, none over 40 characters", bn_n, 5);
+    ok(bn_n == 6 && !bn_long, "six lines, none over 40 characters", bn_n, 6);
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
     ok(!strcmp(bn_lines[2], "gap us min 1400 max 1400"), "from block to block", 0, 0);
     ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
-    ok(strstr(bn_lines[4], "song saves ") == bn_lines[4] && strstr(bn_lines[4], " run 0 lat 14") != 0, "the song's writes", 0, 0);
+    ok(!strcmp(bn_lines[4], "cores 2 cap 19 off 0 bad 0 stack 1024"), "the second core", 0, 0);
+    ok(strstr(bn_lines[5], "song saves ") == bn_lines[5] && strstr(bn_lines[5], " run 0 lat 14") != 0, "the song's writes", 0, 0);
+    app_overload();                      /* (2.0) a block that took too long: a voice fewer, back when there is room */
+    app_overload();
+    ok(fl_eng_voice_cap_now() == 17, "two late blocks: two voices fewer may sound", fl_eng_voice_cap_now(), 17);
+    st_cpu_pct = 80;
+    run(3500);
+    ok(fl_eng_voice_cap_now() == 17, "none back while the load is high", fl_eng_voice_cap_now(), 17);
+    st_cpu_pct = 31;
+    run(6500);
+    ok(fl_eng_voice_cap_now() == 19, "one back every 3 s once it is low", fl_eng_voice_cap_now(), 19);
+    fa_over_n = 0;
+    st_jack = 1;                         /* (2.0) the stereo: all of it in headphones, none on the speaker */
+    run(50);
+    ok(fl_eng_width_now() == 1.0f, "headphones in: the full width", (long)(fl_eng_width_now() * 100), 100);
+    st_jack = 0;
+    run(50);
+    ok(fl_eng_width_now() == 0.0f, "the speaker: the mix as 1.9 had it", (long)(fl_eng_width_now() * 100), 0);
+    st_jack = -1;
+    run(50);
+    ok(fl_eng_width_now() == 1.0f, "the jack not read yet: the full width", (long)(fl_eng_width_now() * 100), 100);
     if (fails)
         for (bn_long = 0; bn_long < bn_n; bn_long++)
             printf("    %s\n", bn_lines[bn_long]);

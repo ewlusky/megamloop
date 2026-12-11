@@ -31,10 +31,16 @@ _Static_assert(FL_SR == 44100, "the FM-1 plays at 44.1 kHz");
 /* key to ear on the FM-1, for where a recorded note is stored: the keys' debounce (1.1 to 2.2 ms), the wait for the
  * next millisecond, one block until the player acts and one block until that block is heard */
 #define FA_LATENCY_MS 14
+/* (2.0) the stereo's width on the FM-1's own speaker: none (one speaker has no sides to give; left and right added up
+ * are the same at any width, and the mix as 1.9 had it is safe whether it plays their sum or one of them). All of it
+ * with headphones in (and over USB while they are) */
+#define FA_SPEAKER_WIDTH 0.0f
 
 static volatile uint8_t fa_ready;        /* the player is set up: the tick may hand it presses */
 static uint32_t fa_keys_was, fa_btn_was; /* the panel as the tick last saw it */
 static volatile uint32_t fa_over_n;      /* blocks that took too long */
+static uint8_t fa_two;                   /* (2.0) the second core runs: it makes the chords' voices and the room */
+static uint32_t fa_calm_t;               /* when the voice cap last looked for room to come back up */
 /* the bench: what this FM-1 really does, for the development readout (app_log). Kept by the audio interrupt in the
  * timer's own ticks (24 a microsecond): two reads of a register a block */
 static struct {
@@ -110,7 +116,15 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     fa_bn.n++;
 }
 
-void app_overload(void) { fa_over_n = fa_over_n + 1u; }
+/* the second core (fl_eng_cores): each chunk of the render hands it the chords' voices and the room */
+static int fa_kick(void (*fn)(uint32_t)) { return plat_cpu2_on() && plat_cpu2_run(fn, 0u); }
+static int fa_join(void) { return plat_cpu2_wait(); }
+
+void app_overload(void)                  /* audio interrupt: a block took over 90 % of its time */
+{
+    fa_over_n = fa_over_n + 1u;
+    fl_eng_voice_cap(fl_eng_voice_cap_now() - 1);   /* a voice fewer may sound (the oldest let go is cut short) */
+}
 void app_panic(void) { fl_eng_all_off(-1); }
 
 /* ------------------------------------------------------------------ the song --- */
@@ -399,6 +413,10 @@ void app_init(void)
 {
     fa_ready = 0;
     fl_eng_init();
+    if (plat_cpu2_set(1) == 0) {         /* the second core: else one core makes it all, the same sound */
+        fa_two = 1;
+        fl_eng_cores(fa_kick, fa_join);
+    }
     fl_seq_init();
     fl_seq_latency(FA_LATENCY_MS);
     fl_seq_band_offer();                 /* its first PLAY: the band */
@@ -819,6 +837,18 @@ void app_log(void (*line)(const char *t))
     fa_ti(&t, (int)fa_over_n);
     line(t.t);
     t.n = 0;
+    fa_ts(&t, "cores ");
+    fa_ti(&t, fa_two && plat_cpu2_on() ? 2 : 1);
+    fa_ts(&t, " cap ");                              /* the voices that may sound (fewer: some were shed) */
+    fa_ti(&t, fl_eng_voice_cap_now());
+    fa_ts(&t, " off ");                              /* why the second core stopped (0: it runs, or never ran) */
+    fa_ti(&t, plat_cpu2_gave_up());
+    fa_ts(&t, " bad ");
+    fa_ti(&t, (int)plat_cpu2_bad());
+    fa_ts(&t, " stack ");
+    fa_ti(&t, (int)plat_cpu2_stack());
+    line(t.t);
+    t.n = 0;
     fa_ts(&t, "song saves ");
     fa_ti(&t, (int)fa_sv.saves);
     fa_ts(&t, " fails ");
@@ -866,6 +896,15 @@ void app_frame(void)
     if ((uint32_t)fl_eng_voices() > fa_bn.voices_max)
         fa_bn.voices_max = (uint32_t)fl_eng_voices();
     fl_view_stats((int)b, (int)(plat_xruns() + fa_over_n));
+    fl_eng_width(plat_headphones() == 0 ? FA_SPEAKER_WIDTH : 1.0f);   /* the sides: all of them in headphones */
+    if (now - fa_calm_t >= 3000u) {      /* voices shed under load come back, one every 3 s, when there is room */
+        fa_calm_t = now;
+        if (fl_eng_voice_cap_now() < fl_eng_nvoice() && b < 65u) {
+            uint32_t f = plat_lock();    /* (app_overload lowers it in the audio interrupt) */
+            fl_eng_voice_cap(fl_eng_voice_cap_now() + 1);
+            plat_unlock(f);
+        }
+    }
     fl_view_tick(now);
     for (b = 0; b < FL_NBAND; b++)
         if (fl_view_dirty((int)b)) {
@@ -896,6 +935,8 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
     memset(fl_bank, 0, sizeof fl_bank);
     memset(&fa_sp, 0, sizeof fa_sp);
     fa_over_n = 0;
+    fa_calm_t = 0;
+    fl_eng_voice_cap(fl_eng_nvoice());
     memset(&fa_bn, 0, sizeof fa_bn);
 }
 

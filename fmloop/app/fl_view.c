@@ -1044,11 +1044,22 @@ static void draw_stage(void)
         /* a few words under it: a style's page is there to be found; what a move does */
         const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx)
                         : m && FL.msg == FL_MSG_BAND ? "KEYS PLAY OVER IT, REC LOOPS IT" : 0;
-        if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it) */
-            pill(3, 2, text_w(m, 1) + 8, 13, FL_COL_GOLD);
-            text(7, 5, m, FL_COL_INK, 1);
-            ly = 19;
+        if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it,
+                                            and what will not fit beside it goes under it) */
+            int bw = text_w(FL.chord.name, text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3) + 14, bx = 150 - bw / 2;
+            int my = 2;
+            if (bx + bw > 236)
+                bx = 236 - bw;           /* (where the chord's bubble is: as it is placed below) */
+            if (bx < 4)
+                bx = 4;
+            if (3 + text_w(m, 1) + 8 + 3 > bx)
+                my = 35;
+            pill(3, my, text_w(m, 1) + 8, 13, FL_COL_GOLD);
+            text(7, my + 3, m, FL_COL_INK, 1);
+            ly = my + 17;
             if (sub) {
+                if (my == 2 && 7 + text_w(sub, 1) + 3 > bx)
+                    ly = 35;             /* (the first PLAY's hint: whole, under the bubble) */
                 text(7, ly, sub, FL_COL_DIM, 1);
                 ly += 11;
             }

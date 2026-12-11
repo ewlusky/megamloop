@@ -116,6 +116,8 @@ static inline float soft(float x)        /* a soft limit: straight near 0, never
     float x2;
     if (x > 3.0f) return 1.0f;
     if (x < -3.0f) return -1.0f;
+    if (x < 1e-12f && x > -1e-12f) return x;   /* (2.0) what it would give anyway, without squaring a value so small it
+                                                 * makes a denormal: the room's 1e-18 floor reaches here) */
     x2 = x * x;
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
@@ -435,7 +437,7 @@ static const fl_drum KIT_SYNTH[FL_NDRUM] = {
     {"PUNCH", W_SINE, 200, 55, 0.030f, 0.20f, 0.324f, 0, 0, 0, 5000, 5000, 0, 0.004f, 0.074f, 0, 0, 0, 0, 0, 0},
     {"SNARE", W_SINE, 190, 170, 0.020f, 0.10f, 0.138f, 0, 0, 0, 16000, 16000, 0, 0.160f, 0.174f, 1200, 0, 0, 0, 0, 0},
     {"CLAP", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 9000, 0, 0.160f, 0.233f, 1000, 0, 3, 0, 0, 0},
-    {"RIM", W_SINE, 1700, 1600, 0.010f, 0.012f, 0.250f, 0, 0, 0, 9000, 9000, 0, 0.008f, 0.071f, 2000, 0, 0, 0, 0, 0},
+    {"RIM", W_SINE, 1700, 1600, 0.010f, 0.012f, 0.238f, 0, 0, 0, 9000, 9000, 0, 0.008f, 0.068f, 2000, 0, 0, 0, 0, 0},
     {"HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.035f, 1.544f, 8000, 0, 0, 1, 0, 0},
     {"OPEN HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.320f, 1.536f, 7500, 0, 0, 1, 0, 0},
     {"MARACA", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.040f, 0.492f, 6000, 0.004f, 0, 0, 0, 0},
@@ -548,6 +550,15 @@ static const fl_samp *kit_samp(int kit, int drum)
     return s && s[drum & 15].pcm ? &s[drum & 15] : 0;
 }
 #define NKIT ((int)(sizeof KITS / sizeof KITS[0]))
+/* (2.0) each kit's level, so that a change of kit keeps the groove as loud: the drums are each set by their peak, and a
+ * long kick or a ringing bell at the same peak is far louder than a short one (the kits were 9 LU apart). Matched by
+ * eng_test's two standard beats, K-weighted (BS.1770), to CHIP KIT's; a quiet kit comes up 2.5 dB at most (its peaks) */
+static const float KIT_GAIN[13] = {
+    1.0f, 1.1227f, 0.6427f, 0.6170f, 0.7199f, 0.4969f, 0.7718f,   /* CHIP MICRO SYNTH DUST SEGA TABLA METAL */
+    1.3335f, 0.8072f, 1.1554f, 1.3183f, 1.2085f, 1.0f            /* SONIC RAGE GUNSTAR SHINOBI NINJA MOTAVIA */
+};
+typedef char kit_gain_size[NKIT <= 13 ? 1 : -1];   /* (a new kit: its level here too) */
+float fl_eng_kit_gain(int kit) { return kit >= 0 && kit < NKIT ? KIT_GAIN[kit] : 1.0f; }
 
 /* ---- the punch-in effects: what each is called and what its three knobs turn ----
  * A value is a place on a list (LENGTH: 1/2 .. 1/64 of a bar) or a plain amount 0..32. The names are what the
@@ -706,6 +717,10 @@ static uint32_t serial;
 static float tempo_bpm = 120.0f;
 static float beat_pos, beat_inc;         /* the clock, in beats, and its step a sample */
 static float bus[FL_NPART][CH];
+/* the FM-1's second core (fl_eng_cores): it makes the chords' voices and the room while the first core makes the rest */
+static int (*cpu2_kick)(void (*fn)(uint32_t));
+static int (*cpu2_join)(void);
+static volatile int vcap = NV;          /* the synth voices allowed to sound at once (fl_eng_voice_cap) */
 /* W_OPN: how far each of the chip's 64 envelope rates moves in a chunk. The chip steps its envelopes 17,756 times a
  * second (its 53,267 Hz rate over three), in 1024 steps of 3/32 dB down to 96 dB; rate r = 4q + s moves (4 + s) x 2^(q-14)
  * steps a tick. A decay adds that; an attack takes away a sixteenth of what is left each step, so it falls as a curve.
@@ -714,8 +729,21 @@ static float bus[FL_NPART][CH];
 static float opn_dec[64], opn_att[64];
 static float opn_exp[65];                /* 2^(-i/64): an attenuation's level, a sixty-fourth of 6 dB at a time */
 static float drum_lp, drum_lpc;
+/* (2.0) Stereo. Each drum has its place (by its slot: the kick and the snare in the middle, the hats right, the shaker
+ * and the low tom left), the chords a little left and the lead a little right, and the echo's repeats go from side to
+ * side. A place is a gain of 1 - x on the left and 1 + x on the right, so left and right added up stay what they were
+ * in the middle: a speaker that sums the two plays the mix as before. WIDTH (fl_eng_width) scales every x; 0 is mono */
+static float st_width = 1.0f, st_wnow = 1.0f;  /* (st_wnow: where the places are this chunk, gliding to st_width) */
+static float dbus_r[CH];                 /* the drums' right side (bus[FL_DRUMS] is their left) */
+static float drum_lp_r;
+static float echo_pan_ph;                /* the echo's sides: a half-cycle a repeat */
+static const float DRUM_X[FL_NDRUM] = {
+    0.0f, 0.0f, 0.0f, -0.15f, 0.25f, 0.45f, 0.45f, -0.5f,   /* KICK BOOM SNARE CLAP RIM HAT OPEN-HAT SHAKER */
+    -0.3f, 0.0f, 0.3f, -0.4f, 0.45f, -0.35f, 0.35f, 0.0f    /* LOW-MID-HIGH TOM CRASH COWBELL ZAP COIN (16) */
+};
+static const float PART_X[FL_NPART] = {0.0f, 0.0f, -0.25f, 0.25f};   /* (the drums by their own; the bass in the middle) */
 static float pres_lp1, pres_lp2, pres_env, pres_hx, pres_hy, pres_lp3;   /* the bass's harmonics for small speakers */
-static float dpk_f, dpk_s, crn_hold, crn_acc;                          /* the drums' PUNCH and CRUNCH */
+static float dpk_f, dpk_s, crn_hold, crn_hold_r, crn_acc;              /* the drums' PUNCH and CRUNCH */
 static float out_l[CH], out_r[CH];      /* the chunk being given out, and how much of it is left */
 static uint32_t out_have, out_at;
 static float out_loud;                  /* the loudest of what was given out lately (fl_eng_loud) */
@@ -738,6 +766,11 @@ static float echo_x, echo_x2, echo_d;   /* the last two samples in, the last out
 static float rv0[RV0], rv1[RV1], rv2[RV2], rv3[RV3], ap0[AP0], ap1[AP1];
 static uint32_t rvi0, rvi1, rvi2, rvi3, api0, api1;
 static float rvd0, rvd1, rvd2, rvd3;
+/* (2.0) The room in two halves, so the second core can make most of it beside the music: what its four lines give
+ * back in a chunk was written into them 25 ms and more before, so it is worked out first (room_out: the damping, the
+ * two sides, the shimmer, and what each line takes back), and this chunk's music goes in after (room_in: the two
+ * all-passes, the lines written). The same sums in the same order as one loop: the same sound */
+static float rv_out_l[CH], rv_out_r[CH], rv_fbt[4][CH], rv_sht[CH];
 /* SPACE (the page after DICE): what the echo and the room are when no punch-in throws into them, for the song. The
  * echo's time, repeats and tone; WOBBLE, a tape machine's slow drift on its time (two slow sines, so it never quite
  * repeats); DUCK, the echo dipping while the lead plays and swelling in the gaps (an envelope follower on the lead).
@@ -1296,12 +1329,16 @@ void fl_eng_init(void)
     memset(tape, 0, sizeof tape);
     memset(rv0, 0, sizeof rv0); memset(rv1, 0, sizeof rv1); memset(rv2, 0, sizeof rv2); memset(rv3, 0, sizeof rv3);
     memset(ap0, 0, sizeof ap0); memset(ap1, 0, sizeof ap1);
+    memset(rv_out_l, 0, sizeof rv_out_l); memset(rv_out_r, 0, sizeof rv_out_r);
+    memset(rv_fbt, 0, sizeof rv_fbt); memset(rv_sht, 0, sizeof rv_sht);
     memset(cho_buf, 0, sizeof cho_buf);
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
     echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
-    drum_lp = 0.0f;
+    drum_lp = drum_lp_r = 0.0f;
+    echo_pan_ph = 0.0f;
+    st_wnow = st_width;
     pres_lp1 = pres_lp2 = pres_env = pres_hx = pres_hy = pres_lp3 = 0.0f;
-    dpk_f = dpk_s = crn_hold = crn_acc = 0.0f;
+    dpk_f = dpk_s = crn_hold = crn_hold_r = crn_acc = 0.0f;
     out_have = out_at = 0;
     out_loud = 0.0f;
     dc_l = dc_r = 0.0f;
@@ -1381,6 +1418,42 @@ static void voice_release(fl_voice *v, int fast)
             v->fast = 1;
     }
 }
+/* the voice cap: one voice cut short (quickly let go) to make room, the oldest let go first, else the oldest held
+ * (of part `own` first, -1 any). 1 when one was */
+static int voice_shed(int own)
+{
+    int i, best = -1, pass;
+    uint32_t oldest = 0xFFFFFFFFu;
+    for (i = 0; i < NV; i++)
+        if (V[i].on == 2 && !V[i].fast && V[i].serial < oldest) {
+            oldest = V[i].serial;
+            best = i;
+        }
+    for (pass = own >= 0 ? 0 : 1; best < 0 && pass < 2; pass++)
+        for (i = 0; i < NV; i++)
+            if (V[i].on == 1 && (pass || V[i].part == own) && V[i].serial < oldest) {
+                oldest = V[i].serial;
+                best = i;
+            }
+    if (best < 0)
+        return 0;
+    if (V[best].on == 1)
+        voice_release(&V[best], 1);
+    else
+        V[best].fast = 1;
+    return 1;
+}
+static int voices_live(void)            /* the synth voices sounding that are not being cut short */
+{
+    int i, n = 0;
+    for (i = 0; i < NV; i++)
+        n += V[i].on && !V[i].fast;
+    return n;
+}
+void fl_eng_width(float w) { st_width = fl_clamp(w, 0.0f, 1.0f); }
+float fl_eng_width_now(void) { return st_width; }
+void fl_eng_voice_cap(int n) { vcap = n < FL_VOICE_CAP_MIN ? FL_VOICE_CAP_MIN : n > NV ? NV : n; }
+int fl_eng_voice_cap_now(void) { return vcap; }
 #ifdef FL_DEBUG
 void (*fl_eng_heard)(int what, int a, int b);    /* a test's ear: 0 a note (part, note), 1 a drum, 2 a click (accented) */
 #define HEARD(w, a, b) do { if (fl_eng_heard) fl_eng_heard(w, a, b); } while (0)
@@ -1426,6 +1499,8 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
     for (i = pp->first; i < pp->first + pp->cap; i++)      /* the same note again from the same player: that voice */
         if (V[i].on == 1 && V[i].note == note && V[i].src == src)
             voice_release(&V[i], 1);
+    if (vcap < NV && voices_live() >= vcap)
+        voice_shed(part);                /* (the voice cap: room made first) */
     for (i = pp->first; i < pp->first + pp->cap; i++) {
         if (!V[i].on) {
             best = i;
@@ -1876,17 +1951,40 @@ static float osc_run(int wave, float ph, float d, float pw, float *out)
             out[i] = 4.0f * (t < 0.0f ? -t : t) - 1.0f;
         }
         break;
-    case W_TRI4:                         /* the console's triangle: sixteen levels, its steps left as they are */
+    case W_TRI4: {                       /* the console's triangle: sixteen levels, 32 steps a cycle. (2.0) Each step's
+                                          * edge band-limited (polyBLEP, as the pulse's) while the steps are two samples
+                                          * or more apart; from there (F5 up) to one sample apart (F6) the steps fade into
+                                          * a plain triangle, which is what is left of them under half the sample rate:
+                                          * they had folded back as a buzz 25 to 30 dB under the note */
+        float ds = d * 32.0f, ids = 1.0f / ds, wst = ds < 0.5f ? 1.0f : ds < 1.0f ? 2.0f - ds - ds : 0.0f;
         for (i = 0; i < CH; i++) {
             float t;
             ph += d;
             if (ph >= 1.0f)
                 ph -= 1.0f;
             t = ph - 0.5f;
-            t = (t < 0.0f ? -t : t) * 31.99f;
-            out[i] = (float)(int32_t)t * (2.0f / 15.0f) - 1.0f;
+            t = 4.0f * (t < 0.0f ? -t : t) - 1.0f;
+            if (wst > 0.0f) {
+                float sp = ph * 32.0f, fp, s, u;
+                int32_t q = (int32_t)sp, q1;
+                q = q > 31 ? 31 : q;
+                fp = sp - (float)q;
+                q1 = (q + 1) & 31;
+                s = (float)(q < 16 ? 15 - q : q - 16) * (2.0f / 15.0f) - 1.0f;   /* 15 down to 0, 0 up to 15 */
+                if (fp < ds && (q & 15)) {               /* the edge this step began with (a level down, or up) */
+                    u = fp * ids;
+                    s += (q < 16 ? -1.0f / 15.0f : 1.0f / 15.0f) * (u + u - u * u - 1.0f);
+                }
+                if (fp > 1.0f - ds && (q1 & 15)) {       /* and the next one's */
+                    u = (fp - 1.0f) * ids;
+                    s += (q1 < 16 ? -1.0f / 15.0f : 1.0f / 15.0f) * (u * u + u + u + 1.0f);
+                }
+                t += wst * (s - t);
+            }
+            out[i] = t;
         }
         break;
+    }
     case W_WAVE: {                       /* (pw: the shape) */
         int w = (int)pw & 7;
         const uint8_t *t = WAVES[w];
@@ -2478,7 +2576,7 @@ static void samp_run(fl_dvoice *v)
 {
     const fl_samp *s = v->s;
     fl_part *pp = &P[FL_DRUMS];
-    float *o = bus[FL_DRUMS];
+    float *o = bus[FL_DRUMS], *o2 = dbus_r, xw = DRUM_X[v->drum & (FL_NDRUM - 1)] * st_wnow, gl = 1.0f - xw, gr = 1.0f + xw;
     float inc = (float)s->rate * semi_ratio(pp->tune + (float)s->semis) * (1.0f / SRF);
     float c = 1.0f - exp_neg(6.2832f * fl_clamp(0.45f * inc * SRF, 200.0f, 18000.0f) / SRF);
     float edge = pp->tone > 0.5f ? (pp->tone - 0.5f) * 3.0f : 0.0f;
@@ -2495,7 +2593,9 @@ static void samp_run(fl_dvoice *v)
         y = lp + edge * (x - x1);
         x1 = x;
         e0 += de;
-        o[i] += y * g * e0;
+        y = y * g * e0;
+        o[i] += y * gl;
+        o2[i] += y * gr;
     }
     v->sp = sp;
     v->slp = lp;
@@ -2511,7 +2611,7 @@ static void drum_run(fl_dvoice *v)
 {
     const fl_drum *d = v->d;
     fl_part *pp = &P[FL_DRUMS];
-    float *o = bus[FL_DRUMS];
+    float *o = bus[FL_DRUMS], *o2 = dbus_r, xw = DRUM_X[v->drum & (FL_NDRUM - 1)] * st_wnow, gl = 1.0f - xw, gr = 1.0f + xw;
     float len = pp->len, tune = semi_ratio(pp->tune);
     float bright = semi_ratio((pp->tone - 0.5f) * 24.0f);
     float tmul = 1.7f - 1.4f * pp->snap, nmul = 0.3f + 1.4f * pp->snap;   /* SNAP: the rattle against the tone */
@@ -2557,8 +2657,11 @@ static void drum_run(fl_dvoice *v)
                 tmp[i] = 0.5f * (tmp[i] + t2[i]);
         }
         for (i = 0; i < CH; i++) {
+            float y;
             e0 += de;
-            o[i] += tmp[i] * e0 * lev;
+            y = tmp[i] * e0 * lev;
+            o[i] += y * gl;
+            o2[i] += y * gr;
         }
     } else
         v->te = 0.0f;
@@ -2601,7 +2704,9 @@ static void drum_run(fl_dvoice *v)
                 s -= hp;
             }
             e0 += de;
-            o[i] += s * e0 * lev;
+            s = s * e0 * lev;
+            o[i] += s * gl;
+            o2[i] += s * gr;
         }
         v->nph = nph;
         v->hp = hp;
@@ -3276,15 +3381,314 @@ static void fx_chain(float *l, float *r)
 #ifdef FL_VIBE
 void fl_vibe_tape(float *l, float *r, float *verb_in, int n);
 #endif
+/* the room's far half, a chunk (the second core's): what the lines give back now, damped, out to the two sides and
+ * through the shimmer; what each line takes back, and what the shimmer gives the room's input, kept for room_in */
+static void room_out(void)
+{
+    uint32_t i0 = rvi0, i1 = rvi1, i2 = rvi2, i3 = rvi3;
+    int i;
+    for (i = 0; i < CH; i++) {
+        float a = rv0[i0], b2 = rv1[i1], c = rv2[i2], d2 = rv3[i3], s;
+        rv_sht[i] = sh_now * sh_out;
+        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
+        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
+        a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
+        s = 0.5f * (a + b2 + c + d2);
+        rv_fbt[0][i] = fx.rv_fb * (a - s);
+        rv_fbt[1][i] = fx.rv_fb * (b2 - s);
+        rv_fbt[2][i] = fx.rv_fb * (c - s);
+        rv_fbt[3][i] = fx.rv_fb * (d2 - s);
+        if (++i0 >= RV0) i0 = 0;
+        if (++i1 >= RV1) i1 = 0;
+        if (++i2 >= RV2) i2 = 0;
+        if (++i3 >= RV3) i3 = 0;
+        rv_out_l[i] = 0.7f * (a + c);
+        rv_out_r[i] = 0.7f * (b2 + d2);
+        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
+            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
+            int32_t k1, k2;
+            if (dd >= SH_D)
+                dd -= SH_D;
+            if (fl_abs(q) > sh_pk)
+                sh_pk = fl_abs(q);
+            sh_buf[sh_w] = to16(sh_fg * q);
+            p1 = (float)sh_w - d1;
+            p2 = (float)sh_w - dd;
+            if (p1 < 0.0f) p1 += (float)SH_N;
+            if (p2 < 0.0f) p2 += (float)SH_N;
+            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
+            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
+            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
+            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
+            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D) - 1.0f);  /* (each head silent where it jumps) */
+            sh_lp += 0.45f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);  /* (above 4 kHz: away) */
+            sh_hp += 0.02f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
+            sh_out = sh_lp - sh_hp;
+            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
+            sh_w = (sh_w + 1u) & (SH_N - 1u);
+            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
+            if (sh_ph < 0.0f)
+                sh_ph += SH_D;
+        } else
+            sh_out = 0.0f;
+    }
+    if (fl_abs(rvd0) < 1e-12f) rvd0 = 0.0f;
+    if (fl_abs(rvd1) < 1e-12f) rvd1 = 0.0f;
+    if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
+    if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
+}
+
+/* (2.0) A part's chunk: its voices into its bus, then its own treatment, its level and its sends, into po (what it
+ * adds to the two sides and to the two sends). Either core can make a part: each writes only that part's voices, bus,
+ * state and po, and chunk() adds the four parts' po up in their order, the same sums as one loop made */
+static float po[FL_NPART][4][CH];
+static void part_run(int p)
+{
+    fl_part *pp = &P[p];
+    float *b = bus[p], *br = dbus_r, *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
+    float pl = 1.0f - PART_X[p] * st_wnow, pr = 1.0f + PART_X[p] * st_wnow;   /* (its place) */
+    float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p] * (p == FL_DRUMS ? KIT_GAIN[pp->patch] : 1.0f);
+    float g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
+    float pk = 0.0f, se = pp->send_echo * pp->send[0], sv = pp->send_verb * pp->send[1];
+    float dz = pp->dry_now, ddz = (pp->dry - dz) * (1.0f / CHF);   /* (the part itself, its sends untouched) */
+    int i;
+    if (p == FL_DRUMS) {                 /* its voices */
+        for (i = 0; i < ND; i++)
+            if (DV[i].on) {
+                if (DV[i].s)
+                    samp_run(&DV[i]);
+                else
+                    drum_run(&DV[i]);
+            }
+    } else
+        for (i = pp->first; i < pp->first + pp->cap; i++)
+            if (V[i].on)
+                voice_run(&V[i]);
+    if (p == FL_BASS) {              /* the bass's own harmonics, so that a small speaker (the FM-1's) hears it: the
+                                        low end, its level taken out, through Chebyshev's T2 to T5 (exactly the
+                                        2nd to 5th harmonics of a sine), its level put back, kept above 200 Hz: the
+                                        ear hears the missing fundamental in them */
+        float pr = pp->pres;
+        if (pr > 0.0f) {
+            float l1 = pres_lp1, l2 = pres_lp2, e = pres_env, hx = pres_hx, hy = pres_hy, l3 = pres_lp3;
+            for (i = 0; i < CH; i++) {
+                float x, xn, h;
+                l1 += 0.0211f * (b[i] - l1);
+                l2 += 0.0211f * (l1 - l2);
+                x = l2 < 0.0f ? -l2 : l2;
+                e = x > e ? x : e * 0.99955f;
+                xn = l2 / (e + 1e-6f);
+                {                    /* T2 to T5: the octave, the twelfth, two octaves, and the third above */
+                    float x2 = xn * xn;
+                    h = e * (0.30f * (2.0f * x2 - 1.0f) + 0.40f * xn * (4.0f * x2 - 3.0f)
+                             + 0.42f * (8.0f * x2 * x2 - 8.0f * x2 + 1.0f) + 0.36f * xn * (16.0f * x2 * x2 - 20.0f * x2 + 5.0f));
+                }
+                hy = 0.9715f * (hy + h - hx);
+                hx = h;
+                l3 += 0.27f * (hy - l3);
+                b[i] += pr * l3;
+            }
+            pres_lp1 = fl_abs(l1) < 1e-12f ? 0.0f : l1; pres_lp2 = fl_abs(l2) < 1e-12f ? 0.0f : l2;
+            pres_env = e < 1e-9f ? 0.0f : e; pres_hx = hx; pres_hy = fl_abs(hy) < 1e-12f ? 0.0f : hy;
+            pres_lp3 = fl_abs(l3) < 1e-12f ? 0.0f : l3;
+        }
+    }
+    if (p == FL_DRUMS && pp->punch > 0.002f) {   /* PUNCH: each hit's front pushed up over its ring */
+        float f = dpk_f, sl = dpk_s, amt = pp->punch * 3.5f, top = 1.0f + 3.5f * pp->punch;
+        for (i = 0; i < CH; i++) {
+            float m = 0.5f * (b[i] + br[i]), x = m < 0.0f ? -m : m, gn;   /* (the two sides' middle) */
+            f = x > f ? f + 0.6f * (x - f) : f * 0.9955f;
+            sl = x > sl ? sl + 0.0015f * (x - sl) : sl * 0.99981f;
+            gn = fl_clamp(1.0f + amt * (f / (sl + 1e-5f) - 1.0f), 1.0f, top) * (1.0f / (1.0f + 1.1f * pp->punch));
+            b[i] *= gn;
+            br[i] *= gn;
+        }
+        dpk_f = f < 1e-9f ? 0.0f : f;
+        dpk_s = sl < 1e-9f ? 0.0f : sl;
+    }
+    if (p == FL_DRUMS && pp->crunch > 0.002f) {  /* CRUNCH: an old sampler's rate (down to 5 kHz) and bits (to 4) */
+        float inc = 1.0f / (1.0f + pp->crunch * 7.8f), q = 128.0f * semi_ratio(-pp->crunch * 48.0f), iq = 1.0f / q;
+        float h = crn_hold, hr = crn_hold_r, acc = crn_acc;
+        for (i = 0; i < CH; i++) {
+            acc += inc;
+            if (acc >= 1.0f) {
+                acc -= 1.0f;
+                h = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+                hr = (float)(int32_t)(br[i] * q + (br[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+            }
+            b[i] = h;
+            br[i] = hr;
+        }
+        crn_hold = h;
+        crn_hold_r = hr;
+        crn_acc = acc;
+    }
+    if (pp->crush > 0.0f) {          /* BITS: the part's bus quantised */
+        float q = pp->crush, iq = 1.0f / q;
+        for (i = 0; i < CH; i++)
+            b[i] = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+        for (i = 0; p == FL_DRUMS && i < CH; i++)
+            br[i] = (float)(int32_t)(br[i] * q + (br[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+    }
+    if (p == FL_DRUMS) {
+        float lp = drum_lp, lr = drum_lp_r, c = drum_lpc;
+        for (i = 0; i < CH; i++) {
+            lp += c * (b[i] - lp);
+            b[i] = lp;
+            lr += c * (br[i] - lr);
+            br[i] = lr;
+        }
+        drum_lp = fl_abs(lp) < 1e-12f ? 0.0f : lp;
+        drum_lp_r = fl_abs(lr) < 1e-12f ? 0.0f : lr;
+    }
+    if (pp->drive > 0.005f) {        /* DRIVE: a soft clip, the level kept about where it was */
+        float dr = 1.0f + pp->drive * pp->drive * 9.0f, comp = 1.0f / (1.0f + pp->drive * 1.6f);
+        for (i = 0; i < CH; i++)
+            b[i] = soft(b[i] * dr) * comp * 1.4f;
+        for (i = 0; p == FL_DRUMS && i < CH; i++)
+            br[i] = soft(br[i] * dr) * comp * 1.4f;
+    }
+    if (p == FL_CHORDS) {            /* the chorus: two swept taps, one a side */
+        /* (MOTION's last fifth: faster and deeper, to a warble as a spinning speaker's) */
+        float depth = pp->chorus, wet = 0.75f * depth, ph = cho_ph, over = depth > 0.8f ? (depth - 0.8f) * 5.0f : 0.0f;
+        float rate = (0.55f + 4.0f * over) / SRF, sw1 = 180.0f + 200.0f * over, sw2 = 200.0f + 220.0f * over;
+        for (i = 0; i < CH; i++) {
+            float s = b[i], d1, d2, x1, x2, f1, f2, o1, o2, gn;
+            int32_t i1, i2;
+            cho_buf[cho_w] = s;
+            d1 = 420.0f + sw1 * depth * sin01(ph);
+            d2 = 520.0f + sw2 * depth * sin01(ph * 1.31f + 0.25f);
+            x1 = (float)cho_w - d1;
+            x2 = (float)cho_w - d2;
+            if (x1 < 0.0f) x1 += (float)CHO_N;
+            if (x2 < 0.0f) x2 += (float)CHO_N;
+            i1 = (int32_t)x1; f1 = x1 - (float)i1;
+            i2 = (int32_t)x2; f2 = x2 - (float)i2;
+            i1 &= (int32_t)(CHO_N - 1u);             /* (a float just under the line's end rounds up to it) */
+            i2 &= (int32_t)(CHO_N - 1u);
+            o1 = cho_buf[i1] + f1 * (cho_buf[(i1 + 1) & (CHO_N - 1u)] - cho_buf[i1]);
+            o2 = cho_buf[i2] + f2 * (cho_buf[(i2 + 1) & (CHO_N - 1u)] - cho_buf[i2]);
+            cho_w = (cho_w + 1u) & (CHO_N - 1u);
+            ph += rate;
+            g0 += dg;
+            gn = g0;
+            dz += ddz;
+            if (over > 0.0f) {       /* and swings side to side, as the horn of a spinning speaker */
+                float sw = over * 0.55f;
+                ol[i] = (s + wet * o1) * gn * dz * (1.0f + sw * sin01(ph * 0.5f)) * pl;
+                or_[i] = (s + wet * o2) * gn * dz * (1.0f + sw * sin01(ph * 0.5f + 0.3f)) * pr;
+            } else {
+                ol[i] = (s + wet * o1) * gn * dz * pl;
+                or_[i] = (s + wet * o2) * gn * dz * pr;
+            }
+            ov[i] = s * gn * sv;
+            oe[i] = s * gn * se;
+            s = s < 0.0f ? -s : s;
+            if (s > pk) pk = s;
+        }
+        if (ph >= 64.0f)
+            ph -= 64.0f;
+        cho_ph = ph;
+    } else {
+        for (i = 0; i < CH; i++) {
+            float s, s2;
+            g0 += dg;
+            dz += ddz;
+            s = b[i] * g0;
+            if (p == FL_DRUMS) {         /* (its two sides: the sends take their middle) */
+                s2 = br[i] * g0;
+                ol[i] = s * dz;
+                or_[i] = s2 * dz;
+                s = 0.5f * (s + s2);
+                s2 = 0.5f * (b[i] + br[i]);
+            } else {
+                ol[i] = s * dz * pl;
+                or_[i] = s * dz * pr;
+                s2 = b[i];
+            }
+            ov[i] = s * sv;
+            oe[i] = s * se;
+            s = s2 < 0.0f ? -s2 : s2;
+            if (s > pk) pk = s;
+        }
+    }
+    pp->lvl_now = want;
+    pp->dry_now = pp->dry;
+    pp->peak = pk > pp->peak ? pk : pp->peak * 0.93f;
+    if (pp->peak < 0.0005f)
+        pp->peak = 0.0f;
+}
+
+/* (2.0) who makes what in this chunk: on2[k] 1 for the second core, the four parts and (k = FL_NPART) the room's far
+ * half. Set by chunk() before it hands the job over, from what each costs now (a voice of the chip's FM about five of a
+ * plain one's two, a sampled drum half a played one, the shimmer as much as the room): the dearest first, each to the
+ * core with less to do so far */
+static uint8_t on2[FL_NPART + 1];
+static void chunk2(uint32_t arg)
+{
+    int k;
+    (void)arg;
+    for (k = 0; k < FL_NPART; k++)
+        if (on2[k])
+            part_run(k);
+    if (on2[FL_NPART])
+        room_out();
+}
+static void split_cores(void)
+{
+    int cost[FL_NPART + 1], done[FL_NPART + 1], k, n, c1 = 0, c2 = 0;
+    for (k = 0; k < FL_NPART; k++) {
+        const fl_part *pp = &P[k];
+        int i, c = k == FL_CHORDS ? 4 : k == FL_DRUMS ? 3 : 1;   /* its treatment (the chords' chorus, the drums' two sides) */
+        if (k == FL_BASS && pp->pres > 0.0f)
+            c += 2;
+        if (k == FL_DRUMS) {
+            for (i = 0; i < ND; i++)
+                c += DV[i].on ? (DV[i].s ? 1 : 2) : 0;
+        } else
+            for (i = pp->first; i < pp->first + pp->cap; i++)
+                if (V[i].on)
+                    c += V[i].p->wa == W_OPN ? 5 : V[i].p->wa == W_FM ? 3 : 2;
+        cost[k] = c;
+        done[k] = 0;
+    }
+    cost[FL_NPART] = sh_now > 0.0f ? 6 : 3;
+    done[FL_NPART] = 0;
+    for (n = 0; n <= FL_NPART; n++) {
+        int best = -1;
+        for (k = 0; k <= FL_NPART; k++)
+            if (!done[k] && (best < 0 || cost[k] > cost[best]))
+                best = k;
+        done[best] = 1;
+        on2[best] = (uint8_t)(c2 <= c1);
+        if (on2[best])
+            c2 += cost[best];
+        else
+            c1 += cost[best];
+    }
+}
+
+void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void))
+{
+    cpu2_kick = kick && join ? kick : 0;
+    cpu2_join = kick && join ? join : 0;
+}
+
 static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
-    int i, p;
+    int i, p, on2c;
     now_chunk++;
+    if (st_wnow != st_width) {           /* (headphones in or out: the places glide there in about 18 ms) */
+        float d = st_width - st_wnow;
+        st_wnow = d > 0.04f ? st_wnow + 0.04f : d < -0.04f ? st_wnow - 0.04f : st_width;
+    }
     for (p = 0; p < FL_NPART; p++) {
         fl_part *pp = &P[p];
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;
+        if (p == FL_DRUMS)
+            memset(dbus_r, 0, sizeof dbus_r);
         /* WOBBLE: the chip's LFO, slow and pitch at first, then a wobble on the tone, then fast as a growl */
         if (pp->wob > 0.002f) {
             float w = pp->wob, hz, pm, am;
@@ -3306,25 +3710,41 @@ static void chunk(float *l, float *r)
         } else
             pp->wpm = pp->wam = 0.0f;
     }
-    for (i = 0; i < ND; i++)
-        if (DV[i].on) {
-            if (DV[i].s)
-                samp_run(&DV[i]);
-            else
-                drum_run(&DV[i]);
+    /* the reverb (set here, before the second core takes the room). WASH sends the whole music into it and makes the
+     * room bigger (SIZE) and brighter or darker (TONE); let go, what is in the room rings on while the room slowly
+     * becomes itself again */
+    {
+        const uint8_t *wp = fx.par[FL_FX_WASH];
+        int on = (int)(fx.mask >> FL_FX_WASH & 1u);
+        float c = on ? 0.05f : 0.0006f, f2;
+        fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : space.rfb) - fx.rv_fb) * c;
+        fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : space.rdamp) - fx.rv_damp) * c;
+        /* the most the room can take back before its tail stops falling: ten times what it loses each pass, and
+         * 1.7 at most (measured after loud playing, every ROOM TONE, WASH's rooms too: 0.15 at its biggest, 0.65 at
+         * SIZE 10, 1.4 at 6, 1.7 at 2 and 0), kept to 80 % of it */
+        {
+            float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f);
+            x *= 10.0f * SHK;
+            sh_now += (space.shim * (x < 1.7f * SHK ? x : 1.7f * SHK) - sh_now) * 0.05f;
         }
+        if (sh_now < 0.0005f)
+            sh_now = 0.0f;
+        /* and a gentle limiter on what goes into the shifter (the loudest of the chunk before, let go over a tenth
+         * of a second): above 0.4 it is turned down to 0.4, so a room fed hard never clips round the loop (as made,
+         * played loud, it reaches 0.2) */
+        sh_env = sh_pk > sh_env ? sh_pk : sh_env * 0.99f;
+        sh_pk = 0.0f;
+        sh_fg = 0.35f * sh_env > 0.4f ? 0.4f / sh_env : 0.35f;
+        f2 = (1.0f - fx.rv_fb * fx.rv_fb) * (1.0f / 0.2604f);     /* (a bigger room is fed less: it gives as much back) */
+        fx.wash += ((on ? (float)wp[1] * (0.8f / 32.0f) * (f2 > 0.5f ? 0.5f + 0.5f * f2 : f2 + 0.25f) : 0.0f) - fx.wash) * 0.05f;
+        if (fx.wash < 0.0005f)
+            fx.wash = 0.0f;
+    }
+    if (vcap < NV && voices_live() > vcap)
+        voice_shed(-1);                  /* (the cap came down: one a chunk cut short until it holds) */
     voices_busy = 0;
     for (i = 0; i < NV; i++)
         voices_busy += V[i].on != 0;
-    for (i = 0; i < NV; i++)
-        if (V[i].on)
-            voice_run(&V[i]);
-    for (i = 0; i < CH; i++) {
-        l[i] = r[i] = 0.0f;
-        verb_in[i] = 1e-18f;
-        echo_in[i] = 0.0f;
-    }
-
     /* SOLO: the parts it does not name step back (to REST), as fast as FADE says */
     {
         const uint8_t *sp = fx.par[FL_FX_SOLO];
@@ -3335,146 +3755,25 @@ static void chunk(float *l, float *r)
             fx.solo[p] = d < 0.0005f && d > -0.0005f ? to : fx.solo[p] + d * c;      /* (it arrives: no creeping for ever) */
         }
     }
-    /* each part: its own treatment, its level, its sends */
-    for (p = 0; p < FL_NPART; p++) {
-        fl_part *pp = &P[p];
-        float *b = bus[p];
-        float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p], g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
-        float pk = 0.0f, se = pp->send_echo * pp->send[0], sv = pp->send_verb * pp->send[1];
-        float dz = pp->dry_now, ddz = (pp->dry - dz) * (1.0f / CHF);   /* (the part itself, its sends untouched) */
-        if (p == FL_BASS) {              /* the bass's own harmonics, so that a small speaker (the FM-1's) hears it: the
-                                            low end, its level taken out, through Chebyshev's T2 to T5 (exactly the
-                                            2nd to 5th harmonics of a sine), its level put back, kept above 200 Hz: the
-                                            ear hears the missing fundamental in them */
-            float pr = pp->pres;
-            if (pr > 0.0f) {
-                float l1 = pres_lp1, l2 = pres_lp2, e = pres_env, hx = pres_hx, hy = pres_hy, l3 = pres_lp3;
-                for (i = 0; i < CH; i++) {
-                    float x, xn, h;
-                    l1 += 0.0211f * (b[i] - l1);
-                    l2 += 0.0211f * (l1 - l2);
-                    x = l2 < 0.0f ? -l2 : l2;
-                    e = x > e ? x : e * 0.99955f;
-                    xn = l2 / (e + 1e-6f);
-                    {                    /* T2 to T5: the octave, the twelfth, two octaves, and the third above */
-                        float x2 = xn * xn;
-                        h = e * (0.30f * (2.0f * x2 - 1.0f) + 0.40f * xn * (4.0f * x2 - 3.0f)
-                                 + 0.42f * (8.0f * x2 * x2 - 8.0f * x2 + 1.0f) + 0.36f * xn * (16.0f * x2 * x2 - 20.0f * x2 + 5.0f));
-                    }
-                    hy = 0.9715f * (hy + h - hx);
-                    hx = h;
-                    l3 += 0.27f * (hy - l3);
-                    b[i] += pr * l3;
-                }
-                pres_lp1 = fl_abs(l1) < 1e-12f ? 0.0f : l1; pres_lp2 = fl_abs(l2) < 1e-12f ? 0.0f : l2;
-                pres_env = e < 1e-9f ? 0.0f : e; pres_hx = hx; pres_hy = fl_abs(hy) < 1e-12f ? 0.0f : hy;
-                pres_lp3 = fl_abs(l3) < 1e-12f ? 0.0f : l3;
-            }
+    split_cores();                       /* the second core takes its share of the parts and the room, */
+    on2c = cpu2_kick && cpu2_kick(chunk2);
+    for (p = 0; p < FL_NPART; p++)       /* the first core the rest */
+        if (!on2[p])
+            part_run(p);
+    if (!on2[FL_NPART])
+        room_out();
+    if (!on2c || cpu2_join() != 0)
+        chunk2(0);                       /* (one core, or it dropped the job: here) */
+    for (i = 0; i < CH; i++) {           /* the four parts, added up in their order */
+        l[i] = r[i] = 0.0f;
+        verb_in[i] = 1e-18f;
+        echo_in[i] = 0.0f;
+        for (p = 0; p < FL_NPART; p++) {
+            l[i] += po[p][0][i];
+            r[i] += po[p][1][i];
+            verb_in[i] += po[p][2][i];
+            echo_in[i] += po[p][3][i];
         }
-        if (p == FL_DRUMS && pp->punch > 0.002f) {   /* PUNCH: each hit's front pushed up over its ring */
-            float f = dpk_f, sl = dpk_s, amt = pp->punch * 3.5f, top = 1.0f + 3.5f * pp->punch;
-            for (i = 0; i < CH; i++) {
-                float x = b[i] < 0.0f ? -b[i] : b[i], gn;
-                f = x > f ? f + 0.6f * (x - f) : f * 0.9955f;
-                sl = x > sl ? sl + 0.0015f * (x - sl) : sl * 0.99981f;
-                gn = 1.0f + amt * (f / (sl + 1e-5f) - 1.0f);
-                b[i] *= fl_clamp(gn, 1.0f, top) * (1.0f / (1.0f + 1.1f * pp->punch));
-            }
-            dpk_f = f < 1e-9f ? 0.0f : f;
-            dpk_s = sl < 1e-9f ? 0.0f : sl;
-        }
-        if (p == FL_DRUMS && pp->crunch > 0.002f) {  /* CRUNCH: an old sampler's rate (down to 5 kHz) and bits (to 4) */
-            float inc = 1.0f / (1.0f + pp->crunch * 7.8f), q = 128.0f * semi_ratio(-pp->crunch * 48.0f), iq = 1.0f / q;
-            float h = crn_hold, acc = crn_acc;
-            for (i = 0; i < CH; i++) {
-                acc += inc;
-                if (acc >= 1.0f) {
-                    acc -= 1.0f;
-                    h = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
-                }
-                b[i] = h;
-            }
-            crn_hold = h;
-            crn_acc = acc;
-        }
-        if (pp->crush > 0.0f) {          /* BITS: the part's bus quantised */
-            float q = pp->crush, iq = 1.0f / q;
-            for (i = 0; i < CH; i++)
-                b[i] = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
-        }
-        if (p == FL_DRUMS) {
-            float lp = drum_lp, c = drum_lpc;
-            for (i = 0; i < CH; i++) {
-                lp += c * (b[i] - lp);
-                b[i] = lp;
-            }
-            drum_lp = fl_abs(lp) < 1e-12f ? 0.0f : lp;
-        }
-        if (pp->drive > 0.005f) {        /* DRIVE: a soft clip, the level kept about where it was */
-            float dr = 1.0f + pp->drive * pp->drive * 9.0f, comp = 1.0f / (1.0f + pp->drive * 1.6f);
-            for (i = 0; i < CH; i++)
-                b[i] = soft(b[i] * dr) * comp * 1.4f;
-        }
-        if (p == FL_CHORDS) {            /* the chorus: two swept taps, one a side */
-            /* (MOTION's last fifth: faster and deeper, to a warble as a spinning speaker's) */
-            float depth = pp->chorus, wet = 0.75f * depth, ph = cho_ph, over = depth > 0.8f ? (depth - 0.8f) * 5.0f : 0.0f;
-            float rate = (0.55f + 4.0f * over) / SRF, sw1 = 180.0f + 200.0f * over, sw2 = 200.0f + 220.0f * over;
-            for (i = 0; i < CH; i++) {
-                float s = b[i], d1, d2, x1, x2, f1, f2, o1, o2, gn;
-                int32_t i1, i2;
-                cho_buf[cho_w] = s;
-                d1 = 420.0f + sw1 * depth * sin01(ph);
-                d2 = 520.0f + sw2 * depth * sin01(ph * 1.31f + 0.25f);
-                x1 = (float)cho_w - d1;
-                x2 = (float)cho_w - d2;
-                if (x1 < 0.0f) x1 += (float)CHO_N;
-                if (x2 < 0.0f) x2 += (float)CHO_N;
-                i1 = (int32_t)x1; f1 = x1 - (float)i1;
-                i2 = (int32_t)x2; f2 = x2 - (float)i2;
-                i1 &= (int32_t)(CHO_N - 1u);             /* (a float just under the line's end rounds up to it) */
-                i2 &= (int32_t)(CHO_N - 1u);
-                o1 = cho_buf[i1] + f1 * (cho_buf[(i1 + 1) & (CHO_N - 1u)] - cho_buf[i1]);
-                o2 = cho_buf[i2] + f2 * (cho_buf[(i2 + 1) & (CHO_N - 1u)] - cho_buf[i2]);
-                cho_w = (cho_w + 1u) & (CHO_N - 1u);
-                ph += rate;
-                g0 += dg;
-                gn = g0;
-                dz += ddz;
-                if (over > 0.0f) {       /* and swings side to side, as the horn of a spinning speaker */
-                    float sw = over * 0.55f;
-                    l[i] += (s + wet * o1) * gn * dz * (1.0f + sw * sin01(ph * 0.5f));
-                    r[i] += (s + wet * o2) * gn * dz * (1.0f + sw * sin01(ph * 0.5f + 0.3f));
-                } else {
-                    l[i] += (s + wet * o1) * gn * dz;
-                    r[i] += (s + wet * o2) * gn * dz;
-                }
-                verb_in[i] += s * gn * sv;
-                echo_in[i] += s * gn * se;
-                s = s < 0.0f ? -s : s;
-                if (s > pk) pk = s;
-            }
-            if (ph >= 64.0f)
-                ph -= 64.0f;
-            cho_ph = ph;
-        } else {
-            for (i = 0; i < CH; i++) {
-                float s;
-                g0 += dg;
-                dz += ddz;
-                s = b[i] * g0;
-                l[i] += s * dz;
-                r[i] += s * dz;
-                verb_in[i] += s * sv;
-                echo_in[i] += s * se;
-                s = b[i] < 0.0f ? -b[i] : b[i];
-                if (s > pk) pk = s;
-            }
-        }
-        pp->lvl_now = want;
-        pp->dry_now = pp->dry;
-        pp->peak = pk > pp->peak ? pk : pp->peak * 0.93f;
-        if (pp->peak < 0.0005f)
-            pp->peak = 0.0f;
     }
 #ifdef FL_VIBE
     fl_vibe_tape(l, r, verb_in, CH);    /* the VIBE FM edition's fifth part: an audio loop of what came in at IN 1, played
@@ -3521,11 +3820,22 @@ static void chunk(float *l, float *r)
             wob_to = space.wob * (0.35f * wob_s + 0.15f * wob_s2);   /* (in the line's samples: half) */
             pk = P[FL_LEAD].peak;
             duck_env = pk > duck_env ? duck_env + (pk - duck_env) * 0.3f : duck_env * 0.9971f;
+            duck_env = duck_env < 1e-9f ? 0.0f : duck_env;   /* (2.0: no denormals as it dies away) */
             duck_to = 1.0f - space.duck * (duck_env * 4.0f > 1.0f ? 1.0f : duck_env * 4.0f);
         }
+        /* (2.0) the repeats go from side to side: a pan that turns half a cycle in the time the line takes (its length
+         * and WOBBLE's drift), so each repeat lands on the other side from the one before */
+        float pinc = 1.0f / (echo_len + wob_now + 1.0f), ew = 0.8f * st_wnow;
         for (i = 0; i < CH; i += 2) {
-            float rp, f, d, in, x0, x1;
+            float rp, f, d, in, x0, x1, pv, gl, gr;
             int32_t k;
+            echo_pan_ph += pinc;
+            if (echo_pan_ph >= 2.0f)
+                echo_pan_ph -= 2.0f;
+            pv = 2.0f * sin01(0.5f * echo_pan_ph);   /* (flat at each side, crossing quickly) */
+            pv = pv > 1.0f ? 1.0f : pv < -1.0f ? -1.0f : pv;
+            gl = 1.0f + ew * pv;
+            gr = 1.0f - ew * pv;
             echo_len += (echo_len_to - echo_len) * 0.0008f;
             wob_now += (wob_to - wob_now) * (2.0f / CHF);
             duck_g += (duck_to - duck_g) * 0.04f;
@@ -3551,48 +3861,19 @@ static void chunk(float *l, float *r)
             d *= duck_g;                 /* (the repeats go round as they were: only what is heard dips) */
             x0 = 0.5f * (echo_d + d);
             echo_d = d;
-            l[i] += x0;
-            r[i] += x0;
+            l[i] += x0 * gl;
+            r[i] += x0 * gr;
             verb_in[i] += x0 * 0.15f;
-            l[i + 1] += d;
-            r[i + 1] += d;
+            l[i + 1] += d * gl;
+            r[i + 1] += d * gr;
             verb_in[i + 1] += d * 0.15f;
         }
         if (fl_abs(echo_lp) < 1e-12f)
             echo_lp = 0.0f;
     }
 
-    /* the reverb. WASH sends the whole music into it and makes the room bigger (SIZE) and brighter or darker (TONE);
-     * let go, what is in the room rings on while the room slowly becomes itself again */
-    {
-        const uint8_t *wp = fx.par[FL_FX_WASH];
-        int on = (int)(fx.mask >> FL_FX_WASH & 1u);
-        float c = on ? 0.05f : 0.0006f, f2;
-        fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : space.rfb) - fx.rv_fb) * c;
-        fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : space.rdamp) - fx.rv_damp) * c;
-        /* the most the room can take back before its tail stops falling: ten times what it loses each pass, and
-         * 1.7 at most (measured after loud playing, every ROOM TONE, WASH's rooms too: 0.15 at its biggest, 0.65 at
-         * SIZE 10, 1.4 at 6, 1.7 at 2 and 0), kept to 80 % of it */
-        {
-            float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f);
-            x *= 10.0f * SHK;
-            sh_now += (space.shim * (x < 1.7f * SHK ? x : 1.7f * SHK) - sh_now) * 0.05f;
-        }
-        if (sh_now < 0.0005f)
-            sh_now = 0.0f;
-        /* and a gentle limiter on what goes into the shifter (the loudest of the chunk before, let go over a tenth
-         * of a second): above 0.4 it is turned down to 0.4, so a room fed hard never clips round the loop (as made,
-         * played loud, it reaches 0.2) */
-        sh_env = sh_pk > sh_env ? sh_pk : sh_env * 0.99f;
-        sh_pk = 0.0f;
-        sh_fg = 0.35f * sh_env > 0.4f ? 0.4f / sh_env : 0.35f;
-        f2 = (1.0f - fx.rv_fb * fx.rv_fb) * (1.0f / 0.2604f);     /* (a bigger room is fed less: it gives as much back) */
-        fx.wash += ((on ? (float)wp[1] * (0.8f / 32.0f) * (f2 > 0.5f ? 0.5f + 0.5f * f2 : f2 + 0.25f) : 0.0f) - fx.wash) * 0.05f;
-        if (fx.wash < 0.0005f)
-            fx.wash = 0.0f;
-    }
-    for (i = 0; i < CH; i++) {
-        float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]) + sh_now * sh_out, y, a, b2, c, d2, s;
+    for (i = 0; i < CH; i++) {         /* the room's near half: this chunk in, through the all-passes into its lines */
+        float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]) + rv_sht[i], y, s;
         y = ap0[api0];                                   /* two all-passes smear the input */
         s = x + 0.6f * y;
         ap0[api0] = s;
@@ -3603,53 +3884,17 @@ static void chunk(float *l, float *r)
         ap1[api1] = s;
         x = y - 0.6f * s;
         if (++api1 >= AP1) api1 = 0;
-        a = rv0[rvi0]; b2 = rv1[rvi1]; c = rv2[rvi2]; d2 = rv3[rvi3];
-        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
-        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
-        a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
-        s = 0.5f * (a + b2 + c + d2);
-        rv0[rvi0] = x + fx.rv_fb * (a - s);
-        rv1[rvi1] = x + fx.rv_fb * (b2 - s);
-        rv2[rvi2] = x + fx.rv_fb * (c - s);
-        rv3[rvi3] = x + fx.rv_fb * (d2 - s);
+        rv0[rvi0] = x + rv_fbt[0][i];
+        rv1[rvi1] = x + rv_fbt[1][i];
+        rv2[rvi2] = x + rv_fbt[2][i];
+        rv3[rvi3] = x + rv_fbt[3][i];
         if (++rvi0 >= RV0) rvi0 = 0;
         if (++rvi1 >= RV1) rvi1 = 0;
         if (++rvi2 >= RV2) rvi2 = 0;
         if (++rvi3 >= RV3) rvi3 = 0;
-        l[i] += 0.7f * (a + c);
-        r[i] += 0.7f * (b2 + d2);
-        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
-            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
-            int32_t k1, k2;
-            if (dd >= SH_D)
-                dd -= SH_D;
-            if (fl_abs(q) > sh_pk)
-                sh_pk = fl_abs(q);
-            sh_buf[sh_w] = to16(sh_fg * q);
-            p1 = (float)sh_w - d1;
-            p2 = (float)sh_w - dd;
-            if (p1 < 0.0f) p1 += (float)SH_N;
-            if (p2 < 0.0f) p2 += (float)SH_N;
-            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
-            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
-            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
-            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
-            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D) - 1.0f);  /* (each head silent where it jumps) */
-            sh_lp += 0.45f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);  /* (above 4 kHz: away) */
-            sh_hp += 0.02f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
-            sh_out = sh_lp - sh_hp;
-            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
-            sh_w = (sh_w + 1u) & (SH_N - 1u);
-            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
-            if (sh_ph < 0.0f)
-                sh_ph += SH_D;
-        } else
-            sh_out = 0.0f;
+        l[i] += rv_out_l[i];             /* and what it gives back (room_out) */
+        r[i] += rv_out_r[i];
     }
-    if (fl_abs(rvd0) < 1e-12f) rvd0 = 0.0f;
-    if (fl_abs(rvd1) < 1e-12f) rvd1 = 0.0f;
-    if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
-    if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
 
     /* the punch-in effects: those of the tape, then the rest */
     fx_tape(l, r);

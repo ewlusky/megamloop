@@ -17,6 +17,8 @@ char st_said[8192];
 long st_said_n;
 struct st_later_s st_later;
 uint32_t st_cpu_pct, st_t24;
+int st_cpu2 = 1;
+int st_jack;
 uint32_t st_midi[32];
 int st_midi_n;
 

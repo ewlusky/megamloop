@@ -10,6 +10,9 @@ o2 = ["fl_engine.c", "fl_seq.c", "fl_music.c", "fl_view.c"]
 o2_cflags = ["-DFL_LCD_SWAP=1"]  # the picture's colours as the screen takes them (high byte first)
 words = "words.tsv"
 ble = false                    # no radio: its memory and its interrupts are the loops' and the sound's
+cpu2 = true                    # the second core makes some of the parts (and half the room) while the first makes the rest
+cpu2_fallback = true           # a unit whose second core fails goes on with one core (the same sound), not a restart
+headphones = true              # the jack's switch: the stereo with headphones in; on the speaker the mix as 1.9 had it
 usb_audio_out = false          # a computer does not play through the FM-1 (it can still record it over USB)
 ram_layout = "packed"          # one memory budget: the effects' delay lines, the loops and a band of the screen take most of it
 tagline = "a chord synth and loop station with a band of pixel creatures"
