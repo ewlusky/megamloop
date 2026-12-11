@@ -413,6 +413,42 @@ static int close_take(fl_track *T, int32_t now, int may_go_on, int plays_on)
     return 0;
 }
 
+/* ------------------------------------------------------------- INTENSITY --- */
+/* (the VIBE FM edition) One control builds the band up from the kick alone and takes it down again while it plays, as
+ * SFX FORGE's layers do: 0 the kick; 1 the snare, clap and rim with it; 2 the hats and the shaker; 3 the bass on the
+ * beat; 4 all of the bass; 5 the chords; 6 the lead; 7 (FL_INTEN_MAX) all of it: the toms, the open hat, the crash,
+ * the percussion and the soft hits too. It thins what the loops and the band play, never what the hands play, a fill
+ * asked for or a roll; a chord not heard still leads the bass and the lead, as a muted part's does. A performance
+ * control, as the TAPE is: not kept with the song. The FM-1 edition is compiled without it, its code as it was:
+ * BAND_HIT is drum_hit there, and MUTED a part's mute */
+#ifdef FL_VIBE
+static uint8_t inten = FL_INTEN_MAX;
+static const uint8_t DRUM_LAYER[FL_NDRUM] = {0, 0, 1, 1, 1, 2, 7, 2, 7, 7, 7, 7, 7, 7, 7, 7};    /* by the kits' slots:
+                                         KICK BOOM SNARE CLAP RIM HAT OPEN-HAT SHAKER, the three toms, CRASH, the rest */
+static int on_beat(int32_t at)           /* at (ticks from a bar line) rounds to a sixteenth that begins a beat */
+{
+    int32_t s = (at % FL.bar + FL_STEP / 2) / FL_STEP * FL_STEP;
+    return s >= FL.bar || s % FL_PPQ == 0;
+}
+static int inten_hears(int part, int32_t at)   /* a note of the part at `at` (-1: does it hear any) */
+{
+    if (part == FL_BASS)
+        return inten >= 4 || (inten == 3 && (at < 0 || on_beat(at)));
+    return part == FL_CHORDS ? inten >= 5 : part == FL_LEAD ? inten >= 6 : 1;
+}
+static void drum_hit(int d, float vel);
+static void band_hit(int d, float vel)   /* a drum the loop or the band plays */
+{
+    if (inten >= FL_INTEN_MAX || (vel >= 0.5f && inten >= DRUM_LAYER[d & 15]))
+        drum_hit(d, vel);
+}
+#define BAND_HIT(d, vel) band_hit(d, vel)
+#define MUTED(tr, part, at) ((tr).mute || !inten_hears(part, at))
+#else
+#define BAND_HIT(d, vel) drum_hit(d, vel)
+#define MUTED(tr, part, at) (tr).mute
+#endif
+
 /* ------------------------------------------------------------- the chords --- */
 /* The chords and the lead play in their part's style (fl_music.h: the styles). A player plays one set of notes in a
  * style: the chord of the keys, of the loop or of the progression (one player each), or what the lead plays. BLOCK
@@ -1406,7 +1442,8 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     FL.chord_mods = (uint16_t)mods;
     FL.chord_live = (uint8_t)(src == 0);
     keys_follow();
-    if (src != 0 && FL.tr[FL_CHORDS].mute)       /* asleep: the chord is known (the lights, the bass) but not heard */
+    if (src != 0 && MUTED(FL.tr[FL_CHORDS], FL_CHORDS, -1))  /* asleep (or INTENSITY under the chords): the chord is
+                                                                known (the lights, the bass) but not heard */
         return;
     c->n = (uint8_t)fl_chord_voice(&FL.chord, 62 + 12 * (reg + FL.tr[FL_CHORDS].oct), c->notes);
     for (i = 0; i < c->n; i++)           /* (the engine sounds 120 at most: its note_off must find the same note) */
@@ -1481,7 +1518,7 @@ static void lead_run(int32_t dt)
             in[i] = ll[i].note;
         n = lead_from(in, ll_n, set);
         vel = ll[ll_n - 1].vel;
-    } else if (FL.run == 2 && !T->bars && !T->mute) {
+    } else if (FL.run == 2 && !T->bars && !MUTED(*T, FL_LEAD, -1)) {
         fl_chord tonic;
         const fl_chord *c = &FL.chord;
         int base;
@@ -1708,7 +1745,7 @@ static void fire(int part, fl_ev *e)
     switch (part) {
     case FL_DRUMS:
         if (!T->mute && !FL.fill)        /* (a fill takes the kit for itself) */
-            drum_hit(e->note & 15, (float)e->vel * (1.0f / 127.0f));
+            BAND_HIT(e->note & 15, (float)e->vel * (1.0f / 127.0f));
         break;
     case FL_CHORDS:
         chord_begin(1, ((e->note & 15) + 3) % 7, ((e->note & 15) + 3) / 7 - 1, ev_mods(e->note, e->vel, e->flags),
@@ -1717,7 +1754,7 @@ static void fire(int part, fl_ev *e)
     default: {
         unsigned fl = e->flags & FL_EV_MODS;     /* (on BASS and LEAD: the note's moves) */
         int32_t len = e->len ? e->len : 240;
-        if (T->mute)
+        if (MUTED(*T, part, (int32_t)e->at))
             break;
         if (part == FL_LEAD && lead_on()) {      /* the lead's style plays it */
             int x = set_extra(e->note, fl);
@@ -2039,26 +2076,26 @@ static void band(int32_t t0, int32_t dt)
             for (r = 0; r < 5 && bt->row[r].drum >= 0; r++) {
                 char ch = bt->row[r].steps[mt->map[stp]];
                 if (ch != '.')
-                    drum_hit(bt->row[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.45f);
+                    BAND_HIT(bt->row[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.45f);
             }
             if (bar % 4 == 3 && left <= 4) {     /* a turn into every fourth bar: the beat's own, or the snare's three */
                 if (bt->turn[0].steps) {
                     for (r = 0; r < 2 && bt->turn[r].steps; r++) {
                         char ch = bt->turn[r].steps[4 - left];
                         if (ch != '.')
-                            drum_hit(bt->turn[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.5f);
+                            BAND_HIT(bt->turn[r].drum, ch == 'X' ? 1.0f : ch == 'x' ? 0.8f : 0.5f);
                     }
                 } else if (left <= 3)
-                    drum_hit(2, 0.4f + 0.13f * (float)(4 - left));
+                    BAND_HIT(2, 0.4f + 0.13f * (float)(4 - left));
             }
             if (bar % 4 == 0 && stp == 0 && bar > 0 && bt->land >= 0)   /* and what lands out of it (the crash) */
-                drum_hit(bt->land ? bt->land : 11, 0.5f);
+                BAND_HIT(bt->land ? bt->land : 11, 0.5f);
         }
     }
     k = crossed(t0, t1, 240, 0);
     if (k < 0)
         return;
-    if (FL.tr[FL_BASS].style && !FL.tr[FL_BASS].mute) {
+    if (FL.tr[FL_BASS].style && !MUTED(FL.tr[FL_BASS], FL_BASS, k * FL_STEP)) {
         const fl_line *ln = fl_line_get(FL.tr[FL_BASS].style);
         char ch = ln->steps[mt->map[k % mt->steps]];
         if (ch != '.')
@@ -5032,6 +5069,36 @@ void fl_seq_set_mute(int p, int on)
     if (!FL.tr[p].mute != !on)
         mute_flip(p);
 }
+#ifdef FL_VIBE
+static const char *const INTEN_NAME[FL_INTEN_MAX + 1] = {"KICK", "SNARE", "HATS", "BASS", "BASSLINE", "CHORDS", "LEAD",
+                                                         "ALL"};
+const char *fl_seq_intensity_name(int v) { return INTEN_NAME[clampi(v, 0, FL_INTEN_MAX)]; }
+int fl_seq_intensity(void) { return inten; }
+void fl_seq_set_intensity(int v)         /* (the audio flow) a part that goes out lets go at once, as a muted one does */
+{
+    int was = inten;
+    inten = (uint8_t)clampi(v, 0, FL_INTEN_MAX);
+    if (inten >= was)
+        return;
+    if (!inten_hears(FL_CHORDS, -1)) {
+        chord_end(1);
+        chord_end(2);
+        fl_eng_release(FL_CHORDS, 1);
+        fl_eng_release(FL_CHORDS, 2);
+    }
+    if (!inten_hears(FL_LEAD, -1)) {
+        ll_n = 0;                        /* (what the lead's style had of the loop) */
+        if (!lk_n)                       /* (its player plays the keys held too: those play on) */
+            sp_end(&lp);
+        fl_eng_release(FL_LEAD, 1);
+        fl_eng_release(FL_LEAD, 2);
+    }
+    if (!inten_hears(FL_BASS, -1)) {
+        fl_eng_release(FL_BASS, 1);
+        fl_eng_release(FL_BASS, 2);
+    }
+}
+#endif
 void fl_seq_set_space(int k, int v)
 {
     if (k < 0 || k >= FL_NSPV)

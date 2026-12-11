@@ -8,10 +8,18 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
-**Status: version 2.5.1.** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on
+**Status: version 2.6.0.** This is FMLOOP 1.9 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
-the stage and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
+the stage, INTENSITY and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
 [VIBE FM Playground](https://play.thefirmwarehub.com/). There is no VIBE Box to try it on yet.
+
+**New in 2.6.0: INTENSITY.** One control builds the band up from the kick alone and takes it down again while it
+plays: **SHIFT + B**, an expression pedal, the strip under the pads on the stage, or the DAW (the `intensity`
+parameter, on the SONG card). Eight steps: KICK, then the SNARE, the HATS, the BASS on the beat, the whole BASSLINE,
+the CHORDS, the LEAD, and ALL (the toms, open hat, crash, percussion and soft hits too). It thins what the loops and
+the band play, never what you play on the keys, a fill or a roll, so you can drop the band to a kick and solo over
+it, then bring it back a layer at a time. See [INTENSITY](#intensity) below. At ALL, where it starts, FMLOOP plays as
+2.5.1 did.
 
 **New in 2.5.1** (released 10 December 2026) changes no sound: what it plays is 2.5.0's, sample for sample. In a DAW whose bar is 5,
 7 or 9 eighths long while FMLOOP's METER is another, the song no longer skips half a beat at each of the DAW's bar
@@ -79,6 +87,8 @@ samples built into the firmware (107 KB), so they play in the Playground and the
    change something and it is its own. **F1** goes back to A.
 8. Plug a guitar into **IN 1** and tap **K3 TAPE**. On the next bar line it records; tap again and it plays round
    in whole bars. Each tap after that adds a layer on or off.
+9. Hold **SHIFT** and turn **B** to the left: the band thins out, layer by layer, down to the kick. Turn it back to
+   the right and it comes in again, the hats, the bass, the chords, the lead. That is **INTENSITY**.
 
 Or let the band play: turn **DATA** to pick a chord progression, press **K4 STYLE** on the drums and on the bass to
 give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
@@ -95,6 +105,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | a pad held + **A** | another effect on that pad, round a pool of twenty-four, heard at once |
 | **Encoders 1 to 4** | the chosen sound's four values, its own (each sound has four of its own), named on the screen |
 | **A** · **B** | the part · its sound. **SHIFT + A**: the tempo |
+| **SHIFT + B** | **INTENSITY**: the band from the kick alone (left) up to all of it (right), in eight steps; the screen shows the step for a moment, and a small meter of eight beside the part's name while the band is thinned |
 | **DATA** | the chord progression |
 | **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back) |
 | **PLAY** · **STOP** | start from the top · stop |
@@ -117,10 +128,37 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **RETURN** | lets every effect lock go. Held 2 s: a new, empty song |
 | **HOME** | the controls on the screen |
 | **Pedal** (switch) | REC: tap to loop, hold to take back |
+| **Pedal** (expression) | INTENSITY: heel, the kick alone; toe, all of it |
 | **MIDI in** | notes play the chosen part, folded into the keys' range |
 | **MIDI out** | the band as it is heard: drums on channel 10 (General MIDI notes), bass on 2, chords on 3, the lead on 4; the clock, START and STOP while FMLOOP keeps the time |
 | **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
-| **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; two octaves of keys to play (slide along them); the computer's keys written under them |
+| **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; INTENSITY's eight steps under them (tap one, or drag along them); two octaves of keys to play (slide along them); the computer's keys written under them |
+
+## INTENSITY
+
+One control for the whole arrangement, as a DJ or a game's music does it: the band comes in a layer at a time and
+goes out again, while the loops, the styles and the progression play on underneath. The eight steps:
+
+| Step | What plays |
+| --- | --- |
+| **KICK** | the kick (and the BOOM or PUNCH beside it): the loops' and the band's |
+| **SNARE** | + the snare, the clap and the rim |
+| **HATS** | + the hat and the shaker |
+| **BASS** | + the bass, on the beat only |
+| **BASSLINE** | + all of the bass |
+| **CHORDS** | + the chords |
+| **LEAD** | + the lead's loop |
+| **ALL** | + everything else: the toms, the open hat, the crash, the percussion and the soft hits (ghost notes). FMLOOP as it always played |
+
+- **What it never thins**: what you play on the keys or pads (the lead can solo over a lone kick), a **FILL** you ask
+  for, a roll, and the TAPE.
+- **The harmony stays**: while the chords are not heard, the chord they would play still leads the bass and the lit
+  keys, as a muted part's does, so the bass comes back in on the right note.
+- **Going down**, a part lets go at once (no long chord ringing on); **going up**, a part comes in on its next note.
+- **Where**: **SHIFT + B** on the VIBE, an **expression pedal** in the PEDAL jack, the **strip under the pads** on the
+  stage (tap a step or drag along), the `intensity` **parameter** in a DAW (on the SONG card; automate it to arrange
+  a track). It starts at ALL and is not kept with the song: it is a hand on the mix, as the TAPE is.
+- **MIDI out** follows it: a note not heard is not sent.
 
 ## The TAPE
 
@@ -160,11 +198,12 @@ When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock in
 Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
 millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
 
-**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; eleven cards on three tabs):
+**Parameters** (the DAW's automation, a mapped controller, the plugin's Editor; 48 on eleven cards on three tabs):
 
 - **MIX**: each part's level (as the MIX bars of the setup page) and mute, the part the knobs play (`mix_select`) and
   the section, A, B or C (it changes at the bar line, as **F1** to **F3** would). The ids are the SDK's mixer ones
-  (`mix_1_level` … `mix_4_mute`), so a mixer controller works the four parts. MIDI out on or off.
+  (`mix_1_level` … `mix_4_mute`), so a mixer controller works the four parts. MIDI out on or off. **INTENSITY**
+  (`intensity`, KICK to ALL; since 2.6.0).
 - **SOUNDS**: each part's sound (the drum kit, the bass, the chords, the lead) and its four knobs, which do what the
   sound's own knobs do (their names change with the sound, so the Editor calls them knob 1 to 4).
 - **SPACE**: the SPACE page's sixteen values: echo time, repeats, tone, wobble and duck; room size, shimmer and tone;
@@ -186,13 +225,15 @@ The left half is FMLOOP's own picture, pixel for pixel as on the FM-1: the creat
 playhead, the chord sounding and the chords to come. The right half is the VIBE FM's: the chosen part and its sound,
 the TAPE's state and level, the sixteen pads in their colours (the effects glow while held and stay lit when locked),
 the keys with the notes that fit the chord lit, and under them the four encoders' values. The F keys' captions sit
-at the bottom.
+at the bottom. When INTENSITY moves, its step shows over the pads for a moment (with what it brings in); while the
+band is thinned, a small meter of eight steps sits beside the part's name, and a part that is not heard is dimmed
+as a muted one is.
 
 The pads and keys light up on the hardware the same way: each part in its colour, red while recording, the chord's
 notes on the keys.
 
 **The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
-PLAY, REC and STOP, the TAPE (K3), the pad map and two octaves of keys beside it; click or touch them to play (each finger its own
+PLAY, REC and STOP, the TAPE (K3), the pad map, INTENSITY's eight steps and two octaves of keys beside it; click or touch them to play (each finger its own
 key; slide along the keys for a glissando). Under the keys: the computer's keys for the same (SPACE plays and stops,
 O records, Z to / are the keys, 1 to 8 and Q to I the pads). **An FM-1 plugged in under VIBE FM Link** shows the
 picture on its own screen and names its knobs after the chosen part's values.
@@ -215,11 +256,15 @@ sh fmloop/vibe/build.sh ../vibe-fm-sdk check    # and the SDK's vibe-check
 ```
 
 The script copies this folder and FMLOOP's player (`fmloop/app/fl_*.c`, with `FL_VIBE` defined) into the SDK and
-builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, and
-the engine calls the TAPE after the four parts.
+builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, the
+engine calls the TAPE after the four parts, and the player has INTENSITY (`fl_seq.c`; compiled without `FL_VIBE`, the
+FM-1's code is what it was, byte for byte).
 
-`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs two tests of
-its own: the TAPE's tap near a bar line (`test/vibe_tape_test.c`), and a host that leads (`test/vibe_host_test.c`): the
+`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs three tests
+of its own: INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords
+and lead come in where they should, the bass on the beat alone at BASS; the keys sound at KICK; SHIFT + B, the DAW,
+the pedal and the stage set it and the DAW hears it back), the TAPE's tap near a bar line (`test/vibe_tape_test.c`),
+and a host that leads (`test/vibe_host_test.c`): the
 tempo is right at 44.1, 48, 96 and 192 kHz and at 8 and 5 kHz, in blocks of 1 to 256 frames, and for two minutes
 behind a host at 127.5 or 87.3 BPM in 4/4, 3/4, 9/8 and 7/8 the song's place against the host's beat moves by under
 three ticks (1.4 ms).
