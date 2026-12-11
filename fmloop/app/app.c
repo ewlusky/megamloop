@@ -31,6 +31,10 @@ _Static_assert(FL_SR == 44100, "the FM-1 plays at 44.1 kHz");
 /* key to ear on the FM-1, for where a recorded note is stored: the keys' debounce (1.1 to 2.2 ms), the wait for the
  * next millisecond, one block until the player acts and one block until that block is heard */
 #define FA_LATENCY_MS 14
+/* (2.0) the stereo's width on the FM-1's own speaker: none (one speaker has no sides to give; left and right added up
+ * are the same at any width, and the mix as 1.9 had it is safe whether it plays their sum or one of them). All of it
+ * with headphones in (and over USB while they are) */
+#define FA_SPEAKER_WIDTH 0.0f
 
 static volatile uint8_t fa_ready;        /* the player is set up: the tick may hand it presses */
 static uint32_t fa_keys_was, fa_btn_was; /* the panel as the tick last saw it */
@@ -892,6 +896,7 @@ void app_frame(void)
     if ((uint32_t)fl_eng_voices() > fa_bn.voices_max)
         fa_bn.voices_max = (uint32_t)fl_eng_voices();
     fl_view_stats((int)b, (int)(plat_xruns() + fa_over_n));
+    fl_eng_width(plat_headphones() == 0 ? FA_SPEAKER_WIDTH : 1.0f);   /* the sides: all of them in headphones */
     if (now - fa_calm_t >= 3000u) {      /* voices shed under load come back, one every 3 s, when there is room */
         fa_calm_t = now;
         if (fl_eng_voice_cap_now() < fl_eng_nvoice() && b < 65u) {

@@ -247,6 +247,15 @@ int main(void)
     run(6500);
     ok(fl_eng_voice_cap_now() == 19, "one back every 3 s once it is low", fl_eng_voice_cap_now(), 19);
     fa_over_n = 0;
+    st_jack = 1;                         /* (2.0) the stereo: all of it in headphones, none on the speaker */
+    run(50);
+    ok(fl_eng_width_now() == 1.0f, "headphones in: the full width", (long)(fl_eng_width_now() * 100), 100);
+    st_jack = 0;
+    run(50);
+    ok(fl_eng_width_now() == 0.0f, "the speaker: the mix as 1.9 had it", (long)(fl_eng_width_now() * 100), 0);
+    st_jack = -1;
+    run(50);
+    ok(fl_eng_width_now() == 1.0f, "the jack not read yet: the full width", (long)(fl_eng_width_now() * 100), 100);
     if (fails)
         for (bn_long = 0; bn_long < bn_n; bn_long++)
             printf("    %s\n", bn_lines[bn_long]);

@@ -78,7 +78,14 @@ whole sound editor: what a knob does is printed above it on the screen, and no t
 
 The block stays at 256 frames: fm1-base's audio path is built around it (its USB audio takes 256-frame halves, and
 every firmware on it uses 256), though the load would allow less. In the FM-1 emulator the whole band with fifteen
-voices and the effects on takes 28 % of a block, so the second core is left alone as well.
+voices and the effects on took 28 % of a block (version 1.0), so the second core was left alone at first. By 1.9 the
+heaviest band took 80 % of a block on a real FM-1, with nothing to catch a block that ran late, so 2.0 puts the
+second core to work (fm1-base's `cpu2`, with `cpu2_fallback` so that a unit whose second core fails goes on with one):
+each part (its voices and its own treatment) and the far half of the room go to whichever core has less to do that
+moment, every part writes only its own arrays, and the first core adds them up in a fixed order, so the sound is the
+same sample for sample whichever core made what. A block that still runs past 90 % of its time (`app_overload`)
+lowers the number of voices that may sound (the oldest is let go, never fewer than eight), and one comes back every
+3 s once the load is under 65 %.
 
 ## Sounds
 

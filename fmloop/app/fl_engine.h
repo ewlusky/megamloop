@@ -35,6 +35,7 @@ int fl_eng_npatch(int part);
 const char *fl_eng_patch_name(int part, int idx);
 const char *fl_eng_drum_name(int drum);
 int fl_eng_drum_sampled(int drum);      /* (1.9) 1: the kit plays a game's own sample on this slot */
+float fl_eng_kit_gain(int kit);         /* (2.0) a kit's own level (its loudness matched to the others'), 1 = none */
 void fl_eng_patch(int part, int idx);            /* the part's sound, with that sound's own knob settings */
 int fl_eng_patch_now(int part);
 /* each sound remembers its knobs (the first FL_KMEM of a list): a byte a knob, 0 as made, else 1 + 254 x where it is */
@@ -106,6 +107,10 @@ void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void));
  * cuts the oldest let-go voice short (else the oldest held, its own part's first); lowered by the app when a block
  * runs late, raised again when there is room */
 #define FL_VOICE_CAP_MIN 8
+/* (2.0) how far the parts, each drum and the echo's repeats go to the sides, 0 (mono) .. 1 (as made, the default); left
+ * and right added up stay the same at any width */
+void fl_eng_width(float w);
+float fl_eng_width_now(void);
 void fl_eng_voice_cap(int n);
 int fl_eng_voice_cap_now(void);
 /* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the

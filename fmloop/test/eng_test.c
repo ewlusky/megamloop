@@ -118,13 +118,13 @@ static double biq_run(biq *q, double x)
     q->z2 = q->b2 * x - q->a2 * y;
     return y;
 }
-static double bass_lufs(int idx)
+/* buf's first n frames, K-weighted, LUFS (ungated) */
+static double k_lufs(int n)
 {
-    static const int L[16] = {33, 33, 45, 33, 40, 40, 43, 45, 38, 38, 50, 38, 36, 36, 43, 44};
-    int st, six = FL_SR / 8, at = 0, n = FL_SR * 4, i, c;
     double A = pow(10, 3.99984 / 40), w = 2 * ET_PI * 1681.97 / FL_SR, al = sin(w) / (2 * 0.7071752), cw = cos(w), a0;
     double acc = 0;
     biq sh[2] = {{0}}, hp[2] = {{0}};
+    int i, c;
     a0 = (A + 1) - (A - 1) * cw + 2 * sqrt(A) * al;
     sh[0].b0 = A * ((A + 1) + (A - 1) * cw + 2 * sqrt(A) * al) / a0;
     sh[0].b1 = -2 * A * ((A - 1) + (A + 1) * cw) / a0;
@@ -136,6 +136,17 @@ static double bass_lufs(int idx)
     hp[0].a1 = -2 * cw / a0; hp[0].a2 = (1 - al) / a0;
     sh[1] = sh[0];
     hp[1] = hp[0];
+    for (i = 0; i < n; i++)
+        for (c = 0; c < 2; c++) {
+            double x = biq_run(&hp[c], biq_run(&sh[c], buf[2 * i + c] / 8388608.0));
+            acc += x * x;
+        }
+    return acc > 0 ? -0.691 + 10 * log10(acc / n) : -99;
+}
+static double bass_lufs(int idx)
+{
+    static const int L[16] = {33, 33, 45, 33, 40, 40, 43, 45, 38, 38, 50, 38, 36, 36, 43, 44};
+    int st, six = FL_SR / 8, at = 0, n = FL_SR * 4;
     fl_eng_init();
     fl_eng_patch(FL_BASS, idx);
     fl_eng_tempo(120.0f);
@@ -146,12 +157,41 @@ static double bass_lufs(int idx)
         at += six;
     }
     render(buf + 2 * at, n - at);
-    for (i = 0; i < n; i++)
-        for (c = 0; c < 2; c++) {
-            double x = biq_run(&hp[c], biq_run(&sh[c], buf[2 * i + c] / 8388608.0));
-            acc += x * x;
+    return k_lufs(n);
+}
+/* (2.0) a kit's loudness: two bars at 120 BPM of two standard beats (kick on the beat, snare 2 and 4, eighth hats; and a
+ * busier one with a clap, sixteenth hats and an open hat), K-weighted, LUFS, the two averaged */
+static double kit_lufs(int idx)
+{
+    int st, six = FL_SR / 8, beat, n = FL_SR * 4;
+    double sum = 0;
+    for (beat = 0; beat < 2; beat++) {
+        int at = 0;
+        fl_eng_init();
+        fl_eng_patch(FL_DRUMS, idx);
+        fl_eng_tempo(120.0f);
+        for (st = 0; st < 32; st++) {
+            fl_eng_sync((float)(st % 16) * 0.25f);
+            if (!beat) {
+                if (st % 4 == 0) fl_eng_drum(0, 1.0f);
+                if (st % 8 == 4) fl_eng_drum(2, 0.9f);
+                if (st % 2 == 0) fl_eng_drum(5, 0.6f);
+            } else {
+                if (st % 4 == 0 || st % 16 == 10) fl_eng_drum(0, 1.0f);
+                if (st % 8 == 4) {
+                    fl_eng_drum(2, 0.9f);
+                    fl_eng_drum(3, 0.7f);
+                }
+                fl_eng_drum(5, st % 2 ? 0.4f : 0.6f);
+                if (st % 8 == 6) fl_eng_drum(6, 0.6f);
+            }
+            render(buf + 2 * at, six);
+            at += six;
         }
-    return acc > 0 ? -0.691 + 10 * log10(acc / n) : -99;
+        render(buf + 2 * at, n - at);
+        sum += k_lufs(n);
+    }
+    return sum / 2;
 }
 static double db(double x);
 static void check(int ok, const char *what, const char *name, double got, double limit)
@@ -391,6 +431,8 @@ int main(int argc, char **argv)
         return 0;
     }
     fl_eng_init();
+    fl_eng_width(0.0f);  /* (2.0) every level and peak below is the mix as 1.9 made it (no pans, the echo in the middle):
+                          * width 0 is that mix sample for sample; the stereo checks further on turn it up */
 
     /* ---- tuning of the note table and the two series the engine uses in place of libm ---- */
     {
@@ -478,6 +520,7 @@ int main(int argc, char **argv)
     for (i = 0; i < fl_eng_npatch(FL_DRUMS); i++) {
         int n = 0, d, sampled = 0;
         char kn[32];
+        double kg = 20 * log10(fl_eng_kit_gain(i));
         fl_eng_init();
         fl_eng_patch(FL_DRUMS, i);
         for (d = 0; d < FL_NDRUM; d++)
@@ -495,16 +538,35 @@ int main(int argc, char **argv)
             printf(" %s %.0f", fl_eng_drum_name(d), db(s.peak));
             snprintf(name, sizeof name, "kit %d %s", i, fl_eng_drum_name(d));
             /* kits 1 and 3 are 0 and 2 retuned and crushed; a sampled kit's other slots are its synth kit's drums */
+            /* (the drum's own peak: the kit's level, matching the kits' loudness, taken out) */
             if (cal && i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
-                fprintf(cal, "D %d %d %.3f %s\n", i, d, DTARGET[d] - db(s.peak), kn);
+                fprintf(cal, "D %d %d %.3f %s\n", i, d, DTARGET[d] - db(s.peak) + kg, kn);
             if (i != 1 && i != 3 && (!sampled || fl_eng_drum_sampled(d)))
-                check(fabs(db(s.peak) - DTARGET[d]) < 1.5, "peak, dB", name, db(s.peak), DTARGET[d]);
+                check(fabs(db(s.peak) - kg - DTARGET[d]) < 1.5, "peak (the kit's level out), dB", name, db(s.peak) - kg,
+                      DTARGET[d]);
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             n += FL_SR * 3 / 4;
         }
         printf("\n");
         snprintf(name, sizeof name, "drums-%02d-%s", i, fl_eng_patch_name(FL_DRUMS, i));
         wav(dir, name, buf, n);
+    }
+
+    /* ---- (2.0) the kits as loud as one another: each within 1 LU of CHIP KIT's (the first, as 1.9 had it) ---- */
+    {
+        double ref = kit_lufs(0), lo = 0, hi = 0;
+        printf("kits' loudness (two standard beats, LUFS):");
+        for (i = 0; i < fl_eng_npatch(FL_DRUMS); i++) {
+            double lu = i ? kit_lufs(i) : ref;
+            printf("%s %s %.1f", i % 5 ? "," : "\n ", fl_eng_patch_name(FL_DRUMS, i), lu);
+            if (cal)                     /* the kit's level that would put it on CHIP KIT's */
+                fprintf(cal, "K %d %.4f %s\n", i, fl_eng_kit_gain(i) * pow(10, (ref - lu) / 20), fl_eng_patch_name(FL_DRUMS, i));
+            snprintf(name, sizeof name, "kit %d %s", i, fl_eng_patch_name(FL_DRUMS, i));
+            check(fabs(lu - ref) <= 1.0, "LU from CHIP KIT's loudness", name, lu - ref, 1.0);
+            lo = lu - ref < lo ? lu - ref : lo;
+            hi = lu - ref > hi ? lu - ref : hi;
+        }
+        printf("\n  all within %+.1f to %+.1f LU of CHIP KIT\n", lo, hi);
     }
 
     /* ---- each sound's own four knobs: four jobs, none twice (Evan's rule), and every knob at both ends sounds sane ---- */
@@ -947,6 +1009,7 @@ int main(int argc, char **argv)
     {
         static int32_t one[FL_SR * 9 * 2];
         int n1 = 0, m, bad = 0, live;
+        fl_eng_width(1.0f);              /* (the panned parts' and the echo's own paths too) */
         for (m = 0; m <= 4; m++) {
             int n;
             t2_mode = m;
@@ -961,6 +1024,7 @@ int main(int argc, char **argv)
                 bad++;
         }
         fl_eng_cores(0, 0);
+        fl_eng_width(0.0f);
         check(!bad, "renders that differ from one core's", "two cores", bad, 0);
         fl_eng_init();
         fl_eng_voice_cap(FL_VOICE_CAP_MIN);
@@ -976,6 +1040,83 @@ int main(int argc, char **argv)
         fl_eng_voice_cap(fl_eng_nvoice());
         printf("two cores: the same sound whichever core is first, dropped or not taken; %d voices under the least cap\n",
                live);
+    }
+
+    /* ---- (2.0) stereo: the parts and the drums in places, the echo's repeats from side to side; the sum of the two
+     * sides (what one speaker playing both hears) the same at any width ---- */
+    {
+        static int32_t mono[FL_SR * 9 * 2];
+        double mid[2] = {0, 0}, side[2] = {0, 0}, rep[4][2], el, er;
+        int n = 0, w, j, nrep = 0, last = -1000, win = FL_SR / 40;
+        for (w = 0; w < 2; w++) {
+            fl_eng_width((float)w);
+            n = tune(w ? buf : mono, 4, -1, 0, 0);
+        }
+        for (i = 0; i < n; i++)
+            for (w = 0; w < 2; w++) {
+                const int32_t *b = w ? buf : mono;
+                double l = b[2 * i] / 8388608.0, r = b[2 * i + 1] / 8388608.0;
+                mid[w] += (l + r) * (l + r) * 0.25;
+                side[w] += (l - r) * (l - r) * 0.25;
+            }
+        printf("stereo: the band's middle %.1f dB at width 0, %.1f at width 1; its sides %.1f dB under the middle at width 0, "
+               "%.1f at width 1\n", 10 * log10(mid[0] / n), 10 * log10(mid[1] / n), 10 * log10(mid[0] / side[0]),
+               10 * log10(mid[1] / side[1]));
+        check(fabs(10 * log10(mid[1] / mid[0])) <= 0.3, "dB the middle moves between widths 0 and 1", "stereo",
+              10 * log10(mid[1] / mid[0]), 0.3);
+        check(10 * log10(side[1] / side[0]) >= 2.5, "dB the sides grow from width 0 to 1 (the bass and the kick, in "
+              "the middle, are most of the band)", "stereo", 10 * log10(side[1] / side[0]), 2.5);
+        /* one lead note into the echo and no room: each repeat on the other side from the one before */
+        fl_eng_width(1.0f);
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_space(FL_SP_REPEATS, 7);
+        fl_eng_space(FL_SP_SIZE, 0);
+        for (k = 0; k < 4; k++)
+            fl_eng_send(k, 1, 0.0f);
+        fl_eng_send(FL_LEAD, 0, 2.0f);
+        fl_eng_note_on(FL_LEAD, 72, 1.0f, 0, 2000);
+        render(buf, FL_SR * 3);
+        {                                /* each repeat at its loudest 25 ms: a window louder than both beside it */
+            static double we[FL_SR * 3 / (FL_SR / 40)][2];
+            int nw = FL_SR * 3 / win;
+            for (j = 0; j < nw; j++)
+                for (i = j * win, we[j][0] = we[j][1] = 0; i < (j + 1) * win; i++) {
+                    double l = buf[2 * i] / 8388608.0, r = buf[2 * i + 1] / 8388608.0;
+                    we[j][0] += l * l;
+                    we[j][1] += r * r;
+                }
+            for (j = 2; j + 1 < nw && nrep < 4; j++) {
+                double e0 = we[j - 1][0] + we[j - 1][1], e1 = we[j][0] + we[j][1], e2 = we[j + 1][0] + we[j + 1][1];
+                if (e1 > 1e-6 * win && e1 > e0 && e1 >= e2 && j - last > 8) {
+                    rep[nrep][0] = we[j][0];
+                    rep[nrep][1] = we[j][1];
+                    nrep++;
+                    last = j;
+                }
+            }
+        }
+        check(nrep == 4, "repeats found", "stereo echo", nrep, 4);
+        for (j = 0; j < nrep; j++) {
+            double d = 10 * log10(rep[j][1] / rep[j][0]) * (j & 1 ? -1 : 1);  /* the first to the right, then left... */
+            check(d >= 6.0, "dB the repeat leans to its side", "stereo echo", d, 6.0);
+        }
+        fl_eng_width(0.0f);
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_space(FL_SP_REPEATS, 7);
+        fl_eng_space(FL_SP_SIZE, 0);
+        for (k = 0; k < 4; k++)
+            fl_eng_send(k, 1, 0.0f);
+        fl_eng_send(FL_LEAD, 0, 2.0f);
+        fl_eng_note_on(FL_LEAD, 72, 1.0f, 0, 2000);
+        render(buf, FL_SR * 3);
+        for (i = 0, el = er = 0; i < FL_SR * 3; i++) {
+            el += (double)buf[2 * i] * buf[2 * i];
+            er += (double)buf[2 * i + 1] * buf[2 * i + 1];
+        }
+        check(fabs(10 * log10(er / el)) <= 0.1, "dB between the sides at width 0", "stereo echo", 10 * log10(er / el), 0.1);
+        printf("stereo echo: %d repeats, each on the other side (width 1); the two sides even at width 0\n", nrep);
     }
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */

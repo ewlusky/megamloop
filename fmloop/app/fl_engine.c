@@ -116,6 +116,8 @@ static inline float soft(float x)        /* a soft limit: straight near 0, never
     float x2;
     if (x > 3.0f) return 1.0f;
     if (x < -3.0f) return -1.0f;
+    if (x < 1e-12f && x > -1e-12f) return x;   /* (2.0) what it would give anyway, without squaring a value so small it
+                                                 * makes a denormal: the room's 1e-18 floor reaches here) */
     x2 = x * x;
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
@@ -435,7 +437,7 @@ static const fl_drum KIT_SYNTH[FL_NDRUM] = {
     {"PUNCH", W_SINE, 200, 55, 0.030f, 0.20f, 0.324f, 0, 0, 0, 5000, 5000, 0, 0.004f, 0.074f, 0, 0, 0, 0, 0, 0},
     {"SNARE", W_SINE, 190, 170, 0.020f, 0.10f, 0.138f, 0, 0, 0, 16000, 16000, 0, 0.160f, 0.174f, 1200, 0, 0, 0, 0, 0},
     {"CLAP", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 9000, 0, 0.160f, 0.233f, 1000, 0, 3, 0, 0, 0},
-    {"RIM", W_SINE, 1700, 1600, 0.010f, 0.012f, 0.250f, 0, 0, 0, 9000, 9000, 0, 0.008f, 0.071f, 2000, 0, 0, 0, 0, 0},
+    {"RIM", W_SINE, 1700, 1600, 0.010f, 0.012f, 0.238f, 0, 0, 0, 9000, 9000, 0, 0.008f, 0.068f, 2000, 0, 0, 0, 0, 0},
     {"HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.035f, 1.544f, 8000, 0, 0, 1, 0, 0},
     {"OPEN HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.320f, 1.536f, 7500, 0, 0, 1, 0, 0},
     {"MARACA", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.040f, 0.492f, 6000, 0.004f, 0, 0, 0, 0},
@@ -548,6 +550,15 @@ static const fl_samp *kit_samp(int kit, int drum)
     return s && s[drum & 15].pcm ? &s[drum & 15] : 0;
 }
 #define NKIT ((int)(sizeof KITS / sizeof KITS[0]))
+/* (2.0) each kit's level, so that a change of kit keeps the groove as loud: the drums are each set by their peak, and a
+ * long kick or a ringing bell at the same peak is far louder than a short one (the kits were 9 LU apart). Matched by
+ * eng_test's two standard beats, K-weighted (BS.1770), to CHIP KIT's; a quiet kit comes up 2.5 dB at most (its peaks) */
+static const float KIT_GAIN[13] = {
+    1.0f, 1.1227f, 0.6427f, 0.6170f, 0.7199f, 0.4969f, 0.7718f,   /* CHIP MICRO SYNTH DUST SEGA TABLA METAL */
+    1.3335f, 0.8072f, 1.1554f, 1.3183f, 1.2085f, 1.0f            /* SONIC RAGE GUNSTAR SHINOBI NINJA MOTAVIA */
+};
+typedef char kit_gain_size[NKIT <= 13 ? 1 : -1];   /* (a new kit: its level here too) */
+float fl_eng_kit_gain(int kit) { return kit >= 0 && kit < NKIT ? KIT_GAIN[kit] : 1.0f; }
 
 /* ---- the punch-in effects: what each is called and what its three knobs turn ----
  * A value is a place on a list (LENGTH: 1/2 .. 1/64 of a bar) or a plain amount 0..32. The names are what the
@@ -718,8 +729,21 @@ static volatile int vcap = NV;          /* the synth voices allowed to sound at 
 static float opn_dec[64], opn_att[64];
 static float opn_exp[65];                /* 2^(-i/64): an attenuation's level, a sixty-fourth of 6 dB at a time */
 static float drum_lp, drum_lpc;
+/* (2.0) Stereo. Each drum has its place (by its slot: the kick and the snare in the middle, the hats right, the shaker
+ * and the low tom left), the chords a little left and the lead a little right, and the echo's repeats go from side to
+ * side. A place is a gain of 1 - x on the left and 1 + x on the right, so left and right added up stay what they were
+ * in the middle: a speaker that sums the two plays the mix as before. WIDTH (fl_eng_width) scales every x; 0 is mono */
+static float st_width = 1.0f, st_wnow = 1.0f;  /* (st_wnow: where the places are this chunk, gliding to st_width) */
+static float dbus_r[CH];                 /* the drums' right side (bus[FL_DRUMS] is their left) */
+static float drum_lp_r;
+static float echo_pan_ph;                /* the echo's sides: a half-cycle a repeat */
+static const float DRUM_X[FL_NDRUM] = {
+    0.0f, 0.0f, 0.0f, -0.15f, 0.25f, 0.45f, 0.45f, -0.5f,   /* KICK BOOM SNARE CLAP RIM HAT OPEN-HAT SHAKER */
+    -0.3f, 0.0f, 0.3f, -0.4f, 0.45f, -0.35f, 0.35f, 0.0f    /* LOW-MID-HIGH TOM CRASH COWBELL ZAP COIN (16) */
+};
+static const float PART_X[FL_NPART] = {0.0f, 0.0f, -0.25f, 0.25f};   /* (the drums by their own; the bass in the middle) */
 static float pres_lp1, pres_lp2, pres_env, pres_hx, pres_hy, pres_lp3;   /* the bass's harmonics for small speakers */
-static float dpk_f, dpk_s, crn_hold, crn_acc;                          /* the drums' PUNCH and CRUNCH */
+static float dpk_f, dpk_s, crn_hold, crn_hold_r, crn_acc;              /* the drums' PUNCH and CRUNCH */
 static float out_l[CH], out_r[CH];      /* the chunk being given out, and how much of it is left */
 static uint32_t out_have, out_at;
 static float out_loud;                  /* the loudest of what was given out lately (fl_eng_loud) */
@@ -1310,9 +1334,11 @@ void fl_eng_init(void)
     memset(cho_buf, 0, sizeof cho_buf);
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
     echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
-    drum_lp = 0.0f;
+    drum_lp = drum_lp_r = 0.0f;
+    echo_pan_ph = 0.0f;
+    st_wnow = st_width;
     pres_lp1 = pres_lp2 = pres_env = pres_hx = pres_hy = pres_lp3 = 0.0f;
-    dpk_f = dpk_s = crn_hold = crn_acc = 0.0f;
+    dpk_f = dpk_s = crn_hold = crn_hold_r = crn_acc = 0.0f;
     out_have = out_at = 0;
     out_loud = 0.0f;
     dc_l = dc_r = 0.0f;
@@ -1424,6 +1450,8 @@ static int voices_live(void)            /* the synth voices sounding that are no
         n += V[i].on && !V[i].fast;
     return n;
 }
+void fl_eng_width(float w) { st_width = fl_clamp(w, 0.0f, 1.0f); }
+float fl_eng_width_now(void) { return st_width; }
 void fl_eng_voice_cap(int n) { vcap = n < FL_VOICE_CAP_MIN ? FL_VOICE_CAP_MIN : n > NV ? NV : n; }
 int fl_eng_voice_cap_now(void) { return vcap; }
 #ifdef FL_DEBUG
@@ -1923,17 +1951,40 @@ static float osc_run(int wave, float ph, float d, float pw, float *out)
             out[i] = 4.0f * (t < 0.0f ? -t : t) - 1.0f;
         }
         break;
-    case W_TRI4:                         /* the console's triangle: sixteen levels, its steps left as they are */
+    case W_TRI4: {                       /* the console's triangle: sixteen levels, 32 steps a cycle. (2.0) Each step's
+                                          * edge band-limited (polyBLEP, as the pulse's) while the steps are two samples
+                                          * or more apart; from there (F5 up) to one sample apart (F6) the steps fade into
+                                          * a plain triangle, which is what is left of them under half the sample rate:
+                                          * they had folded back as a buzz 25 to 30 dB under the note */
+        float ds = d * 32.0f, ids = 1.0f / ds, wst = ds < 0.5f ? 1.0f : ds < 1.0f ? 2.0f - ds - ds : 0.0f;
         for (i = 0; i < CH; i++) {
             float t;
             ph += d;
             if (ph >= 1.0f)
                 ph -= 1.0f;
             t = ph - 0.5f;
-            t = (t < 0.0f ? -t : t) * 31.99f;
-            out[i] = (float)(int32_t)t * (2.0f / 15.0f) - 1.0f;
+            t = 4.0f * (t < 0.0f ? -t : t) - 1.0f;
+            if (wst > 0.0f) {
+                float sp = ph * 32.0f, fp, s, u;
+                int32_t q = (int32_t)sp, q1;
+                q = q > 31 ? 31 : q;
+                fp = sp - (float)q;
+                q1 = (q + 1) & 31;
+                s = (float)(q < 16 ? 15 - q : q - 16) * (2.0f / 15.0f) - 1.0f;   /* 15 down to 0, 0 up to 15 */
+                if (fp < ds && (q & 15)) {               /* the edge this step began with (a level down, or up) */
+                    u = fp * ids;
+                    s += (q < 16 ? -1.0f / 15.0f : 1.0f / 15.0f) * (u + u - u * u - 1.0f);
+                }
+                if (fp > 1.0f - ds && (q1 & 15)) {       /* and the next one's */
+                    u = (fp - 1.0f) * ids;
+                    s += (q1 < 16 ? -1.0f / 15.0f : 1.0f / 15.0f) * (u * u + u + u + 1.0f);
+                }
+                t += wst * (s - t);
+            }
+            out[i] = t;
         }
         break;
+    }
     case W_WAVE: {                       /* (pw: the shape) */
         int w = (int)pw & 7;
         const uint8_t *t = WAVES[w];
@@ -2525,7 +2576,7 @@ static void samp_run(fl_dvoice *v)
 {
     const fl_samp *s = v->s;
     fl_part *pp = &P[FL_DRUMS];
-    float *o = bus[FL_DRUMS];
+    float *o = bus[FL_DRUMS], *o2 = dbus_r, xw = DRUM_X[v->drum & (FL_NDRUM - 1)] * st_wnow, gl = 1.0f - xw, gr = 1.0f + xw;
     float inc = (float)s->rate * semi_ratio(pp->tune + (float)s->semis) * (1.0f / SRF);
     float c = 1.0f - exp_neg(6.2832f * fl_clamp(0.45f * inc * SRF, 200.0f, 18000.0f) / SRF);
     float edge = pp->tone > 0.5f ? (pp->tone - 0.5f) * 3.0f : 0.0f;
@@ -2542,7 +2593,9 @@ static void samp_run(fl_dvoice *v)
         y = lp + edge * (x - x1);
         x1 = x;
         e0 += de;
-        o[i] += y * g * e0;
+        y = y * g * e0;
+        o[i] += y * gl;
+        o2[i] += y * gr;
     }
     v->sp = sp;
     v->slp = lp;
@@ -2558,7 +2611,7 @@ static void drum_run(fl_dvoice *v)
 {
     const fl_drum *d = v->d;
     fl_part *pp = &P[FL_DRUMS];
-    float *o = bus[FL_DRUMS];
+    float *o = bus[FL_DRUMS], *o2 = dbus_r, xw = DRUM_X[v->drum & (FL_NDRUM - 1)] * st_wnow, gl = 1.0f - xw, gr = 1.0f + xw;
     float len = pp->len, tune = semi_ratio(pp->tune);
     float bright = semi_ratio((pp->tone - 0.5f) * 24.0f);
     float tmul = 1.7f - 1.4f * pp->snap, nmul = 0.3f + 1.4f * pp->snap;   /* SNAP: the rattle against the tone */
@@ -2604,8 +2657,11 @@ static void drum_run(fl_dvoice *v)
                 tmp[i] = 0.5f * (tmp[i] + t2[i]);
         }
         for (i = 0; i < CH; i++) {
+            float y;
             e0 += de;
-            o[i] += tmp[i] * e0 * lev;
+            y = tmp[i] * e0 * lev;
+            o[i] += y * gl;
+            o2[i] += y * gr;
         }
     } else
         v->te = 0.0f;
@@ -2648,7 +2704,9 @@ static void drum_run(fl_dvoice *v)
                 s -= hp;
             }
             e0 += de;
-            o[i] += s * e0 * lev;
+            s = s * e0 * lev;
+            o[i] += s * gl;
+            o2[i] += s * gr;
         }
         v->nph = nph;
         v->hp = hp;
@@ -3387,8 +3445,10 @@ static float po[FL_NPART][4][CH];
 static void part_run(int p)
 {
     fl_part *pp = &P[p];
-    float *b = bus[p], *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
-    float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p], g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
+    float *b = bus[p], *br = dbus_r, *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
+    float pl = 1.0f - PART_X[p] * st_wnow, pr = 1.0f + PART_X[p] * st_wnow;   /* (its place) */
+    float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p] * (p == FL_DRUMS ? KIT_GAIN[pp->patch] : 1.0f);
+    float g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
     float pk = 0.0f, se = pp->send_echo * pp->send[0], sv = pp->send_verb * pp->send[1];
     float dz = pp->dry_now, ddz = (pp->dry - dz) * (1.0f / CHF);   /* (the part itself, its sends untouched) */
     int i;
@@ -3436,46 +3496,57 @@ static void part_run(int p)
     if (p == FL_DRUMS && pp->punch > 0.002f) {   /* PUNCH: each hit's front pushed up over its ring */
         float f = dpk_f, sl = dpk_s, amt = pp->punch * 3.5f, top = 1.0f + 3.5f * pp->punch;
         for (i = 0; i < CH; i++) {
-            float x = b[i] < 0.0f ? -b[i] : b[i], gn;
+            float m = 0.5f * (b[i] + br[i]), x = m < 0.0f ? -m : m, gn;   /* (the two sides' middle) */
             f = x > f ? f + 0.6f * (x - f) : f * 0.9955f;
             sl = x > sl ? sl + 0.0015f * (x - sl) : sl * 0.99981f;
-            gn = 1.0f + amt * (f / (sl + 1e-5f) - 1.0f);
-            b[i] *= fl_clamp(gn, 1.0f, top) * (1.0f / (1.0f + 1.1f * pp->punch));
+            gn = fl_clamp(1.0f + amt * (f / (sl + 1e-5f) - 1.0f), 1.0f, top) * (1.0f / (1.0f + 1.1f * pp->punch));
+            b[i] *= gn;
+            br[i] *= gn;
         }
         dpk_f = f < 1e-9f ? 0.0f : f;
         dpk_s = sl < 1e-9f ? 0.0f : sl;
     }
     if (p == FL_DRUMS && pp->crunch > 0.002f) {  /* CRUNCH: an old sampler's rate (down to 5 kHz) and bits (to 4) */
         float inc = 1.0f / (1.0f + pp->crunch * 7.8f), q = 128.0f * semi_ratio(-pp->crunch * 48.0f), iq = 1.0f / q;
-        float h = crn_hold, acc = crn_acc;
+        float h = crn_hold, hr = crn_hold_r, acc = crn_acc;
         for (i = 0; i < CH; i++) {
             acc += inc;
             if (acc >= 1.0f) {
                 acc -= 1.0f;
                 h = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+                hr = (float)(int32_t)(br[i] * q + (br[i] < 0.0f ? -0.5f : 0.5f)) * iq;
             }
             b[i] = h;
+            br[i] = hr;
         }
         crn_hold = h;
+        crn_hold_r = hr;
         crn_acc = acc;
     }
     if (pp->crush > 0.0f) {          /* BITS: the part's bus quantised */
         float q = pp->crush, iq = 1.0f / q;
         for (i = 0; i < CH; i++)
             b[i] = (float)(int32_t)(b[i] * q + (b[i] < 0.0f ? -0.5f : 0.5f)) * iq;
+        for (i = 0; p == FL_DRUMS && i < CH; i++)
+            br[i] = (float)(int32_t)(br[i] * q + (br[i] < 0.0f ? -0.5f : 0.5f)) * iq;
     }
     if (p == FL_DRUMS) {
-        float lp = drum_lp, c = drum_lpc;
+        float lp = drum_lp, lr = drum_lp_r, c = drum_lpc;
         for (i = 0; i < CH; i++) {
             lp += c * (b[i] - lp);
             b[i] = lp;
+            lr += c * (br[i] - lr);
+            br[i] = lr;
         }
         drum_lp = fl_abs(lp) < 1e-12f ? 0.0f : lp;
+        drum_lp_r = fl_abs(lr) < 1e-12f ? 0.0f : lr;
     }
     if (pp->drive > 0.005f) {        /* DRIVE: a soft clip, the level kept about where it was */
         float dr = 1.0f + pp->drive * pp->drive * 9.0f, comp = 1.0f / (1.0f + pp->drive * 1.6f);
         for (i = 0; i < CH; i++)
             b[i] = soft(b[i] * dr) * comp * 1.4f;
+        for (i = 0; p == FL_DRUMS && i < CH; i++)
+            br[i] = soft(br[i] * dr) * comp * 1.4f;
     }
     if (p == FL_CHORDS) {            /* the chorus: two swept taps, one a side */
         /* (MOTION's last fifth: faster and deeper, to a warble as a spinning speaker's) */
@@ -3504,11 +3575,11 @@ static void part_run(int p)
             dz += ddz;
             if (over > 0.0f) {       /* and swings side to side, as the horn of a spinning speaker */
                 float sw = over * 0.55f;
-                ol[i] = (s + wet * o1) * gn * dz * (1.0f + sw * sin01(ph * 0.5f));
-                or_[i] = (s + wet * o2) * gn * dz * (1.0f + sw * sin01(ph * 0.5f + 0.3f));
+                ol[i] = (s + wet * o1) * gn * dz * (1.0f + sw * sin01(ph * 0.5f)) * pl;
+                or_[i] = (s + wet * o2) * gn * dz * (1.0f + sw * sin01(ph * 0.5f + 0.3f)) * pr;
             } else {
-                ol[i] = (s + wet * o1) * gn * dz;
-                or_[i] = (s + wet * o2) * gn * dz;
+                ol[i] = (s + wet * o1) * gn * dz * pl;
+                or_[i] = (s + wet * o2) * gn * dz * pr;
             }
             ov[i] = s * gn * sv;
             oe[i] = s * gn * se;
@@ -3520,14 +3591,24 @@ static void part_run(int p)
         cho_ph = ph;
     } else {
         for (i = 0; i < CH; i++) {
-            float s;
+            float s, s2;
             g0 += dg;
             dz += ddz;
             s = b[i] * g0;
-            ol[i] = or_[i] = s * dz;
+            if (p == FL_DRUMS) {         /* (its two sides: the sends take their middle) */
+                s2 = br[i] * g0;
+                ol[i] = s * dz;
+                or_[i] = s2 * dz;
+                s = 0.5f * (s + s2);
+                s2 = 0.5f * (b[i] + br[i]);
+            } else {
+                ol[i] = s * dz * pl;
+                or_[i] = s * dz * pr;
+                s2 = b[i];
+            }
             ov[i] = s * sv;
             oe[i] = s * se;
-            s = b[i] < 0.0f ? -b[i] : b[i];
+            s = s2 < 0.0f ? -s2 : s2;
             if (s > pk) pk = s;
         }
     }
@@ -3558,7 +3639,7 @@ static void split_cores(void)
     int cost[FL_NPART + 1], done[FL_NPART + 1], k, n, c1 = 0, c2 = 0;
     for (k = 0; k < FL_NPART; k++) {
         const fl_part *pp = &P[k];
-        int i, c = k == FL_CHORDS ? 4 : k == FL_DRUMS ? 2 : 1;            /* its treatment (the chords' chorus) */
+        int i, c = k == FL_CHORDS ? 4 : k == FL_DRUMS ? 3 : 1;   /* its treatment (the chords' chorus, the drums' two sides) */
         if (k == FL_BASS && pp->pres > 0.0f)
             c += 2;
         if (k == FL_DRUMS) {
@@ -3598,10 +3679,16 @@ static void chunk(float *l, float *r)
     float verb_in[CH], echo_in[CH];
     int i, p, on2c;
     now_chunk++;
+    if (st_wnow != st_width) {           /* (headphones in or out: the places glide there in about 18 ms) */
+        float d = st_width - st_wnow;
+        st_wnow = d > 0.04f ? st_wnow + 0.04f : d < -0.04f ? st_wnow - 0.04f : st_width;
+    }
     for (p = 0; p < FL_NPART; p++) {
         fl_part *pp = &P[p];
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;
+        if (p == FL_DRUMS)
+            memset(dbus_r, 0, sizeof dbus_r);
         /* WOBBLE: the chip's LFO, slow and pitch at first, then a wobble on the tone, then fast as a growl */
         if (pp->wob > 0.002f) {
             float w = pp->wob, hz, pm, am;
@@ -3733,11 +3820,22 @@ static void chunk(float *l, float *r)
             wob_to = space.wob * (0.35f * wob_s + 0.15f * wob_s2);   /* (in the line's samples: half) */
             pk = P[FL_LEAD].peak;
             duck_env = pk > duck_env ? duck_env + (pk - duck_env) * 0.3f : duck_env * 0.9971f;
+            duck_env = duck_env < 1e-9f ? 0.0f : duck_env;   /* (2.0: no denormals as it dies away) */
             duck_to = 1.0f - space.duck * (duck_env * 4.0f > 1.0f ? 1.0f : duck_env * 4.0f);
         }
+        /* (2.0) the repeats go from side to side: a pan that turns half a cycle in the time the line takes (its length
+         * and WOBBLE's drift), so each repeat lands on the other side from the one before */
+        float pinc = 1.0f / (echo_len + wob_now + 1.0f), ew = 0.8f * st_wnow;
         for (i = 0; i < CH; i += 2) {
-            float rp, f, d, in, x0, x1;
+            float rp, f, d, in, x0, x1, pv, gl, gr;
             int32_t k;
+            echo_pan_ph += pinc;
+            if (echo_pan_ph >= 2.0f)
+                echo_pan_ph -= 2.0f;
+            pv = 2.0f * sin01(0.5f * echo_pan_ph);   /* (flat at each side, crossing quickly) */
+            pv = pv > 1.0f ? 1.0f : pv < -1.0f ? -1.0f : pv;
+            gl = 1.0f + ew * pv;
+            gr = 1.0f - ew * pv;
             echo_len += (echo_len_to - echo_len) * 0.0008f;
             wob_now += (wob_to - wob_now) * (2.0f / CHF);
             duck_g += (duck_to - duck_g) * 0.04f;
@@ -3763,11 +3861,11 @@ static void chunk(float *l, float *r)
             d *= duck_g;                 /* (the repeats go round as they were: only what is heard dips) */
             x0 = 0.5f * (echo_d + d);
             echo_d = d;
-            l[i] += x0;
-            r[i] += x0;
+            l[i] += x0 * gl;
+            r[i] += x0 * gr;
             verb_in[i] += x0 * 0.15f;
-            l[i + 1] += d;
-            r[i + 1] += d;
+            l[i + 1] += d * gl;
+            r[i + 1] += d * gr;
             verb_in[i + 1] += d * 0.15f;
         }
         if (fl_abs(echo_lp) < 1e-12f)
