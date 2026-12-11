@@ -34,7 +34,9 @@ if [ "$2" = check ]; then
         "$HERE/test/vibe_host_test.c" "$S/main.c" "$S/tape.c" "$S/fl_engine.c" "$S/fl_music.c" "$S/fl_seq.c" \
         "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
     for c in "rate 44100 128" "rate 48000 127" "rate 96000 1" "rate 192000 255" "rate 8000 256" "rate 5000 256" \
-             "host 127.5 4 4" "host 87.3 3 4" "host 127.5 9 8" "host 127.5 7 8" "host 127.5 7 8 3"; do
+             "host 127.5 4 4" "host 87.3 3 4" "host 127.5 9 8" "host 127.5 7 8" "host 127.5 7 8 3" \
+             "clk 120 4" "clk 127.5 4" "clk 120 1" "clk 96 1 15" "clk 140 4 1.5" "clkplay 120" "clkdaw 132" \
+             "cv off" "cv bass" "cv lead" "cv kick"; do
         ASAN_OPTIONS=detect_leaks=0 "$HERE/out/vibe/host_test" $c
     done
     echo "host: all passed"
