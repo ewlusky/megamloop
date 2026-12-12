@@ -104,6 +104,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                     fl_seq_key((int)k, 0, now);
             plat_unlock(f);
             held = 0;
+        } else if (st == 0xB0u && (note == 11u || note == 121u)) {   /* (2.1) an expression pedal (CC 11) is
+                    INTENSITY, as on the VIBE FM: heel the kick alone, toe all of it. RESET ALL CONTROLLERS: all */
+            int lv = note == 121u ? FL_INTEN_MAX : (int)((vel * (uint32_t)FL_INTEN_MAX + 63u) / 127u);
+            if (lv != fl_seq_intensity()) {      /* (this is the audio flow, as SELECT's turns are) */
+                fl_seq_set_intensity(lv);
+                fl_seq_say(FL_MSG_INTEN);
+            }
         }
     }
     fl_seq_render(lr, n, (float)master_q12 * (1.0f / 4096.0f), now);
@@ -419,6 +426,7 @@ void app_init(void)
     }
     fl_seq_init();
     fl_seq_latency(FA_LATENCY_MS);
+    fl_seq_set_intensity(FL_INTEN_MAX);  /* (2.1) all of the band at power-on: INTENSITY is not kept with the song */
     fl_seq_band_offer();                 /* its first PLAY: the band */
     fa_song_find();                      /* a new song; the one left kept, to be brought back */
     fa_bank_find();                      /* the user arps */
@@ -570,6 +578,10 @@ static void fa_speak_all(fa_txt *t)                  /* where everything stands 
         fa_ts(t, ", IN ");
         fa_ts(t, fl_meter_get(FL.meter)->name);
     }
+    if (fl_seq_intensity() < FL_INTEN_MAX) {     /* (said only when the band is thinned) */
+        fa_ts(t, ", INTENSITY ");
+        fa_ts(t, fl_seq_intensity_name(fl_seq_intensity()));
+    }
     fa_ts(t, ". KEY ");
     fa_ts(t, fl_key_name(FL.key));
     fa_ts(t, " ");
@@ -635,7 +647,7 @@ static void fa_speak(uint32_t now)
             }
             fa_ts(&t, m);
             if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP ||
-                FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL)
+                FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL || FL.msg == FL_MSG_INTEN)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
             else
                 ann_say(t.t, 0, ANN_NOW);
@@ -958,6 +970,8 @@ int app_expect(const char *what, int *got)
         *got = fl_seq_countin();
     else if (!strcmp(what, "tempo"))
         *got = FL.tempo;
+    else if (!strcmp(what, "inten"))                 /* INTENSITY: 0 the kick alone .. 7 all of it */
+        *got = fl_seq_intensity();
     else if (!strcmp(what, "key"))
         *got = FL.key;
     else if (!strcmp(what, "scale"))

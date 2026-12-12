@@ -64,7 +64,7 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
        FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
-       FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND };
+       FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND, FL_MSG_INTEN };
 /* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
  * sound was made; ROOM 11: ROOM ONLY, the part's own sound gone, heard through the room at twice its send and the echo
  * as its ECHO send says). Four rows of four (SELECT) */
@@ -233,12 +233,18 @@ const uint8_t *fl_seq_row_vals(int part, int row);  /* the FEEL or ECHO row the 
 void fl_seq_set_level(int p, int v);
 void fl_seq_set_mute(int p, int on);
 void fl_seq_set_space(int k, int v);
-/* (VIBE 2.6.0) INTENSITY: the band from the kick alone (0) up to all of it (FL_INTEN_MAX), layer by layer, as the loops
- * and the band play. Only the VIBE FM edition has it: fl_seq.c defines these when FL_VIBE is defined */
+/* INTENSITY (VIBE 2.6.0, FM-1 2.1): the band from the kick alone (0) up to all of it (FL_INTEN_MAX), layer by layer, as
+ * the loops and the band play (fl_seq.c says what each level brings in). Set in the audio flow */
 #define FL_INTEN_MAX 7
 void fl_seq_set_intensity(int v);
 int fl_seq_intensity(void);
 const char *fl_seq_intensity_name(int v);           /* what the level brings in: "KICK" .. "ALL" */
+static inline int fl_seq_inten_out(int part)        /* INTENSITY has taken the part out: none of its notes are heard (the
+                                                       bass's on the beat are from level 3; the drums are, the kick) */
+{
+    int lv = fl_seq_intensity();
+    return part == FL_BASS ? lv < 3 : part == FL_CHORDS ? lv < 5 : part == FL_LEAD ? lv < 6 : 0;
+}
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
