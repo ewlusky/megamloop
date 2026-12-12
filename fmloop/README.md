@@ -6,8 +6,14 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.0: the band on both of the FM-1's cores, stereo in headphones, drum kits as loud as one another
-(listed at the end, "Changes in 2.0").** The heaviest band FMLOOP can play (every part on a Mega Drive FM sound, the
+**Status: version 2.1: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 (listed at the end, "Changes
+in 2.1").** Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
+snare, the hats, the bass on the beat, the whole bass line, the chords, the lead, all of it), while what you play on
+the keys always sounds. An expression pedal on MIDI CC 11 does the same. At ALL, where it starts, FMLOOP sounds as
+2.0 did, sample for sample: the seven simulator scripts' sound is the same, byte for byte (see "Sections").
+
+Version 2.0, the release before 2.1: the band on both of the FM-1's cores, stereo in headphones, drum kits as loud as
+one another ("Changes in 2.0"). The heaviest band FMLOOP can play (every part on a Mega Drive FM sound, the
 FM drum kit, the chords strumming, SPACE at its fullest) used at most 68 % of an audio block on a real FM-1 (11
 December 2026), where 1.9 used 80 % on one core, and a block that ever runs long now lets the oldest voices go
 instead of breaking up. In headphones every part and every drum has its place and the echo's repeats go from side
@@ -621,6 +627,17 @@ again. That is how B and C are started afresh from a verse that has grown. The s
 two theirs back, as long as nothing has been changed in them since. HOME held alone is still a new song, in
 section A.
 
+**INTENSITY: SEQ held, turn SELECT** (2.1; the VIBE FM edition's since its 2.6.0). The band from the kick alone up to
+all of it, a layer a click: KICK; SNARE (the snare, the clap and the rim come in); HATS (the hats and the shaker);
+BASS (the bass, on the beat only); BASSLINE (all of the bass line); CHORDS; LEAD; and ALL, which adds the toms, the
+open hat, the crash, the percussion and the soft hits. Turn it down to drop the band out under a riff, and back up
+for the chorus. It thins only what the loops and the band play: the keys you play always sound, and so do a fill or
+a roll you ask for, and a chord the chords no longer play still leads the bass and the lead (as a sleeping part's
+does). The level shows on the screen for a moment as it changes, and while the band is thinned it stays in gold at
+the stage's top left; the parts it has taken out wait with their eyes shut, their names and lanes dim. Letting SEQ
+go after a turn is not a tap, so the section stays. It belongs to the moment, not to the song: it is not kept, and
+the FM-1 starts at ALL. An expression pedal on MIDI does the same (see "MIDI").
+
 ## Effects
 
 Hold **FX**: the sixteen white keys are sixteen effect keys. A key's effect is on the whole band for as long as the
@@ -825,6 +842,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | LFO |  | C | to section C at the next bar line; after another section: the chain's next place |
 | EDIT |  | FILL | the drums play a fill to the end of the bar; the song stays where it is |
 | HOME held |  | ONLY THIS | held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back |
+| SELECT |  | INTENSITY | the band from the kick alone up to all of it, a layer a click: KICK, + SNARE (clap, rim), + HATS (shaker), + BASS on the beat, + BASSLINE (all of it), + CHORDS, + LEAD, ALL (toms, open hat, crash, percussion, soft hits). It thins what the loops and the band play, never what you play, a fill or a roll. Not kept with the song: ALL at power-on. A pedal on MIDI CC 11 turns it too |
 | MASTER |  | VOLUME | the volume |
 
 ### The note editor (KEEP held)
@@ -1044,7 +1062,9 @@ which only that page shows; on the SPACE page it says the space and the row the 
 ## MIDI
 
 Notes 53 to 79 (F3 to G5) arriving by USB or the TRS input play the FM-1's own keys, on the chosen part. ALL NOTES
-OFF and ALL SOUND OFF (CC 123 and 120, what a DAW sends when it stops) let go of every key a note holds. FMLOOP sends
+OFF and ALL SOUND OFF (CC 123 and 120, what a DAW sends when it stops) let go of every key a note holds. CC 11, an
+expression pedal, is INTENSITY (2.1): heel the kick alone, toe all of it, as on the VIBE FM; RESET ALL CONTROLLERS
+(CC 121) brings all of it back. FMLOOP sends
 no MIDI yet and does not follow MIDI clock.
 
 ## Timing
@@ -1120,6 +1140,26 @@ board support it uses. The sounds take their bearings from the Mega Man pocket o
 no code or samples of either are used. Every sound is made by the firmware, except the six sampled kits in both
 editions: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
 `tools/dac_kits` into `app/fl_dacs.h`.
+
+## Changes in 2.1 (INTENSITY)
+
+The VIBE FM edition has had INTENSITY since its 2.6.0 (10 December 2026): one control that builds the band up from
+the kick alone, the way a DJ or a live band does. The FM-1 edition was compiled without it; now both editions run
+the same code for it (fl_seq.c), and the FM-1 gets its own controls and screen for it.
+
+- **SEQ held, SELECT turned**: INTENSITY, a layer a click (KICK, SNARE, HATS, BASS, BASSLINE, CHORDS, LEAD, ALL).
+  SELECT without SEQ is still the tempo. A turn while SEQ is held makes letting SEQ go no tap (no section change).
+- **A pedal**: CC 11 sets it, heel to toe; CC 121 (RESET ALL CONTROLLERS) brings all of it back.
+- **The screen**: the level for a moment as it changes; while the band is thinned, `INTENSITY BASS` (or whichever
+  level) in gold at the stage's top left, kept clear of the chord's bubble; the parts taken out wait with their
+  eyes shut, their names and lanes dim. SEQ's page names it: `TAP 2+: A CHAIN   SELECT: INTENSITY`.
+- **The screen reader** says the level as it settles, and "INTENSITY CHORDS" (or whichever) in where things stand
+  while the band is thinned.
+- **The same sound at ALL.** The seven simulator scripts, recorded on 2.0 and on 2.1, are the same byte for byte
+  (3 minutes of sound), and so are their screenshots but for SEQ's page, whose bottom line now names INTENSITY. The
+  VIBE FM edition built from this code has the same code and data as 2.8.0, byte for byte.
+- **Checks**: a new simulator script, `8_intensity` (the levels, the hands over a thinned band, SEQ let go after a
+  turn, the tempo still on SELECT, the pedal and RESET ALL CONTROLLERS, the screen reader, a restart at ALL).
 
 ## Changes in 2.0 (two cores, stereo, kits)
 

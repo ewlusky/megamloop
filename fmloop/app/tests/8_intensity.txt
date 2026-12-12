@@ -1,0 +1,104 @@
+# FMLOOP in the host simulator: INTENSITY (2.1), the VIBE FM edition's since 2.6.0. SEQ held turns SELECT into it:
+# the band from the kick alone up to all of it, a layer a click. It thins what the loops and the band play, never
+# what the hands play; letting SEQ go after it is not a tap (no section change). A pedal on MIDI CC 11 sets it too
+# (heel the kick, toe all of it), RESET ALL CONTROLLERS brings all of it back. ALL at power-on.
+wait 700
+master 4096
+expect inten 7
+# a new machine's first PLAY: the band
+tap PLAY
+expect run 2
+wait 2000
+expect voices >3
+# SEQ held: SELECT steps INTENSITY down, a layer a click, and says so
+press SEQ
+wait 300
+turn SELECT -1
+expect inten 6
+expect msg 51
+shot 01-seq-held.png
+turn SELECT -2
+expect inten 4
+turn SELECT -9
+expect inten 0
+release SEQ
+expect sec 0
+expect secnext 0
+expect fill 0
+# the kick alone: the bass, the chords and the lead let go, their creatures wait with their eyes shut
+wait 2500
+expect voices <3
+shot 02-kick-alone.png
+# a quick SEQ, turned while it is down: still not a tap (no B, no fill)
+press SEQ
+turn SELECT 3 20
+release SEQ
+expect inten 3
+expect secnext 0
+expect fill 0
+wait 1500
+shot 03-bass-on-the-beat.png
+# the hands still play: the lead at INTENSITY 3 sounds under the fingers
+key w7 down
+wait 200
+expect voices >1
+key w7 up
+wait 1200
+# SELECT without SEQ is the tempo again, INTENSITY stays
+turn SELECT 2
+expect tempo 122
+expect inten 3
+turn SELECT -2
+expect tempo 120
+# a pedal on CC 11: toe all of it, heel the kick alone, half way the bassline (MIDI is read once an audio block)
+midi B0 0B 7F
+wait 10
+expect inten 7
+midi B0 0B 00
+wait 10
+expect inten 0
+midi B0 0B 40
+wait 10
+expect inten 4
+# RESET ALL CONTROLLERS: all of it
+midi B0 79 00
+wait 10
+expect inten 7
+wait 1500
+expect voices >3
+# the screen reader: the level as it settles, and where things stand while the band is thinned
+listen
+said FMLOOP.
+press SEQ
+wait 100
+turn SELECT -2
+release SEQ
+wait 600
+said INTENSITY CHORDS
+where
+said 120 BPM, INTENSITY CHORDS. KEY
+press SEQ
+wait 100
+turn SELECT 2
+release SEQ
+wait 600
+said INTENSITY ALL
+where
+unsaid INTENSITY
+# stopped and started again: it is a performance control, the song is not changed by it
+press SEQ
+wait 100
+turn SELECT -5
+release SEQ
+expect inten 2
+tap PLAY
+expect run 0
+tap PLAY
+expect run 2
+expect inten 2
+wait 1000
+shot 04-hats.png
+# a restart: ALL again
+reboot
+wait 700
+expect inten 7
