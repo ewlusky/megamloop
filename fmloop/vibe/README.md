@@ -304,9 +304,10 @@ sh fmloop/vibe/build.sh ../vibe-fm-sdk check    # and the SDK's vibe-check
 ```
 
 The script copies this folder and FMLOOP's player (`fmloop/app/fl_*.c`, with `FL_VIBE` defined) into the SDK and
-builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, the
-engine calls the TAPE after the four parts, and the player has INTENSITY (`fl_seq.c`; compiled without `FL_VIBE`, the
-FM-1's code is what it was, byte for byte).
+builds there. What `FL_VIBE` changes in the shared files: the hints on the screen name the VIBE FM's controls, and
+the engine calls the TAPE after the four parts. INTENSITY (`fl_seq.c`) is in both editions since the FM-1's 2.1; with
+`FL_VIBE` the FM-1's own ways to it (SEQ + SELECT, its words on the screen, the quiet parts' looks) are left out, so
+this edition's code and data are 2.8.0's, byte for byte.
 
 `check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs three tests
 of its own: INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords

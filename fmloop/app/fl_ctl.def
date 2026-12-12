@@ -97,6 +97,7 @@ CTL(SEQ,  ENV,    TAP,  ANY,    SEC_B,        "B",        "to section B at the n
 CTL(SEQ,  LFO,    TAP,  ANY,    SEC_C,        "C",        "to section C at the next bar line; after another section: the chain's next place")
 CTL(SEQ,  EDIT,   TAP,  ANY,    FILL,         "FILL",     "the drums play a fill to the end of the bar; the song stays where it is")
 CTL(SEQ,  HOME,   HOLD, ANY,    SEC_ONLY,     "ONLY THIS", "held two seconds: only the section you are in keeps its loops, and the other two are the same as it again; once more gives them theirs back")
+CTL(SEQ,  SELECT, TURN, ANY,    INTENSITY,    "INTENSITY", "the band from the kick alone up to all of it, a layer a click: KICK, + SNARE (clap, rim), + HATS (shaker), + BASS on the beat, + BASSLINE (all of it), + CHORDS, + LEAD, ALL (toms, open hat, crash, percussion, soft hits). It thins what the loops and the band play, never what you play, a fill or a roll. Not kept with the song: ALL at power-on. A pedal on MIDI CC 11 turns it too")
 CTL(SEQ,  MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
 /* ---- EDIT: the note editor (KEEP held; the loop plays on, the keys go on playing) ------------------------ */
