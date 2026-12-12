@@ -128,6 +128,8 @@ static void fresh(void)
 {
     fl_eng_init();
     fl_seq_init();
+    fl_seq_set_intensity(FL_INTEN_MAX);  /* (INTENSITY is not the song's: the FM-1 starts at ALL, as app_init has it,
+                                            and a world after random presses on SEQ + SELECT starts there too) */
     nact = 0;
     run_ms(30);
 }

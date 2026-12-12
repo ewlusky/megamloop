@@ -25,6 +25,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_SECBTN {"F1", "F2", "F3", "F4"}
 #define HINT_SECBACK "RETURN 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "RETURN 2 S: ONLY THIS ONE KEPT"
+#define HINT_SECTIP "TAP TWO OR MORE: A CHAIN"
 #define HINT_EDIT "K1 OR RETURN: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "RETURN 2 S: ALL AS PLAYED"
@@ -39,6 +40,7 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_SECBTN {"SEL", "ENV", "LFO", "EDIT"}
 #define HINT_SECBACK "HOME 2 S: THE OTHERS BACK"
 #define HINT_SECONLY "HOME 2 S: ONLY THIS ONE KEPT"
+#define HINT_SECTIP "TAP 2+: A CHAIN   SELECT: INTENSITY"
 #define HINT_EDIT "KEEP OR HOME: DONE"
 #define HINT_EDITDEL "REC: DELETE IT   REC HELD: BACK"
 #define HINT_DICE "HOME 2 S: ALL AS PLAYED"
@@ -46,6 +48,13 @@ static const char *const PART_NAME[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD
 #define HINT_STYLE "SELECT: STYLE    HOME: OFF"
 #define HINT_ROW "PRESETS: FEEL AND ECHO KNOBS"
 #define HINT_LAST "HOME HELD: YOUR LAST SONG"
+#endif
+/* (FM-1 2.1) a part INTENSITY has taken out (fl_seq_inten_out): it waits with its eyes shut, its name and lane dim. The
+ * VIBE FM edition's pads say QUIET instead, its picture as it was */
+#ifdef FL_VIBE
+#define QUIET(p) 0
+#else
+#define QUIET(p) fl_seq_inten_out(p)
 #endif
 
 /* ---------------------------------------------------------------- drawing --- */
@@ -363,7 +372,7 @@ void fl_view_tick(uint32_t ms)
             fx_since[i] = ms;
     was_fxm = fxm;
     for (p = 0; p < FL_NPART; p++) {
-        int st = fl_seq_stage(p), n = fl_seq_notes(p), mute = FL.tr[p].mute, jump, mood = 0, dx = 0, k, tier;
+        int st = fl_seq_stage(p), n = fl_seq_notes(p), mute = FL.tr[p].mute, quiet = QUIET(p), jump, mood = 0, dx = 0, k, tier;
         int sway = 0, hop = 16, tn = 0, gh = 0, tr = 0, fierce = 0, seen_col = 0, impv;
         float pk = fl_eng_peak(p);
         if (!st && plays(p))
@@ -440,8 +449,8 @@ void fl_view_tick(uint32_t ms)
         } else {
             if (lvl[p] > 0.06f && !mute)
                 mood |= MOOD_SING;
-            if (mute || (ms + (uint32_t)p * 730u) % 3100u < 130u)
-                mood |= MOOD_SHUT;
+            if (mute || (quiet && lvl[p] <= 0.06f) || (ms + (uint32_t)p * 730u) % 3100u < 130u)
+                mood |= MOOD_SHUT;       /* (INTENSITY's quiet: eyes shut until the hands play it) */
             if (mute)
                 mood |= MOOD_GREY;
             if (fierce)
@@ -979,7 +988,7 @@ static void draw_stage(void)
     fill(0, 84, W, 16, FL_SCENE[scene()][6]);
     fill(0, 84, W, 1, FL.rec ? FL_COL_RED : beat_glow > 2 ? FL_COL_DIM : FL_COL_LINE);
     for (p = 0; p < FL_NPART; p++) {
-        int cx = 30 + 60 * p, sel = p == FL.part, mute = FL.tr[p].mute, bounce = 0;
+        int cx = 30 + 60 * p, sel = p == FL.part, mute = FL.tr[p].mute || QUIET(p), bounce = 0;
         if (fxm >> FL_FX_BOUNCE & 1u)    /* BOUNCE: they all bounce on the beat */
             bounce = tri * 14 / 128;
         if (partying())                  /* the party: they dance, two on the beat and two off it */
@@ -1065,6 +1074,23 @@ static void draw_stage(void)
             }
         } else if (m)
             ly = sub ? 40 : 30;
+#ifndef FL_VIBE
+        if (fl_seq_intensity() < FL_INTEN_MAX && !(m && FL.msg == FL_MSG_INTEN) &&
+            (FL.run || FL.tr[0].bars || FL.tr[1].bars || FL.tr[2].bars || FL.tr[3].bars)) {
+            char ib[24];                 /* (2.1) the band thinned: INTENSITY's level, until SEQ + SELECT bring it back
+                                            (stopped with nothing kept, the first hints have this place) */
+            put(put(ib, "INTENSITY "), fl_seq_intensity_name(fl_seq_intensity()));
+            if (FL.chord_on && ly < 35) {        /* (not under the chord's bubble: below it when they would meet) */
+                int bw = text_w(FL.chord.name, text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3) + 14, bx = 150 - bw / 2;
+                if (bx + bw > 236)
+                    bx = 236 - bw;
+                if (5 + text_w(ib, 1) + 3 > bx)
+                    ly = 35;
+            }
+            text(5, ly, ib, FL_COL_GOLD, 1);
+            ly += 11;
+        }
+#endif
         /* what stays on until HOME is pressed, named: the chord changes, then the effects */
         if (FL.mods_latch) {
             for (i = 0; i < FL_NMOD; i++)
@@ -1184,7 +1210,7 @@ static int line_semis(char ch)
 /* a part with no loop that plays by itself: what it plays, once through, in its darker colour */
 static void lane_plays(int p, int y0, int32_t len)
 {
-    uint16_t c = FL.tr[p].mute ? FL_COL_LINE : FL_PARTCOL[p][1];
+    uint16_t c = FL.tr[p].mute || QUIET(p) ? FL_COL_LINE : FL_PARTCOL[p][1];
     const fl_meter *mt = fl_meter_get(FL.meter);
     int i, r;
     if (p == FL_DRUMS) {                 /* (a bar of the song's meter: the steps of the pattern that it plays) */
@@ -1220,7 +1246,7 @@ static void lane_plays(int p, int y0, int32_t len)
             int x0 = 6 + (int)(a0 * 232 / len), x1 = 6 + (int)(a1 * 232 / len), on = i == FL.prog_step, k, room;
             fl_chord ch;
             fl_chord_build(&ch, FL.key, FL.scale, pr->s[i].deg, pr->s[i].mods);
-            pill(x0 + 1, y0 + 2, x1 - x0 - 1, 13, on ? (FL.tr[p].mute ? FL_COL_DIM : FL_PARTCOL[p][0]) : FL_COL_GROUND);
+            pill(x0 + 1, y0 + 2, x1 - x0 - 1, 13, on ? (FL.tr[p].mute || QUIET(p) ? FL_COL_DIM : FL_PARTCOL[p][0]) : FL_COL_GROUND);
             room = (x1 - x0 - 4) / 6;            /* as much of its name as its box holds */
             for (k = 0; ch.name[k] && k < room; k++)
                 glyph(x0 + 4 + k * 6, y0 + 5, (unsigned char)ch.name[k], on ? FL_COL_INK : FL_COL_DIM, 1);
@@ -1385,11 +1411,11 @@ static void draw_lanes(void)
         const fl_track *T = &FL.tr[p];
         int y0 = p * 16, sel = p == FL.part, lo = 127, hi = 0, bars;
         int32_t len = lane_len(p), pos = fl_seq_heard();
-        uint16_t col = T->mute ? FL_COL_LINE : FL_PARTCOL[p][0];
+        uint16_t col = T->mute || QUIET(p) ? FL_COL_LINE : FL_PARTCOL[p][0];
         if (sel)
             fill(0, y0, W, 16, FL_COL_BG2);
         fill(0, y0, W, 1, FL_COL_GROUND);
-        fill(0, y0 + 1, 3, 15, T->mute ? FL_COL_LINE : FL_PARTCOL[p][sel ? 0 : 1]);
+        fill(0, y0 + 1, 3, 15, T->mute || QUIET(p) ? FL_COL_LINE : FL_PARTCOL[p][sel ? 0 : 1]);
         if (!len) {
             if (plays(p))
                 text(9, y0 + 5, fl_seq_style_name(p), FL_COL_DIM, 1);
@@ -1621,7 +1647,7 @@ static void draw_knobs(void)
             *d = 0;
             text_mid(120, 43, buf, fl_seq_chain_building() > 1 ? FL_COL_GOLD : FL_COL_TEXT, 1);
         } else
-            text_mid(120, 43, "TAP TWO OR MORE: A CHAIN", FL_COL_LINE, 1);
+            text_mid(120, 43, HINT_SECTIP, FL_COL_LINE, 1);
         return;
     }
     if (FL.edit) {                       /* the note editor: the chosen note's four values */
@@ -1752,6 +1778,9 @@ static uint32_t sum_of(int band)
         h = mix(h, (uint32_t)fl_seq_countin()); h = mix(h, beat_glow); h = mix(h, beat_glow ? beats : 0);
         h = mix(h, FL.chord_on); h = mix(h, pop < 4 ? pop : 4); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
         h = mix(h, FL.mods_latch); h = mix(h, FL.moves_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page); h = mix(h, FL.last_song && !fl_seq_has_loops());
+#ifndef FL_VIBE
+        h = mix(h, (uint32_t)fl_seq_intensity());       /* (2.1: its line, the quiet ones' names) */
+#endif
         for (i = 0; i < 10 && FL.chord.name[i]; i++)
             h = mix(h, (uint8_t)FL.chord.name[i]);
         if (msg_live()) {
@@ -1806,6 +1835,9 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.part); h = mix(h, FL.rec); h = mix(h, FL.run); h = mix(h, FL.prog); h = mix(h, (uint32_t)FL.prog_step);
         h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.meter);
         h = mix(h, FL.edit); h = mix(h, (uint32_t)FL.edit_i);
+#ifndef FL_VIBE
+        h = mix(h, (uint32_t)fl_seq_intensity());       /* (2.1: the quiet parts' lanes are dim) */
+#endif
         if (FL.edit && FL.edit_i >= 0 && FL.edit_i < FL.tr[FL.part].n) {
             const fl_ev *e = &FL.tr[FL.part].ev[FL.edit_i];
             h = mix(h, e->at); h = mix(h, e->len); h = mix(h, e->note); h = mix(h, e->vel);

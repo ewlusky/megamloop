@@ -414,14 +414,14 @@ static int close_take(fl_track *T, int32_t now, int may_go_on, int plays_on)
 }
 
 /* ------------------------------------------------------------- INTENSITY --- */
-/* (the VIBE FM edition) One control builds the band up from the kick alone and takes it down again while it plays, as
- * SFX FORGE's layers do: 0 the kick; 1 the snare, clap and rim with it; 2 the hats and the shaker; 3 the bass on the
- * beat; 4 all of the bass; 5 the chords; 6 the lead; 7 (FL_INTEN_MAX) all of it: the toms, the open hat, the crash,
- * the percussion and the soft hits too. It thins what the loops and the band play, never what the hands play, a fill
- * asked for or a roll; a chord not heard still leads the bass and the lead, as a muted part's does. A performance
- * control, as the TAPE is: not kept with the song. The FM-1 edition is compiled without it, its code as it was:
- * BAND_HIT is drum_hit there, and MUTED a part's mute */
-#ifdef FL_VIBE
+/* One control builds the band up from the kick alone and takes it down again while it plays, as SFX FORGE's layers
+ * do: 0 the kick; 1 the snare, clap and rim with it; 2 the hats and the shaker; 3 the bass on the beat; 4 all of the
+ * bass; 5 the chords; 6 the lead; 7 (FL_INTEN_MAX) all of it: the toms, the open hat, the crash, the percussion and the
+ * soft hits too. It thins what the loops and the band play, never what the hands play, a fill asked for or a roll; a
+ * chord not heard still leads the bass and the lead, as a muted part's does. A performance control, as the TAPE is:
+ * not kept with the song, and ALL when the machine starts, so the song sounds as it did before there was one. The
+ * VIBE FM edition's since 2.6.0 (SHIFT + B, a pedal, the stage, the DAW); the FM-1's since 2.1 (SELECT turned with
+ * SEQ held, a pedal's CC 11) */
 static uint8_t inten = FL_INTEN_MAX;
 static const uint8_t DRUM_LAYER[FL_NDRUM] = {0, 0, 1, 1, 1, 2, 7, 2, 7, 7, 7, 7, 7, 7, 7, 7};    /* by the kits' slots:
                                          KICK BOOM SNARE CLAP RIM HAT OPEN-HAT SHAKER, the three toms, CRASH, the rest */
@@ -444,10 +444,6 @@ static void band_hit(int d, float vel)   /* a drum the loop or the band plays */
 }
 #define BAND_HIT(d, vel) band_hit(d, vel)
 #define MUTED(tr, part, at) ((tr).mute || !inten_hears(part, at))
-#else
-#define BAND_HIT(d, vel) drum_hit(d, vel)
-#define MUTED(tr, part, at) (tr).mute
-#endif
 
 /* ------------------------------------------------------------- the chords --- */
 /* The chords and the lead play in their part's style (fl_music.h: the styles). A player plays one set of notes in a
@@ -4060,6 +4056,14 @@ static void turn(int e, int d)
         }
         return;
     }
+#ifndef FL_VIBE
+    if (FL.seq_held && e == FL_E_SELECT) {       /* (FM-1 2.1) SEQ held: SELECT is INTENSITY (the VIBE's: SHIFT + B) */
+        bfired |= 1u << FL_B_SEQ;        /* (letting SEQ go is not a tap) */
+        fl_seq_set_intensity(inten + d);
+        say(FL_MSG_INTEN);
+        return;
+    }
+#endif
     switch (e) {
     case FL_E_SELECT:
         FL.tempo = (uint16_t)clampi(FL.tempo + d, 40, 240);
@@ -4461,6 +4465,9 @@ const char *fl_seq_msg_text(char *buf)
     }
     case FL_MSG_SOUND: return fl_eng_patch_name(p, fl_eng_patch_now(p));
     case FL_MSG_TEMPO: put(putn(buf, FL.tempo), " BPM"); return buf;
+#ifndef FL_VIBE
+    case FL_MSG_INTEN: put(put(buf, "INTENSITY "), fl_seq_intensity_name(inten)); return buf;  /* (the VIBE: its own) */
+#endif
     case FL_MSG_PROG: return fl_prog_get(FL.prog)->name;
     case FL_MSG_OCT:
         if (p == FL_DRUMS)
@@ -5069,7 +5076,6 @@ void fl_seq_set_mute(int p, int on)
     if (!FL.tr[p].mute != !on)
         mute_flip(p);
 }
-#ifdef FL_VIBE
 static const char *const INTEN_NAME[FL_INTEN_MAX + 1] = {"KICK", "SNARE", "HATS", "BASS", "BASSLINE", "CHORDS", "LEAD",
                                                          "ALL"};
 const char *fl_seq_intensity_name(int v) { return INTEN_NAME[clampi(v, 0, FL_INTEN_MAX)]; }
@@ -5098,7 +5104,6 @@ void fl_seq_set_intensity(int v)         /* (the audio flow) a part that goes ou
         fl_eng_release(FL_BASS, 2);
     }
 }
-#endif
 void fl_seq_set_space(int k, int v)
 {
     if (k < 0 || k >= FL_NSPV)
