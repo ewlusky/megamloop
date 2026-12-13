@@ -16,78 +16,10 @@ the headphone jack the speaker gets a voice of its own (what it cannot play take
 never clipping); headphones and a USB recording sound as in 2.1, sample for sample. And fm1-base's companion page
 keeps the song and your eight arps on the computer, and puts them back. Built on fm1-base a62027d.
 
-Version 2.1, the release before 2.2: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 ("Changes
-in 2.1"). Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
-snare, the hats, the bass on the beat, the whole bass line, the chords, the lead, all of it), while what you play on
-the keys always sounds. An expression pedal on MIDI CC 11 does the same. At ALL, where it starts, FMLOOP sounds as
-2.0 did, sample for sample: the seven simulator scripts' sound is the same, byte for byte (see "Sections").
+Every earlier version in brief, and each version's full changes, are at the end of this manual:
+[Versions in brief](#versions-in-brief).
 
-Version 2.0, the release before 2.1: the band on both of the FM-1's cores, stereo in headphones, drum kits as loud as
-one another ("Changes in 2.0"). The heaviest band FMLOOP can play (every part on a Mega Drive FM sound, the
-FM drum kit, the chords strumming, SPACE at its fullest) used at most 68 % of an audio block on a real FM-1 (11
-December 2026), where 1.9 used 80 % on one core, and a block that ever runs long now lets the oldest voices go
-instead of breaking up. In headphones every part and every drum has its place and the echo's repeats go from side
-to side; the FM-1's own speaker plays the mix as 1.9 did. The thirteen kits are as loud as one another (they were 9
-LU apart), FOUR BIT no longer buzzes in its top octaves, a silent FMLOOP no longer slows itself down, and the first
-PLAY's hint is shown whole. It passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's
-130, the engine's own, every sound's tails, the simulator's seven scripts).
-
-Version 1.9, the release before 2.0: arpeggios with a sense of form, a shared echo and room, new basses and new drum
-kits ("Changes in 1.9"). The chords and the lead get three more ways to play:
-SHAPES (eleven figures that know where they are in a phrase of 1, 2 or 4 bars: they build, wait and resolve, as game
-themes do), EUCLID (hits spread evenly over 2 to 16 steps) and PATTERN (a run rolled by the dice and kept as places
-in the chord). Every arpeggio has a FEEL row (gate, swing, mutate, accent) and the NES games' ECHO voice (measured
-over 156 tracks). ARP held + SAVE keeps the arp you made in one of eight slots, U1 to U8, for every song. KEYS =
-CHORD makes the white keys spell the chord that sounds and the eleven black keys moves (grace, slide, trill, fall and
-seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
-part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
-sound's four knobs re-picked and measured; eight new drum kits (TABLA, METAL, 6 sampled); nine new beats with their own
-turns. The FM-1 starts with a new song whose first PLAY plays the band, and HOME held brings the last one back. It
-passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's 123, every sound's tails, the
-simulator's seven scripts), and in the FM-1 emulator its heaviest band (every part on a Mega Drive FM sound, the FM
-drum kit, the chords strumming, SPACE at its fullest) used at most 53 % of an audio block; on a real FM-1 (10
-December 2026) the same band used at most 80 %, and 82 % with eight effects held on top, with no block late.
-
-Version 1.8, the chords strum and the parts arpeggiate: STRUM, PICK and STAB play the chords the way a guitarist
-does, ARP and CHIP arpeggiate them, and the lead gets the arpeggiator too. The strums were measured with the same
-meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). On 7 December 2026 it played on a real
-FM-1, with the chords strumming the load at most 53 %. It is the release before 1.9.
-
-Version 1.7, the band improvises: GLO twice opens the DICE page,
-where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
-loop's own times, with the loop as you played it coming back every so often. Two new progressions, WANDER and WANDER
-FAR, walk a new way each time round and always come home. Turned to 0, everything plays exactly as before. It passes
-its checks here (the player's 896, the simulator's seven scripts), and on 7 December 2026 it played on a real FM-1
-(all four parts improvising at 10: load 47 %, no audio block late). It is the release before 1.8.
-
-Version 1.6, made from the wishes of the second playtest ("Changes in 1.6"): a lead
-that sings like the PO-128's (the vibrato waits, the first knob says how long), six ways to slide, thirty Mega Drive
-FM sounds taken from real game patches, a louder bass, sounds that keep their knobs, sections chained in an order
-with repeats as on a Pocket Operator, the four levels on the setup page's knobs, a creature for every sound, a
-picture for every effect, and a hat party. It is the release before 1.7.
-
-Version 1.5, from the first playtest ("Changes in 1.5"): every
-sound has four knobs of its own, new chip and Mega Drive FM sounds, eleven chord changes on the eleven black keys, a
-note editor, a loop length you can set, progressions of up to eight chords, creatures that show their knobs and earn
-hats, and a scene for each section. It passed its checks here and in fm1-base's simulator, ran in the FM-1 emulator,
-and is the release before 1.6. Version 1.4.1 was the release before it. Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
-over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
-FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
-it passes its checks here and in fm1-base's simulator, and its package runs in the
-[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). Version 1.2 adds the sections A, B and C with drum fills
-between them, and a metronome that falls silent once the drums give the time; it passes its checks here and in
-fm1-base's simulator (five scripts, 221 checks), and its package runs in the FM-1 emulator: the sections change on
-the bar line with their fills, and a song with two sections is back after a restart. Version 1.3 adds the METER
-(4/4, 3/4, 5/4, and 7/8 counted in three, two and two), the progression HIDEOUT and the bass line CLIMB made for
-7/8, and mends a fault of every version before it: now and then the bass played the last chord's root on the first
-note of a bar. It passes its checks here (the player's 492) and in fm1-base's simulator (six scripts, 273 checks),
-and its package runs in the FM-1 emulator: with METER at 7/8 the band plays HIDEOUT with the bass line CLIMB, the
-click and the picture count long, short, short. Version 1.4 makes the lead sing like a Mega Man lead: a deeper vibrato
-that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
-lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
-under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
-
-**On the VIBE FM:** FMLOOP 2.8.0, the same band (all of 2.0, in stereo) with a TAPE that loops IN 1, INTENSITY
+**On the VIBE FM:** FMLOOP 2.9.0, the same band (2.2's, new bands included, in stereo) with a TAPE that loops IN 1, INTENSITY
 (one control that builds the band up from the kick alone) and the rear jacks (the bass on a modular from CV and GATE
 OUT, CLK IN leading the tempo), is in [vibe/](vibe/README.md).
 
@@ -1211,6 +1143,81 @@ board support it uses. The sounds take their bearings from the Mega Man pocket o
 no code or samples of either are used. Every sound is made by the firmware, except the six sampled kits in both
 editions: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
 `tools/dac_kits` into `app/fl_dacs.h`.
+
+## Versions in brief
+
+Newest first; the sections after this one list each version's changes in full.
+
+Version 2.1, the release before 2.2: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 ("Changes
+in 2.1"). Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
+snare, the hats, the bass on the beat, the whole bass line, the chords, the lead, all of it), while what you play on
+the keys always sounds. An expression pedal on MIDI CC 11 does the same. At ALL, where it starts, FMLOOP sounds as
+2.0 did, sample for sample: the seven simulator scripts' sound is the same, byte for byte (see "Sections").
+
+Version 2.0, the release before 2.1: the band on both of the FM-1's cores, stereo in headphones, drum kits as loud as
+one another ("Changes in 2.0"). The heaviest band FMLOOP can play (every part on a Mega Drive FM sound, the
+FM drum kit, the chords strumming, SPACE at its fullest) used at most 68 % of an audio block on a real FM-1 (11
+December 2026), where 1.9 used 80 % on one core, and a block that ever runs long now lets the oldest voices go
+instead of breaking up. In headphones every part and every drum has its place and the echo's repeats go from side
+to side; the FM-1's own speaker plays the mix as 1.9 did. The thirteen kits are as loud as one another (they were 9
+LU apart), FOUR BIT no longer buzzes in its top octaves, a silent FMLOOP no longer slows itself down, and the first
+PLAY's hint is shown whole. It passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's
+130, the engine's own, every sound's tails, the simulator's seven scripts).
+
+Version 1.9, the release before 2.0: arpeggios with a sense of form, a shared echo and room, new basses and new drum
+kits ("Changes in 1.9"). The chords and the lead get three more ways to play:
+SHAPES (eleven figures that know where they are in a phrase of 1, 2 or 4 bars: they build, wait and resolve, as game
+themes do), EUCLID (hits spread evenly over 2 to 16 steps) and PATTERN (a run rolled by the dice and kept as places
+in the chord). Every arpeggio has a FEEL row (gate, swing, mutate, accent) and the NES games' ECHO voice (measured
+over 156 tracks). ARP held + SAVE keeps the arp you made in one of eight slots, U1 to U8, for every song. KEYS =
+CHORD makes the white keys spell the chord that sounds and the eleven black keys moves (grace, slide, trill, fall and
+seven more). GLO a third time opens the SPACE page: an echo and a room the four parts share, with a shimmer, each
+part's own sends and ROOM ONLY. Ten more scales, four more progressions, two more bass lines; nine new basses, every
+sound's four knobs re-picked and measured; eight new drum kits (TABLA, METAL, 6 sampled); nine new beats with their own
+turns. The FM-1 starts with a new song whose first PLAY plays the band, and HOME held brings the last one back. It
+passes its checks here (the player's 1,228, the adversarial player's 2,031, the app's 123, every sound's tails, the
+simulator's seven scripts), and in the FM-1 emulator its heaviest band (every part on a Mega Drive FM sound, the FM
+drum kit, the chords strumming, SPACE at its fullest) used at most 53 % of an audio block; on a real FM-1 (10
+December 2026) the same band used at most 80 %, and 82 % with eight effects held on top, with no block late.
+
+Version 1.8, the chords strum and the parts arpeggiate: STRUM, PICK and STAB play the chords the way a guitarist
+does, ARP and CHIP arpeggiate them, and the lead gets the arpeggiator too. The strums were measured with the same
+meter on Evan's own guitar loops and on FMLOOP (see "How a strum is made"). On 7 December 2026 it played on a real
+FM-1, with the chords strumming the load at most 53 %. It is the release before 1.9.
+
+Version 1.7, the band improvises: GLO twice opens the DICE page,
+where four knobs set how far each creature improvises on its own loop: its own notes, in its own order, at the
+loop's own times, with the loop as you played it coming back every so often. Two new progressions, WANDER and WANDER
+FAR, walk a new way each time round and always come home. Turned to 0, everything plays exactly as before. It passes
+its checks here (the player's 896, the simulator's seven scripts), and on 7 December 2026 it played on a real FM-1
+(all four parts improvising at 10: load 47 %, no audio block late). It is the release before 1.8.
+
+Version 1.6, made from the wishes of the second playtest ("Changes in 1.6"): a lead
+that sings like the PO-128's (the vibrato waits, the first knob says how long), six ways to slide, thirty Mega Drive
+FM sounds taken from real game patches, a louder bass, sounds that keep their knobs, sections chained in an order
+with repeats as on a Pocket Operator, the four levels on the setup page's knobs, a creature for every sound, a
+picture for every effect, and a hat party. It is the release before 1.7.
+
+Version 1.5, from the first playtest ("Changes in 1.5"): every
+sound has four knobs of its own, new chip and Mega Drive FM sounds, eleven chord changes on the eleven black keys, a
+note editor, a loop length you can set, progressions of up to eight chords, creatures that show their knobs and earn
+hats, and a scene for each section. It passed its checks here and in fm1-base's simulator, ran in the FM-1 emulator,
+and is the release before 1.6. Version 1.4.1 was the release before it. Version 1.0 was installed on a real FM-1 on 4 December 2026 and played there, by hand and
+over USB: it starts, counts in, records and plays loops, plays the band and the effects, and keeps the song in the
+FM-1's memory. Version 1.1 added the effect keys' own knobs, the lock on knob 4 and the pool of twenty-four effects;
+it passes its checks here and in fm1-base's simulator, and its package runs in the
+[FM-1 emulator](https://github.com/joakimeriksson/fm1-emu). Version 1.2 adds the sections A, B and C with drum fills
+between them, and a metronome that falls silent once the drums give the time; it passes its checks here and in
+fm1-base's simulator (five scripts, 221 checks), and its package runs in the FM-1 emulator: the sections change on
+the bar line with their fills, and a song with two sections is back after a restart. Version 1.3 adds the METER
+(4/4, 3/4, 5/4, and 7/8 counted in three, two and two), the progression HIDEOUT and the bass line CLIMB made for
+7/8, and mends a fault of every version before it: now and then the bass played the last chord's root on the first
+note of a bar. It passes its checks here (the player's 492) and in fm1-base's simulator (six scripts, 273 checks),
+and its package runs in the FM-1 emulator: with METER at 7/8 the band plays HIDEOUT with the bass line CLIMB, the
+click and the picture count long, short, short. Version 1.4 makes the lead sing like a Mega Man lead: a deeper vibrato
+that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
+lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
+under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
 ## Changes in 2.2 (a new band, MIDI out, the speaker, the song on the computer)
 
