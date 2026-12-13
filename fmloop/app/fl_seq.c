@@ -171,6 +171,12 @@ static int32_t chain_bar0;              /* the bar of the section's clock that t
 static uint8_t chain_asked, chain_going;  /* its next place asked for at the coming bar line; a change that is the chain's */
 static uint32_t fx_now;                 /* the effects that are on in the engine, a bit each */
 static uint32_t fx_stamp[FL_NFXKEY], fx_clock;   /* when each effect key was last pressed: the newest leads */
+/* (2.2) NEW (PLAY held, "a new band" below): one that waits for the bar line (its band, -1 none); the band dealt last
+ * (-1: the player's own); REC held now brings back the band before it (1) or it again (2), 0 nothing to bring back;
+ * PLAY's press started the song (its release stops nothing) */
+static int8_t band_wait = -1, band_is = -1;
+static uint8_t band_back, play_went;
+static void band_apply(int r);
 
 static void say(int m)
 {
@@ -359,6 +365,7 @@ static void take_begin(fl_track *T)
     T->take++;
     T->fresh = 0;
     T->undo = 1;
+    band_back = 0;                       /* (REC held takes this layer back now, not a band) */
 }
 /* a first take becomes a loop: its length is the nearest whole number of bars to what was played, and its notes are
  * turned so that the loop's bar one falls on a bar one of the song. Returns 1 when REC was let go before the last
@@ -2100,10 +2107,12 @@ static void band(int32_t t0, int32_t dt)
 }
 
 /* ------------------------------------------------------------- the clock --- */
+static unsigned starts;                  /* (2.2) each start from the top: MIDI out's START */
 static void start_reset(void)
 {
     int p, i;
     clk_acc = 0;
+    starts++;
     for (p = 0; p < FL_NPART; p++) {
         for (i = 0; i < FL.tr[p].n; i++) /* (a note heard ahead of a playhead that stopped before it: not silent the
                                             next time round) */
@@ -2181,7 +2190,8 @@ static void section_go(int s, int32_t at)
     FL.prog_step = -1;
     say(FL_MSG_SEC);
 }
-/* a bar line with something waiting for it: a fill ends in a crash, the song goes to the section asked for.
+/* a bar line with something waiting for it: a fill ends in a crash, the song goes to the section asked for, a new
+ * band comes in.
  * Returns 1 when it went */
 static int at_line(int32_t at)
 {
@@ -2189,6 +2199,11 @@ static int at_line(int32_t at)
     if (FL.sec_next) {
         section_go(FL.sec_next - 1, at);
         went = 1;
+    }
+    if (band_wait >= 0) {                /* (2.2) a new band comes in on the line (into the section it goes to), and
+                                            the fill's crash is its kit's */
+        band_apply(band_wait);
+        band_wait = -1;
     }
     if (FL.fill) {
         FL.fill = 0;
@@ -2284,7 +2299,7 @@ static void step(void)
         if (t1 > 0) {
             int32_t s0 = t0 < 0 ? 0 : t0;
             FL.run = 2;
-            if ((FL.sec_next || FL.fill) && (k = crossed(s0, t1, FL.bar, 0)) >= 0) {
+            if ((FL.sec_next || FL.fill || band_wait >= 0) && (k = crossed(s0, t1, FL.bar, 0)) >= 0) {
                 int32_t at = k * FL.bar;
                 if (at > s0)
                     play(s0, at - s0);
@@ -2729,7 +2744,199 @@ static void band_in(void)
     FL.tr[FL_BASS].style = (uint8_t)band_pick(1, "OCTAVES");
     FL.tr[FL_CHORDS].style = FL_CS_STRUM;
     FL.prog = (uint8_t)band_pick(2, "FORTRESS");
+    band_is = 0;                         /* (the first of the bands below: NEW deals another) */
     say(FL_MSG_BAND);
+}
+
+/* (2.2) NEW: PLAY held brings in a new band, the whole of it at once: a beat, a bass line and a way for the chords to
+ * play, with the progression and the kit that go with them. Eighteen bands, dealt as a deck is: each once before any
+ * comes again, never the one that plays. A part with a loop of its own here goes on playing it, and the band does not
+ * double it: a drum loop keeps the beat it had (the new kit plays it), a bass loop the line, a chords loop its chords
+ * (no progression over them; the chords' new way of playing plays them). The sounds of the bass, the chords and the
+ * lead, the key, the tempo, the lead's style and INTENSITY stay as they are. While the song runs the band comes in at
+ * the next bar line, with a fill up to it when the drums play; stopped, at once. REC held brings back the band there
+ * was before (again: the new one), or calls off one that waits for its line */
+typedef struct {
+    const char *name, *beat, *line;
+    uint8_t cs;                         /* the chords' style (FL_CS_*) */
+    int8_t k1;                          /* and its first value: the strum's rhythm, the arpeggio's order; -1 as it is */
+    const char *prog, *kit;
+} band_rcp;
+static const band_rcp RCP[] = {
+    {"CASTLE",     "CHIP RUN",   "OCTAVES",  FL_CS_STRUM,    4, "FORTRESS",    "CHIP KIT"},     /* the first PLAY's */
+    {"HOUSE",      "FOUR FLOOR", "OFFBEAT",  FL_CS_STAB,    10, "DORIAN VAMP", "SYNTH KIT"},    /* stabs on the and */
+    {"DISCO",      "DISCO",      "OCTAVES",  FL_CS_STRUM,    6, "LUCKY",       "SONIC KIT"},    /* FUNK */
+    {"ROCK",       "BACKBEAT",   "EIGHTHS",  FL_CS_STRUM,    3, "ROCK STEPS",  "GUNSTAR KIT"},  /* EIGHTHS */
+    {"BOOM BAP",   "BOOM BAP",   "PUSH",     FL_CS_STAB,     9, "TWO FIVE",    "DUST KIT"},     /* COMP */
+    {"BREAKS",     "BREAK",      "APPROACH", FL_CS_ARP,      0, "SAD FOUR",    "MOTAVIA KIT"},  /* UP */
+    {"HALF TIME",  "HALF TIME",  "ROOTS",    FL_CS_BLOCK,   -1, "DRIFT",       "MICRO KIT"},
+    {"SHUFFLE",    "SHUFFLE",    "WALK",     FL_CS_STRUM,    7, "TWELVE BAR",  "SEGA KIT"},     /* CHUCK */
+    {"TRIBAL",     "TRIBAL",     "PEDAL",    FL_CS_EUCLID,  -1, "ANDALUSIA",   "TABLA KIT"},
+    {"RUSH",       "RUSH",       "EIGHTHS",  FL_CS_ARP,      2, "BLUE BOMBER", "MOTAVIA KIT"},  /* UP DOWN */
+    {"GALLOP",     "GALLOP",     "GALLOP",   FL_CS_STAB,    11, "CREEPER",     "METAL KIT"},    /* GALLOP */
+    {"NEW JACK",   "NEW JACK",   "PUSH",     FL_CS_STAB,     5, "RIGHT PLACE", "RAGE KIT"},     /* POP */
+    {"MARCH",      "MARCH",      "ROOTS",    FL_CS_STAB,     2, "VICTORY",     "CHIP KIT"},     /* QUARTERS */
+    {"TAIKO",      "TAIKO",      "PEDAL",    FL_CS_SHAPES,  -1, "STARSHIP",    "SHINOBI KIT"},
+    {"BOSS FIGHT", "BOSS FIGHT", "GALLOP",   FL_CS_CHIP,     0, "BOSS FIGHT",  "NINJA KIT"},    /* UP */
+    {"BOSSA",      "BOSSA",      "PUSH",     FL_CS_PICK,    10, "CIRCLE",      "SEGA KIT"},     /* TRAVIS */
+    {"ONE DROP",   "ONE DROP",   "CLIMB",    FL_CS_STAB,    10, "MINOR FOUR",  "DUST KIT"},     /* the skank */
+    {"THUNDER",    "THUNDER",    "CHIP ARP", FL_CS_PATTERN, -1, "DESCENT",     "NINJA KIT"},
+};
+#define NRCP ((int)(sizeof RCP / sizeof RCP[0]))
+int fl_seq_nband(void) { return NRCP; }
+const char *fl_seq_band_name(int i) { return RCP[i < 0 || i >= NRCP ? 0 : i].name; }
+int fl_seq_band_waits(void) { return band_wait >= 0; }
+/* what REC held brings back: a band as the section and the song have it */
+typedef struct {
+    uint8_t beat, line, cs, prog, kit;
+    uint8_t cv[FL_NSTYLE_MAX][4];       /* the chords' styles' values (a band sets its style's first) */
+} band_snap;
+static band_snap band_was, band_got;    /* the band before the NEW, and the one it brought */
+static fl_track *band_tr;               /* the loops of the section it came into */
+static int8_t band_was_is;              /* (band_is before it) */
+static uint8_t deck[NRCP], deck_n;      /* the bands not dealt yet this time round the deck */
+static uint32_t band_deals;
+static void snap_get(band_snap *b)
+{
+    b->beat = FL.tr[FL_DRUMS].style;
+    b->line = FL.tr[FL_BASS].style;
+    b->cs = FL.tr[FL_CHORDS].style;
+    b->prog = FL.prog;
+    b->kit = (uint8_t)fl_eng_patch_now(FL_DRUMS);
+    memcpy(b->cv, FL.sval[1], sizeof b->cv);
+}
+static void snap_put(const band_snap *b)
+{
+    own();
+    FL.tr[FL_DRUMS].style = b->beat;
+    FL.tr[FL_BASS].style = b->line;
+    FL.tr[FL_CHORDS].style = b->cs;
+    FL.prog = b->prog;
+    if (b->kit != fl_eng_patch_now(FL_DRUMS))
+        fl_eng_patch(FL_DRUMS, b->kit);
+    memcpy(FL.sval[1], b->cv, sizeof b->cv);
+}
+static int kit_pick(const char *want)
+{
+    int i, n = fl_eng_npatch(FL_DRUMS);
+    for (i = 0; i < n; i++)
+        if (same(fl_eng_patch_name(FL_DRUMS, i), want))
+            return i;
+    return -1;
+}
+static int own_loop(int p) { return FL.tr[p].bars || FL.tr[p].rec == 2; }
+static int deal(uint32_t now)           /* the next band off the deck (the press's moment shuffles it) */
+{
+    int i, j;
+    uint32_t x;
+    if (deck_n == 1 && deck[0] == band_is)
+        deck_n = 0;                      /* (the last one left is the one that plays: a new deck) */
+    if (!deck_n) {
+        for (i = 0; i < NRCP; i++)
+            deck[i] = (uint8_t)i;
+        deck_n = NRCP;
+    }
+    x = now * 0x9E3779B1u ^ ++band_deals * 0x85EBCA6Bu;
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    j = (int)(x % deck_n);
+    if (deck[j] == band_is)
+        j = (j + 1) % deck_n;
+    i = deck[j];
+    deck[j] = deck[--deck_n];
+    return i;
+}
+static void band_apply(int r)
+{
+    const band_rcp *c = &RCP[r];
+    int k;
+    snap_get(&band_was);
+    band_was_is = band_is;
+    own();
+    if (!own_loop(FL_DRUMS))
+        FL.tr[FL_DRUMS].style = (uint8_t)band_pick(0, c->beat);
+    if (!own_loop(FL_BASS))
+        FL.tr[FL_BASS].style = (uint8_t)band_pick(1, c->line);
+    FL.tr[FL_CHORDS].style = c->cs;
+    if (c->k1 >= 0)
+        FL.sval[1][c->cs][0] = (uint8_t)c->k1;
+    if (!own_loop(FL_CHORDS))
+        FL.prog = (uint8_t)band_pick(2, c->prog);
+    k = kit_pick(c->kit);
+    if (k >= 0 && k != fl_eng_patch_now(FL_DRUMS))
+        fl_eng_patch(FL_DRUMS, k);
+    snap_get(&band_got);
+    band_tr = FL.tr;
+    band_is = (int8_t)r;
+    band_back = 1;
+    band_offer = 0;
+    FL.msg_fx = (uint8_t)r;
+    say(FL_MSG_NEWBAND);
+}
+static void band_new(uint32_t now)      /* PLAY held */
+{
+    int r = deal(now);
+    if (FL.run != 2) {
+        band_apply(r);
+        return;
+    }
+    band_wait = (int8_t)r;               /* (again before the line: another one waits instead) */
+    if (drums_play(FL.tr))
+        fill_ask();
+    FL.msg_fx = (uint8_t)r;
+    say(FL_MSG_NEWBAND);
+}
+static int band_undo(void)              /* REC held: 1 when it was about a band */
+{
+    band_snap now;
+    int8_t is;
+    if (band_wait >= 0) {                /* one waits: it does not come */
+        band_wait = -1;
+        FL.msg_fx = 1;
+        say(FL_MSG_BANDBACK);
+        return 1;
+    }
+    if (!band_back || FL.tr != band_tr)
+        return 0;
+    snap_get(&now);
+    {
+        const uint8_t *a = (const uint8_t *)&now, *b = (const uint8_t *)(band_back == 1 ? &band_got : &band_was);
+        unsigned i;
+        for (i = 0; i < sizeof now; i++)
+            if (a[i] != b[i])
+                return 0;                /* (changed by hand since: the band is the player's now) */
+    }
+    snap_put(band_back == 1 ? &band_was : &band_got);
+    is = band_is;
+    band_is = band_was_is;
+    band_was_is = is;
+    band_back = (uint8_t)(3 - band_back);
+    if (band_back == 2) {
+        FL.msg_fx = 0;
+        say(FL_MSG_BANDBACK);
+    } else {
+        FL.msg_fx = (uint8_t)band_is;
+        say(FL_MSG_NEWBAND);
+    }
+    return 1;
+}
+int fl_seq_band_bad(void)
+{
+    int r, bad = 0;
+    for (r = 0; r < NRCP; r++)
+        bad += !band_pick(0, RCP[r].beat) + !band_pick(1, RCP[r].line) + !band_pick(2, RCP[r].prog) + (kit_pick(RCP[r].kit) < 0);
+    return bad;
+}
+const char *fl_seq_band_what(char *buf)
+{
+    char *d = put(buf, fl_eng_patch_name(FL_DRUMS, fl_eng_patch_now(FL_DRUMS)));
+    d = put(d, ", ");
+    if (FL.prog)
+        put(d, fl_prog_get(FL.prog)->name);
+    else
+        put(d, fl_seq_style_name(FL_CHORDS));
+    return buf;
 }
 static void transport(int32_t heard)
 {
@@ -2757,6 +2964,10 @@ static void transport(int32_t heard)
     FL.run = 0;
     FL.sec_next = 0;
     FL.fill = 0;
+    if (band_wait >= 0) {                /* (2.2) a new band that waited for its line: in, for the next start */
+        band_apply(band_wait);
+        band_wait = -1;
+    }
     chord_end(1);
     chord_end(2);
     fl_eng_release(-1, 1);               /* the loops' and the band's notes stop with the song: a note held for bars in
@@ -2912,6 +3123,8 @@ static void undo(int32_t heard)
 {
     fl_track *T = &FL.tr[FL.part];
     int i;
+    if (!FL.rec && band_undo())          /* (2.2) after a NEW: the band before it */
+        return;
     if (FL.rec) {                        /* held while recording: the recording stops, and what it made is taken back */
         if (FL.run == 1) {
             rec_toggle(heard);
@@ -2967,6 +3180,7 @@ static void wipe(int p, int quiet)
     }
     own();
     T = &FL.tr[p];
+    band_back = 0;                       /* (REC held brings the loop back now, not a band) */
     if (T->undo == 2)
         purge(T);
     for (i = 0; i < T->n; i++)
@@ -3099,6 +3313,8 @@ static void new_song(void)
 {
     int p;
     band_offer = 0;                      /* (a new song is silent until something is put in it) */
+    band_wait = -1;
+    band_back = 0;
     own();
     for (p = 0; p < FL_NPART; p++) {
         wipe(p, 1);
@@ -3249,7 +3465,8 @@ static void keep_arp(void)
         if (k == FL_NUSER) {
             k = bank_next;
             bank_next = (uint8_t)((k + 1) % FL_NUSER);
-        }
+        } else
+            bank_next = 0;               /* (2.2: once the eight are full again, from U1) */
     }
     u = &fl_bank[k];
     u->used = 1;
@@ -3468,8 +3685,11 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
         } else
             sel_new &= ~(1u << b);
         break;
-    case FL_B_PLAY:
-        transport(heard);
+    case FL_B_PLAY:                      /* (2.2) from a stop the song starts as PLAY goes down; while it runs, a tap
+                                            stops it as PLAY comes up, and held it brings in a new band (holds) */
+        play_went = !FL.run;
+        if (play_went)
+            transport(heard);
         break;
     case FL_B_SAVE:                      /* a tap keeps (when it comes up), held opens the note editor */
         save_heard = heard;
@@ -3571,6 +3791,11 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
                 rec_toggle(heard);
         }
         break;
+    case FL_B_PLAY:
+        if (!fired && !play_went && FL.run)
+            transport(heard);
+        play_went = 0;
+        break;
     case FL_B_SAVE:
         if (!fired) {
             if (FL.edit) {
@@ -3639,6 +3864,9 @@ static void holds(uint32_t now, int32_t heard)
             wipe(b - FL_B_SEL, 0);
         } else if (b == FL_B_ARP && t >= 300u) {     /* ARP held a moment: its page (letting it go is not a tap) */
             bfired |= 1u << b;
+        } else if (b == FL_B_PLAY && t >= 800u) {    /* (2.2) PLAY held: a new band */
+            bfired |= 1u << b;
+            band_new(now);
         } else if (b == FL_B_HOME && t >= 2000u && FL.setup == 3) {  /* SPACE: the echo and room as they came */
             bfired |= 1u << b;
             sends_home();
@@ -4279,11 +4507,16 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
         }
         step();
         fl_eng_render(lr + 2u * off, CH, gain);
+        if (fl_seq_chunk)
+            fl_seq_chunk(off);
     }
     if (off < n)
         fl_eng_render(lr + 2u * off, n - off, gain);
     lights();
 }
+void (*fl_seq_chunk)(uint32_t off);
+int32_t fl_seq_free_tick(void) { return free_tick; }
+unsigned fl_seq_starts(void) { return starts; }
 
 /* ------------------------------------------------------------ for the view --- */
 int fl_seq_has_loops(void)
@@ -4449,6 +4682,9 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_KEYSLATCH: return "KEYS STAY ON";
     case FL_MSG_LASTBACK: return "LAST SONG BACK";
     case FL_MSG_BAND: return "THE BAND PLAYS";
+    case FL_MSG_NEWBAND: put(put(buf, "NEW BAND: "), fl_seq_band_name(FL.msg_fx)); return buf;
+    case FL_MSG_BANDBACK: return FL.msg_fx ? "THE BAND STAYS" : "LAST BAND BACK";
+    case FL_MSG_FROMPC: return FL.msg_fx ? "ARPS FROM COMPUTER" : "SONG FROM COMPUTER";   /* (2.2, the app's) */
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
         int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;
@@ -4795,6 +5031,8 @@ int fl_seq_load(const uint8_t *b, int len)
     if (len < 15 || b[0] != 'F' || b[1] != 'L' || b[2] != 'S' || b[3] != '1')
         return 0;
     band_offer = 0;                      /* (a song of one's own: no band) */
+    band_wait = band_is = -1;
+    band_back = 0;
     n = 4;
     FL.tempo = b[n++];
     FL.key = b[n++] % 12; FL.scale = b[n++] % FL_NSCALE; FL.in_key = b[n] > 2 ? 1 : b[n]; n++;
@@ -4998,6 +5236,9 @@ void fl_seq_init(void)
     int p, k;
     memset(&FL, 0, sizeof FL);
     band_offer = 0;
+    band_wait = band_is = -1;
+    band_back = play_went = 0;
+    deck_n = 0;
     dice_home();
     sval_home();
     sends_home();

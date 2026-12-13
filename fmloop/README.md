@@ -6,8 +6,18 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.1: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 (listed at the end, "Changes
-in 2.1").** Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
+**Status: version 2.2: a new band on PLAY held, MIDI out, a voice for the FM-1's own speaker, and the song as a file
+on the computer (listed at the end, "Changes in 2.2").** Hold PLAY and a whole new band comes in at the next bar
+line, with a fill up to it: a beat, a bass line and a way for the chords to play, with the progression and the kit
+that go with them (eighteen, from CASTLE to THUNDER); REC held brings the band before back. Over USB FMLOOP now
+sends what the band plays, as it is heard (the drums on channel 10, the bass on 2, the chords on 3, the lead on 4,
+and the MIDI clock with START and STOP), so a computer records it as notes or follows its tempo. With nothing in
+the headphone jack the speaker gets a voice of its own (what it cannot play taken out, its bump evened, louder,
+never clipping); headphones and a USB recording sound as in 2.1, sample for sample. And fm1-base's companion page
+keeps the song and your eight arps on the computer, and puts them back. Built on fm1-base a62027d.
+
+Version 2.1, the release before 2.2: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 ("Changes
+in 2.1"). Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
 snare, the hats, the bass on the beat, the whole bass line, the chords, the lead, all of it), while what you play on
 the keys always sounds. An expression pedal on MIDI CC 11 does the same. At ALL, where it starts, FMLOOP sounds as
 2.0 did, sample for sample: the seven simulator scripts' sound is the same, byte for byte (see "Sections").
@@ -89,7 +99,10 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
 0. **PLAY** first, on a machine just switched on: the band plays at once (CHIP RUN on the drums, OCTAVES on the bass,
    the chords strummed over FORTRESS, Am G F G), and the keys play the LEAD over it. **REC** loops what you play over
    it. Each part's style goes with **ARP** held and **HOME** on that part; **HOME** held gives your last song back,
-   or a new, silent one. Press **REC** first instead and nothing plays but the count and what you play, as below.
+   or a new, silent one. **PLAY held** brings in another band at the next bar line, with a fill up to it (a beat, a
+   bass line, a way for the chords to play, the progression and the kit that go with them: eighteen bands, each once
+   before any comes again); **REC held** brings the one before back. Press **REC** first instead and nothing plays
+   but the count and what you play, as below.
 1. **SEL** chooses the DRUMS. The white keys are sixteen drums.
 2. **REC**. The metronome counts one bar: 4, 3, 2, 1 on the screen, PLAY blinking red. Play a beat on "one".
 3. **REC** again when the beat has come round. It does not have to be on time: the loop closes on the nearest bar
@@ -453,6 +466,39 @@ and the song keeps them.
 | CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP, SHAPES, EUCLID, PATTERN: how every chord is played, by hand, by a chords loop or by the progression; then the arps you kept (U1 to U8) |
 | LEAD | OFF, ARP, CHIP, TWINKLE, SHAPES, EUCLID, PATTERN: the lead's own arpeggiator; then the arps you kept |
 
+**NEW BAND (PLAY held).** Hold PLAY for 0.8 s and a whole new band comes in at the next bar line, with a fill up to
+it when the drums play: a beat, a bass line and a way for the chords to play, with the progression and the kit that
+go with them. There are eighteen, dealt as a deck is (each once before any comes again, never the one that plays),
+and the screen names the band, then its kit and progression ("NEW BAND: DISCO", "SONIC KIT, LUCKY"). A part with a
+loop of its own goes on playing it and the band does not double it: a drum loop keeps the beat it had (the new kit
+plays it), a bass loop the line, a chords loop its chords (no progression over them; the new way of playing plays
+them). The sounds of the bass, the chords and the lead, the key, the tempo, the lead's style and INTENSITY stay as
+they are. **REC held** then brings back the band there was before, kit and all (again: the new one), or, before the
+bar line, keeps the new one from coming ("THE BAND STAYS"); once a layer is recorded or a loop wiped, REC held is
+about that again. Stopped (or counting in before a recording), PLAY held brings it in at once. Since a hold is
+PLAY's second job, a tap of PLAY now stops the song as PLAY comes up; it still starts it as PLAY goes down.
+
+| Band | Beat | Bass | Chords | Progression | Kit |
+| --- | --- | --- | --- | --- | --- |
+| CASTLE (the first PLAY's) | CHIP RUN | OCTAVES | STRUM, FOLK | FORTRESS | CHIP KIT |
+| HOUSE | FOUR FLOOR | OFFBEAT | STAB, OFFBEAT | DORIAN VAMP | SYNTH KIT |
+| DISCO | DISCO | OCTAVES | STRUM, FUNK | LUCKY | SONIC KIT |
+| ROCK | BACKBEAT | EIGHTHS | STRUM, EIGHTHS | ROCK STEPS | GUNSTAR KIT |
+| BOOM BAP | BOOM BAP | PUSH | STAB, COMP | TWO FIVE | DUST KIT |
+| BREAKS | BREAK | APPROACH | ARP, UP | SAD FOUR | MOTAVIA KIT |
+| HALF TIME | HALF TIME | ROOTS | BLOCK | DRIFT | MICRO KIT |
+| SHUFFLE | SHUFFLE | WALK | STRUM, CHUCK | TWELVE BAR | SEGA KIT |
+| TRIBAL | TRIBAL | PEDAL | EUCLID | ANDALUSIA | TABLA KIT |
+| RUSH | RUSH | EIGHTHS | ARP, UP DOWN | BLUE BOMBER | MOTAVIA KIT |
+| GALLOP | GALLOP | GALLOP | STAB, GALLOP | CREEPER | METAL KIT |
+| NEW JACK | NEW JACK | PUSH | STAB, POP | RIGHT PLACE | RAGE KIT |
+| MARCH | MARCH | ROOTS | STAB, QUARTERS | VICTORY | CHIP KIT |
+| TAIKO | TAIKO | PEDAL | SHAPES | STARSHIP | SHINOBI KIT |
+| BOSS FIGHT | BOSS FIGHT | GALLOP | CHIP, UP | BOSS FIGHT | NINJA KIT |
+| BOSSA | BOSSA | PUSH | PICK, TRAVIS | CIRCLE | SEGA KIT |
+| ONE DROP | ONE DROP | CLIMB | STAB, OFFBEAT | MINOR FOUR | DUST KIT |
+| THUNDER | THUNDER | CHIP ARP | PATTERN | DESCENT | NINJA KIT |
+
 **The chords.** BLOCK is the chord as it comes, all notes at once, held. The others:
 
 - **STRUM**: strokes, as a guitarist's right hand makes them. K1 RHYTHM picks the strokes in a bar, K2 STROKE the
@@ -757,8 +803,9 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | LFO held |  | WIPE | wipe the chords' loop |
 | EDIT held |  | WIPE | wipe the lead's loop |
 | REC |  | REC | record on the chosen part, or stop recording; from a stop it counts one bar in first |
-| REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back |
-| PLAY |  | PLAY | start from the top, or stop |
+| REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back; after a NEW BAND: the band before it (one waiting for its bar line: it does not come) |
+| PLAY |  | PLAY | start from the top (as PLAY goes down), or stop (as it comes up) |
+| PLAY held |  | NEW BAND | a new band, all at once: a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them (eighteen, each once before any comes again). A part with a loop of its own keeps playing it, and the band does not double it. Playing: at the next bar line, with a fill up to it when the drums play; stopped, it starts the song with the band it had, and the new one comes in at the bar line |
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
 | SAVE held |  | EDIT | held: the note editor for the chosen part's loop (the next table) |
 | ARP |  | STYLE | the next way the chosen part plays: drum beats and bass lines by themselves; the chords held, strummed, picked, stabbed, arpeggiated or chip-arpeggiated; the lead's keys arpeggiated |
@@ -858,6 +905,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SAVE |  | DONE | close the editor |
 | HOME |  | DONE | close the editor |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The setup page (GLO)
@@ -873,6 +921,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | DICE | the DICE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The DICE page (GLO again)
@@ -889,6 +938,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | SPACE | the SPACE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The SPACE page (GLO a third time)
@@ -905,6 +955,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ## The setup page (GLO)
@@ -1049,6 +1100,14 @@ song with no loops in any section (a new one), it brings the last song back inst
 The song's place in the memory is FMLOOP's own choice, and another firmware may use the same place. After another
 firmware has been installed and FMLOOP put back, the song may be gone: FMLOOP then starts a new one.
 
+**On the computer (2.2).** fm1-base's companion page (Chrome or Edge, the FM-1 on USB; or `tools/fm1_companion.py`)
+lists two files: `song`, the kept song as the memory holds it, and `arps`, U1 to U8. "Back up all" saves both in a
+zip; put one back and FMLOOP writes it as it writes a song of its own (into the copy that does not count, checked,
+the old one counting until the new one is whole: a cable pulled half way loses nothing), then plays it: the song in
+place of the one that played, as HOME held does, the arps in their slots. The screen says SONG FROM COMPUTER or ARPS
+FROM COMPUTER. A song or arps go back only while the song is stopped and nothing sounds; they can be read any time.
+So a song survives another firmware: back it up first, put it back after.
+
 ## A screen reader
 
 With [fm1-reader](https://github.com/charlesvestal/fm1-reader) open on the computer, FMLOOP says in words what its
@@ -1064,8 +1123,19 @@ which only that page shows; on the SPACE page it says the space and the row the 
 Notes 53 to 79 (F3 to G5) arriving by USB or the TRS input play the FM-1's own keys, on the chosen part. ALL NOTES
 OFF and ALL SOUND OFF (CC 123 and 120, what a DAW sends when it stops) let go of every key a note holds. CC 11, an
 expression pedal, is INTENSITY (2.1): heel the kick alone, toe all of it, as on the VIBE FM; RESET ALL CONTROLLERS
-(CC 121) brings all of it back. FMLOOP sends
-no MIDI yet and does not follow MIDI clock.
+(CC 121) brings all of it back. FMLOOP does not follow MIDI clock.
+
+**MIDI out (2.2).** Over USB FMLOOP sends what the band plays, as it is heard, as the VIBE FM edition does: the drums
+on channel 10 as General MIDI notes (KICK 36, BOOM 35, SNARE 38, CLAP 39, RIM 37, the hats 42 and 46, SHAKER 82, the
+toms 45, 47 and 50, CRASH 49, COWBELL 56, ZAP 75, COIN 81, BLAST 57), the bass on 2, the chords on 3, the lead on 4, each note with its own velocity. A note is on while a voice
+holds it and off as it is let go, taken by another or slides to another note, so none hangs, whoever played it (a
+loop, the band, the keys, an arp); a drum's note lasts 50 ms. The MIDI clock, 24 ticks a beat, goes out at the song's
+tempo all the time, START as the song starts from its top (after the count-in) and STOP as it stops, so a DAW set to
+follow it plays along bar for bar. Each message goes out at the millisecond its sound comes out of the FM-1, not when
+the audio block is made: the clock's ticks are even to a millisecond. A muted part or one INTENSITY takes out sends
+nothing. Notes on channels 2, 3, 4 and 10 that come back from the computer are taken for FMLOOP's own (a DAW track
+with its input monitored and its output to the FM-1) and play nothing; a keyboard on USB plays on channel 1 or 5 to
+16, and the TRS input takes every channel.
 
 ## Timing
 
@@ -1112,7 +1182,7 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `test/tail_check.c` | every sound ends cleanly with every knob anywhere: nothing held up after the sound's own release and then cut off, no voice cut dead, none that hangs on; a voice taken while it still sounds starts without a click |
 | `test/knob_check.c` | every sound's four knobs, each turned end to end: the check fails on a knob that changes its sound's spectrum by under 3 dB (2 dB for a vibrato, a slide and the like), or on one that starts mid-turn and does nothing one way |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
-| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words |
+| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words; MIDI out (the channels, the clock against the kicks, every note let go, a computer that comes mid-song, little room); the speaker's voice; the song and the arps as the computer's files |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
 
@@ -1130,7 +1200,8 @@ makes the `.fwsc` package.
 | `app/fl_view.c`, `app/fl_art.h` | the picture; the pixel art is made by `tools/gen_art.py` |
 | `app/fl_ctl.def` | the control map |
 | `app/db_*.h` | dicebox: the dice, EAR, HARMONY and FORM the DICE page improvises with. Copies: change them in ewlusky/fingerpaint `dicebox/`, then `sh dicebox/vendor.sh`; `app/dicebox-check.sh` (run by `build.sh check`) fails on a copy edited here |
-| `app/app.c` | the only file that talks to fm1-base: keys in, sound out, the screen, the song in flash |
+| `app/app.c` | the only file that talks to fm1-base: keys in, sound out, the screen, the song in flash, MIDI out, the computer's files |
+| `app/spk_voice.h` | the FM-1 speaker's voice, PIKOVIBE's (ewlusky/pikovibe `fm1/app/`): a copy |
 | `docs/DESIGN.md`, `docs/VIBE-PORT.md` | the design brief; how this goes back to the VIBE FM edition |
 
 ## Licence and thanks
@@ -1140,6 +1211,35 @@ board support it uses. The sounds take their bearings from the Mega Man pocket o
 no code or samples of either are used. Every sound is made by the firmware, except the six sampled kits in both
 editions: their drums are the 8-bit samples the games play through the Mega Drive's DAC, cut from VGM rips by
 `tools/dac_kits` into `app/fl_dacs.h`.
+
+## Changes in 2.2 (a new band, MIDI out, the speaker, the song on the computer)
+
+From the refinements of 13 December 2026 (what the other firmwares and fm1-base had learnt since 2.1):
+
+- **NEW BAND: PLAY held** (both editions). Eighteen bands, each a beat, a bass line, a way for the chords to play,
+  a progression and a kit that go together (CASTLE, HOUSE, DISCO, ROCK, BOOM BAP, BREAKS, HALF TIME, SHUFFLE, TRIBAL,
+  RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA, ONE DROP, THUNDER), dealt like cards: each once before any
+  comes again, never the one playing. Playing, the new band waits for the bar line, with a fill up to it when the
+  drums play ("NEW BAND: TAIKO", "FROM THE NEXT BAR"); stopped, it is there at the next PLAY. A part with a loop of its
+  own keeps it. REC held brings the band before back ("LAST BAND BACK"), again the new one; on a band still waiting
+  for its bar line, it does not come ("THE BAND STAYS"). PLAY tapped while the song plays now stops it as PLAY comes
+  up, so holding PLAY never stops the song first.
+- **MIDI out over USB** (above, "MIDI"): the band as heard on four channels, the clock with START and STOP, each
+  message at its sound's millisecond.
+- **The speaker's voice.** PIKOVIBE's (its 4.2): with the jack empty, the mono mix is taken out under 270 Hz (where
+  the speaker plays nothing), its bump at 590 Hz halved, made 7 dB louder, and limited 1.45 ms ahead only where the
+  volume would make it clip, so at full volume no sample goes over -1 dB. In the checks the energy under 150 Hz falls
+  from 20 % of the sound to 0.9 %. Headphones, and a computer recording the USB audio (it takes what FMLOOP makes),
+  get the sound exactly as 2.1 made it; the voice comes and goes over a few milliseconds when the jack changes.
+- **The song and the arps as files** on the computer (above, "The song is kept"), through fm1-base's companion
+  services.
+- **fm1-base a62027d** (felucca-bsp 135fe4b): the boot guard read safely (the pin before could drop an FM-1 into its
+  update mode when two firmwares were installed in turn without a power-off), a missed byte on the TRS MIDI input,
+  USB audio through flash writes.
+- **Checks**: two new simulator scripts, `9_new_band` and `10_midi_out`, both passing on fm1-base's own simulator
+  too; the player's NEW BAND checks (41) and the VIBE edition's; app_test's MIDI out, speaker and files sections;
+  `tools/fm1_companion.py` against the simulator wrote a song and the arps over fm1-base's own protocol and read
+  them back the same.
 
 ## Changes in 2.1 (INTENSITY)
 

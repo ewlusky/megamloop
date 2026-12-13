@@ -6,7 +6,7 @@
  *          held), SEQ (while SEQ is held), SETUP (the GLO page), DICE (GLO again), SPACE (GLO a third time),
  *          EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
- * gesture  TAP, HOLD (held down: 0.6 s for REC, 0.8 s for a part, 2 s for HOME), TURN, PRESS (keys),
+ * gesture  TAP, HOLD (held down: 0.6 s for REC, 0.8 s for a part or PLAY, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
  * part     ANY, or DRUMS / BASS / CHORDS / LEAD when the job depends on the chosen part
  * job      the job's own name: no two controls may share one inside a mode
@@ -24,8 +24,9 @@ CTL(PLAY, ENV,    HOLD, ANY,    CLEAR_BASS,   "WIPE",     "wipe the bass loop")
 CTL(PLAY, LFO,    HOLD, ANY,    CLEAR_CHORDS, "WIPE",     "wipe the chords' loop")
 CTL(PLAY, EDIT,   HOLD, ANY,    CLEAR_LEAD,   "WIPE",     "wipe the lead's loop")
 CTL(PLAY, REC,    TAP,  ANY,    RECORD,       "REC",      "record on the chosen part, or stop recording; from a stop it counts one bar in first")
-CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back")
-CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back; after a NEW BAND: the band before it (one waiting for its bar line: it does not come)")
+CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top (as PLAY goes down), or stop (as it comes up)")
+CTL(PLAY, PLAY,   HOLD, ANY,    NEW_BAND,     "NEW BAND", "a new band, all at once: a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them (eighteen, each once before any comes again). A part with a loop of its own keeps playing it, and the band does not double it. Playing: at the next bar line, with a fill up to it when the drums play; stopped, it starts the song with the band it had, and the new one comes in at the bar line")
 CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
 CTL(PLAY, SAVE,   HOLD, ANY,    EDIT_OPEN,    "EDIT",     "held: the note editor for the chosen part's loop (the next table)")
 CTL(PLAY, ARP,    TAP,  ANY,    STYLE,        "STYLE",    "the next way the chosen part plays: drum beats and bass lines by themselves; the chords held, strummed, picked, stabbed, arpeggiated or chip-arpeggiated; the lead's keys arpeggiated")
@@ -110,6 +111,7 @@ CTL(EDIT, REC,    HOLD, ANY,    ED_UNDELETE,  "BACK",     "the note deleted last
 CTL(EDIT, SAVE,   TAP,  ANY,    ED_DONE,      "DONE",     "close the editor")
 CTL(EDIT, HOME,   TAP,  ANY,    ED_HOME,      "DONE",     "close the editor")
 CTL(EDIT, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(EDIT, PLAY,   HOLD, ANY,    NEW_BAND,     "NEW BAND", "a new band, as on the main page")
 CTL(EDIT, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SETUP: the GLO page (the keys go on playing) ------------------------------------------------------- */
@@ -122,6 +124,7 @@ CTL(SETUP, K4,     TURN, ANY,   LEVEL_LEAD,   "LEAD",     "the lead's level")
 CTL(SETUP, GLO,    TAP,  ANY,   DICE_OPEN,    "DICE",     "the DICE page (the next table)")
 CTL(SETUP, HOME,   TAP,  ANY,   SETUP_HOME,   "BACK",     "back to the main page")
 CTL(SETUP, PLAY,   TAP,  ANY,   TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(SETUP, PLAY,   HOLD, ANY,   NEW_BAND,     "NEW BAND", "a new band, as on the main page")
 CTL(SETUP, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 
 /* ---- DICE: GLO again from the setup page (the keys go on playing) ----------------------------------------- */
@@ -135,6 +138,7 @@ CTL(DICE, HOME,   HOLD, ANY,    DICE_CLEAR,   "AS PLAYED", "held two seconds: no
 CTL(DICE, GLO,    TAP,  ANY,    SPACE_OPEN,   "SPACE",    "the SPACE page (the next table)")
 CTL(DICE, HOME,   TAP,  ANY,    DICE_HOME,    "BACK",     "back to the main page")
 CTL(DICE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(DICE, PLAY,   HOLD, ANY,    NEW_BAND,     "NEW BAND", "a new band, as on the main page")
 CTL(DICE, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SPACE: GLO a third time (the keys go on playing): the echo and the room the four parts share ------- */
@@ -148,4 +152,5 @@ CTL(SPACE, HOME,   HOLD, ANY,    SP_CLEAR,     "AS MADE",  "held two seconds: th
 CTL(SPACE, GLO,    TAP,  ANY,    SPACE_CLOSE,  "BACK",     "back to the main page")
 CTL(SPACE, HOME,   TAP,  ANY,    SPACE_HOME,   "BACK",     "back to the main page")
 CTL(SPACE, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top, or stop")
+CTL(SPACE, PLAY,   HOLD, ANY,    NEW_BAND,     "NEW BAND", "a new band, as on the main page")
 CTL(SPACE, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")

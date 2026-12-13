@@ -1,0 +1,54 @@
+# MIDI out (2.2): what the band plays goes to the computer over USB as it is heard, as the VIBE edition sends it: the
+# drums on channel 10 as General MIDI notes, the bass on 2, the chords on 3, the lead on 4, and the clock (24 ticks a
+# beat, stopped too) with START from the top and STOP. Every note on is let go. Notes on the band's channels that come
+# back from the computer (a DAW's track thru) are not played as keys; the same from the MIDI jack are.
+# 1. Stopped: the clock alone, at the tempo.
+wait 500
+expect clocks_out >15
+expect midi_held 0
+out
+# 2. PLAY: START, then the band. The kick on 10 (36, full), the closed hat (42), the bass on 2 (A1), the chords on 3.
+tap PLAY
+wait 2100
+expect_out USB FA 00 00
+expect_out USB 99 24 7F
+expect_out USB 99 2A 66
+expect_out USB 91 21 6C
+expect_out USB 92 39 5B
+expect_no_out USB FC 00 00
+expect midi_held >0
+out
+# 3. PLAY again: STOP, and every note the computer holds let go.
+tap PLAY
+wait 600
+expect_out USB FC 00 00
+expect_out USB 81 2B 00
+expect midi_held 0
+out
+# 4. A key: the lead on 4, on and off.
+tapkey w7
+wait 300
+expect_out USB 93 4D 66
+expect_out USB 83 4D 00
+expect midi_held 0
+out
+# 5. A note on 3 from the computer is MIDI out's own coming back: not a key. On 1 it is a key, and so is any note from
+#    the MIDI jack (it has no out).
+midi 92 3C 64
+wait 200
+expect held 0
+midi 82 3C 00
+wait 100
+midi 90 3C 64
+wait 200
+expect held >0
+midi 80 3C 00
+wait 300
+expect held 0
+midi TRS 92 3C 64
+wait 200
+expect held >0
+midi TRS 82 3C 00
+wait 300
+expect held 0
+expect midi_held 0
