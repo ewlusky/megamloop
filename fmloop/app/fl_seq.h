@@ -65,7 +65,7 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
        FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
        FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND, FL_MSG_INTEN,
-       FL_MSG_NEWBAND, FL_MSG_BANDBACK };
+       FL_MSG_NEWBAND, FL_MSG_BANDBACK, FL_MSG_FROMPC };
 /* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
  * sound was made; ROOM 11: ROOM ONLY, the part's own sound gone, heard through the room at twice its send and the echo
  * as its ECHO send says). Four rows of four (SELECT) */

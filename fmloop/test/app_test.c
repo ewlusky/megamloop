@@ -709,6 +709,83 @@ int main(void)
         st_jack = 0;
     }
 
+    printf("the computer's files (2.2): the song and the arps read as the flash has them, written back whole or not at all\n");
+    {
+        static uint8_t a[FL_SONG_MAX], b[FL_SONG_MAX], buf[FL_SONG_MAX];
+        plat_file_info_t fi;
+        uint32_t na, nb, off, crc, cur0, seq0;
+        int i, r;
+        memset(st_flash, 0xFF, sizeof st_flash);
+        restart();
+        run(100);
+        ok(app_file(0, &fi) == 0 && !strcmp(fi.name, "song") && fi.kind == PLAT_FK_PROJECT && fi.size == 0 &&
+           fi.room == FL_SONG_MAX && fi.flags == (PLAT_FF_READ | PLAT_FF_WRITE), "a new FM-1: the song file, empty", fi.size, 0);
+        ok(app_file(1, &fi) == 0 && !strcmp(fi.name, "arps") && fi.kind == PLAT_FK_BANK && fi.size == 0, "the arps file, empty",
+           fi.size, 0);
+        ok(app_file(2, &fi) == -1, "two files", 2, 2);
+        make_loop();                     /* song A: a drum loop, kept */
+        tap(B_PLAY);
+        run(15000);
+        ok(fa_sv.saves == 1 && app_file(0, &fi) == 0 && fi.size > 100, "song A kept: its file", fi.size, 100);
+        na = fi.size;
+        for (off = 0; off < na; off += 256)     /* read as the companion does: 256 bytes at most a time */
+            r = app_file_read(0, off, a + off, na - off > 256 ? 256 : na - off), ok(r == 0, "read", r, 0);
+        ok(!memcmp(a, "FLS1", 4) && !memcmp(a, plat_data(fa_sv.cur) + sizeof(fa_head), na), "the bytes the flash holds", na, na);
+        ok(app_file_read(0, na - 4, buf, 8) == -1, "nothing past its end", 0, 0);
+        tap(B_PLAY);
+        ok(app_file_busy() == 1, "playing: busy (no write)", app_file_busy(), 1);
+        tap(B_PLAY);
+        run(200);
+        st_enc[EN_SELECT] = 5;           /* song B: the tempo up */
+        run(15000);
+        ok(fa_sv.saves == 2 && app_file(0, &fi) == 0 && FL.tempo == 125, "song B kept", fa_sv.saves, 2);
+        nb = fi.size;
+        app_file_read(0, 0, b, nb);
+        ok(app_file_busy() == 0, "stopped and quiet: not busy", app_file_busy(), 0);
+
+        cur0 = fa_sv.cur;                /* song A back from the computer, half of it, then nothing more */
+        seq0 = fa_sv.seq;
+        ok(app_file_begin(0, na) == 0 && app_file_write(0, 0, a, na / 2) == 0, "a write begun", 0, 0);
+        run(FA_CF_GIVE_UP_MS + 2000);
+        ok(!fa_cf.on && fa_sv.cur == cur0 && fa_sv.seq == seq0 && FL.tempo == 125, "left half way: given up, song B still counts",
+           fa_sv.seq, seq0);
+        crc = fa_crc(a, na);             /* a wrong sum: refused */
+        ok(app_file_begin(0, na) == 0 && app_file_write(0, 0, a, na) == 0 && app_file_commit(0, na, crc ^ 1u) == -1 &&
+           fa_sv.cur == cur0 && FL.tempo == 125, "a wrong sum: refused, B still counts", fa_sv.seq, seq0);
+        memcpy(buf, a, na);              /* not FMLOOP's song: refused */
+        buf[0] = 'X';
+        ok(app_file_begin(0, na) == 0 && app_file_write(0, 0, buf, na) == 0 &&
+           app_file_commit(0, na, fa_crc(buf, na)) == -1 && fa_sv.cur == cur0, "not a song: refused", 0, 0);
+        ok(app_file_begin(0, 8) == -1 && app_file_begin(0, FL_SONG_MAX + 1u) == -1 && app_file_begin(2, 100) == -1,
+           "too short, too long, no such file: refused", 0, 0);
+        r = app_file_begin(0, na);       /* whole, as the companion sends it: 512 bytes at most a time */
+        for (off = 0; off < na && r == 0; off += 512)
+            r = app_file_write(0, off, a + off, na - off > 512 ? 512 : na - off);
+        ok(r == 0 && app_file_commit(0, na, crc) == 0, "song A whole: taken", r, 0);
+        ok(fa_sv.cur != cur0 && fa_sv.seq == seq0 + 1u && FL.tempo == 120 && FL.tr[0].bars == 2 && fl_seq_notes(0) == 8,
+           "song A counts, and plays", FL.tempo, 120);
+        ok(FL.msg == FL_MSG_FROMPC && FL.msg_fx == 0, "the screen says so", FL.msg, FL_MSG_FROMPC);
+        ok(app_file(0, &fi) == 0 && fi.size == na && app_file_read(0, 0, buf, na) == 0 && !memcmp(buf, a, na),
+           "read back: the same bytes", fi.size, na);
+        i = (int)fa_sv.saves;
+        run(15000);
+        ok((int)fa_sv.saves == i, "and not written again (the flash has it)", fa_sv.saves, i);
+        restart();                       /* off and on: HOME held brings song A */
+        run(50);
+        home_held();
+        ok(FL.tempo == 120 && FL.tr[0].bars == 2, "after a restart, HOME held: song A", FL.tempo, 120);
+
+        na = (uint32_t)fl_seq_bank_save(a, FL_BANK_MAX);  /* the arps: U1..U8 as they are (empty), back whole */
+        r = app_file_begin(1, na);
+        for (off = 0; off < na && r == 0; off += 512)
+            r = app_file_write(1, off, a + off, na - off > 512 ? 512 : na - off);
+        ok(r == 0 && app_file_commit(1, na, fa_crc(a, na)) == 0 && fa_bk.have, "the arps: taken", r, 0);
+        ok(app_file(1, &fi) == 0 && fi.size == na && app_file_read(1, 0, buf, na) == 0 && !memcmp(buf, a, na),
+           "and read back", fi.size, na);
+        ok(FL.msg == FL_MSG_FROMPC && FL.msg_fx == 1, "the screen says so", FL.msg_fx, 1);
+        ok(app_file_delete(0) == -1, "nothing deleted", 0, 0);
+    }
+
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)
         printf("app: %d of %d checks FAILED\n", fails, checks);

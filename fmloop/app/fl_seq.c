@@ -4683,6 +4683,7 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_BAND: return "THE BAND PLAYS";
     case FL_MSG_NEWBAND: put(put(buf, "NEW BAND: "), fl_seq_band_name(FL.msg_fx)); return buf;
     case FL_MSG_BANDBACK: return FL.msg_fx ? "THE BAND STAYS" : "LAST BAND BACK";
+    case FL_MSG_FROMPC: return FL.msg_fx ? "ARPS FROM COMPUTER" : "SONG FROM COMPUTER";   /* (2.2, the app's) */
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
         int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;

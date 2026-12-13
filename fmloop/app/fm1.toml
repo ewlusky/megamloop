@@ -14,6 +14,7 @@ cpu2 = true                    # the second core makes some of the parts (and ha
 cpu2_fallback = true           # a unit whose second core fails goes on with one core (the same sound), not a restart
 headphones = true              # the jack's switch: the stereo with headphones in; on the speaker the mix as 1.9 had it
 usb_audio_out = false          # a computer does not play through the FM-1 (it can still record it over USB)
+companion = true               # (2.2) a computer keeps the song and the user arps as files (fm1-base's companion page)
 ram_layout = "packed"          # one memory budget: the effects' delay lines, the loops and a band of the screen take most of it
 tagline = "a chord synth and loop station with a band of pixel creatures"
 repo = "https://github.com/ewlusky/megamloop"

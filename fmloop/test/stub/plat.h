@@ -65,6 +65,18 @@ static inline void plat_midi_send(uint32_t pkt, uint32_t to)
     if (((pkt >> 8) & 0xFFu) == 0xF8u)
         st_mclocks++;
 }
+/* the companion's files (fm1-base plat.h, 2.2): what app_file says of a file */
+enum { PLAT_FK_OTHER, PLAT_FK_PROJECT, PLAT_FK_PRESET, PLAT_FK_SAMPLE, PLAT_FK_BANK, PLAT_FK_PATTERN, PLAT_FK_SETTINGS,
+       PLAT_FK_TEXT, PLAT_FK_LOG };
+#define PLAT_FF_READ 1u
+#define PLAT_FF_WRITE 2u
+#define PLAT_FF_DELETE 4u
+#define PLAT_FF_PLAYING 8u
+typedef struct {
+    const char *name;
+    uint8_t kind, flags;
+    uint32_t size, room;
+} plat_file_info_t;
 static inline uint32_t plat_lock(void) { return 0; }
 static inline void plat_unlock(uint32_t f) { (void)f; }
 static inline const uint8_t *plat_data(uint32_t off) { return off >= 0x97000u && off < 0xE0000u ? st_flash + off : 0; }

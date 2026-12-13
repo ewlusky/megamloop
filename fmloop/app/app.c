@@ -445,13 +445,13 @@ static void fa_song_find(void)
     fa_sv.seq = best.seq;
     fa_sv.crc_saved = best.crc;
 }
-static void fa_song_load(void)           /* the kept song in place of the one that plays (HOME held, nothing in it) */
+static int fa_song_load(void)            /* the kept song in place of the one that plays (HOME held, nothing in it) */
 {
     fa_head h;
     uint32_t f, now = FL.now_ms;
     int ok;
     if (!fa_sv.have || !fa_song_at(fa_sv.cur, &h))
-        return;
+        return 0;
     f = plat_lock();                     /* (the audio interrupt plays the song) */
     fl_eng_all_off(-1);
     fl_seq_init();
@@ -464,8 +464,7 @@ static void fa_song_load(void)           /* the kept song in place of the one th
     FL.now_ms = now;                     /* (the clock goes on: LAST SONG BACK is stamped now, not at 0, so the
                                             screen shows it and the reader says it) */
     plat_unlock(f);
-    if (ok)
-        fl_seq_say(FL_MSG_LASTBACK);
+    return ok;
 }
 static void fa_song_step(uint32_t now, uint32_t held, int hushed)
 {
@@ -646,6 +645,133 @@ static void fa_bank_step(uint32_t now, uint32_t held, int hushed)
         return;
     }
 }
+
+/* -------------------------------------------------- the computer's files (2.2) --- */
+/* With fm1-base's companion services (fm1.toml companion = true) a computer keeps the song and the user arps as files
+ * (the companion page's "Back up all", tools/fm1_companion.py get / put): "song" is the kept song as the flash holds it
+ * (what HOME held brings back: written by itself a few seconds after the song stops and all is quiet), "arps" is
+ * U1..U8. Each is the bytes after its copy's head (a song begins FLS1, the arps UB). A file from the computer goes into
+ * the copy that does not count, as a save does (each sector erased as the data reaches it, the head written last,
+ * after the data was read back and checked), so a cable pulled half way leaves the old one counting; then it is what
+ * plays (the song in place of the one that played, as with HOME held; the arps in the slots) and the screen says
+ * so. Written only while nothing plays or sounds (an erase stops the sound for a moment); read any time */
+#define FA_CF_GIVE_UP_MS 20000u          /* a write that stopped coming this long: given up */
+static struct {
+    uint8_t on, file;                    /* a computer's write under way; its file (0 the song, 1 the arps) */
+    uint32_t dst, end, size, t;          /* the copy written; erased up to; its bytes; when the last of it came */
+} fa_cf;
+static uint32_t fa_cf_len(int file)      /* the file's bytes as the copy that counts has them (0: none) */
+{
+    const uint8_t *p = plat_data(file ? fa_bk.cur : fa_sv.cur);
+    fa_head h;
+    if (!(file ? fa_bk.have : fa_sv.have) || !p)
+        return 0;
+    memcpy(&h, p, sizeof h);
+    return h.len <= (file ? FL_BANK_MAX : FL_SONG_MAX) ? h.len : 0u;
+}
+int app_file(uint32_t i, plat_file_info_t *f)
+{
+    if (i > 1u)
+        return -1;
+    f->name = i ? "arps" : "song";
+    f->kind = i ? PLAT_FK_BANK : PLAT_FK_PROJECT;
+    f->flags = PLAT_FF_READ | PLAT_FF_WRITE;
+    f->size = fa_cf_len((int)i);
+    f->room = i ? FL_BANK_MAX : FL_SONG_MAX;
+    return 0;
+}
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    uint32_t len = i <= 1u ? fa_cf_len((int)i) : 0u;
+    const uint8_t *p = len ? plat_data((i ? fa_bk.cur : fa_sv.cur) + sizeof(fa_head)) : 0;
+    if (!p || off > len || n > len - off)
+        return -1;
+    memcpy(dst, p + off, n);
+    return 0;
+}
+int app_file_busy(void) { return FL.run || FL.keys_down || !fa_hushed(plat_ms()); }
+int app_file_begin(uint32_t i, uint32_t size)
+{
+    fa_cf.on = 0;
+    if (i > 1u || size < (i ? 4u : 16u) || size > (i ? FL_BANK_MAX : FL_SONG_MAX))
+        return -1;
+    fa_sv.state = fa_bk.state = SV_IDLE; /* (the app's own write gives way, and starts again later) */
+    fa_sv.checked = 0;
+    fa_cf.dst = i ? (fa_bk.have && fa_bk.cur == FA_BANK_A ? FA_BANK_B : FA_BANK_A)
+                  : (fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A);   /* (never the one that counts) */
+    lcd_sync();                          /* (the screen's transfer has ended) */
+    if (plat_data_erase(fa_cf.dst))      /* its first sector (the head's) now, the others as the data reaches them */
+        return -1;
+    fa_cf.end = fa_cf.dst + 4096u;
+    fa_cf.file = (uint8_t)i;
+    fa_cf.size = size;
+    fa_cf.t = plat_ms();
+    fa_cf.on = 1;
+    return 0;
+}
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n)
+{
+    uint32_t at = fa_cf.dst + sizeof(fa_head) + off;
+    if (!fa_cf.on || i != fa_cf.file || off > fa_cf.size || n > fa_cf.size - off)
+        return -1;
+    while (fa_cf.end < at + n) {
+        lcd_sync();
+        if (plat_data_erase(fa_cf.end)) {
+            fa_cf.on = 0;
+            return -1;
+        }
+        fa_cf.end += 4096u;
+    }
+    lcd_sync();
+    if (n && plat_data_write(at, src, n)) {
+        fa_cf.on = 0;
+        return -1;
+    }
+    fa_cf.t = plat_ms();
+    return 0;
+}
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
+{
+    fa_head h;
+    const uint8_t *p = plat_data(fa_cf.dst + sizeof h);
+    uint32_t f;
+    int ok;
+    if (!fa_cf.on || i != fa_cf.file || size != fa_cf.size || !p)
+        return -1;
+    fa_cf.on = 0;
+    if (fa_crc(p, size) != crc ||        /* (what the flash holds; and FMLOOP's) */
+        (i ? p[0] != 'U' || p[1] != 'B' : p[0] != 'F' || p[1] != 'L' || p[2] != 'S' || p[3] != '1'))
+        return -1;
+    h.magic = i ? FA_BANK_MAGIC : FA_SONG_MAGIC;
+    h.seq = (i ? fa_bk.seq : fa_sv.seq) + 1u;
+    h.len = size;
+    h.crc = crc;
+    lcd_sync();
+    if (plat_data_write(fa_cf.dst, &h, sizeof h) || !(i ? fa_bank_at(fa_cf.dst, &h) : fa_song_at(fa_cf.dst, &h)))
+        return -1;
+    if (i) {                             /* the arps: in the slots */
+        fa_bk.have = 1;
+        fa_bk.cur = fa_cf.dst;
+        fa_bk.seq = h.seq;
+        f = plat_lock();
+        fl_seq_bank_load(p, (int)size);
+        plat_unlock(f);
+        fa_bk.gen = fl_bank_gen;         /* (the slots are what the flash holds: nothing to write) */
+        ok = 1;
+    } else {                             /* the song: in place of the one that played */
+        fa_sv.have = 1;
+        fa_sv.cur = fa_cf.dst;
+        fa_sv.seq = h.seq;
+        fa_sv.crc_saved = h.crc;
+        fa_sv.checked = 0;
+        ok = fa_song_load();
+        FL.last_song = 1;
+    }
+    FL.msg_fx = (uint8_t)i;
+    fl_seq_say(ok ? FL_MSG_FROMPC : FL_MSG_NOUNDO);
+    return 0;
+}
+int app_file_delete(uint32_t i) { (void)i; return -1; }   /* (neither may be deleted: the flags say so) */
 
 /* ------------------------------------------------------------------ the start --- */
 void app_init(void)
@@ -1170,12 +1296,17 @@ void app_frame(void)
     FL.last_song = fa_sv.have;
     if (FL.want_last) {
         FL.want_last = 0;
-        fa_song_load();
+        if (fa_song_load())
+            fl_seq_say(FL_MSG_LASTBACK);
         FL.last_song = fa_sv.have;
     }
     hushed = fa_hushed(now);
-    fa_song_step(now, held, hushed);
-    fa_bank_step(now, held, hushed);
+    if (fa_cf.on && now - fa_cf.t > FA_CF_GIVE_UP_MS)
+        fa_cf.on = 0;                    /* (2.2) a computer's write left half way: the copy it was writing never counts */
+    if (!fa_cf.on) {                     /* (one write at a time: the computer's first) */
+        fa_song_step(now, held, hushed);
+        fa_bank_step(now, held, hushed);
+    }
 }
 
 /* ------------------------------------------------------- the host's checks --- */
@@ -1196,6 +1327,7 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
     fa_mo_owe = 0;
     fa_spv_on = fa_spk = 0;
     fa_vmix = 0.0f;
+    memset(&fa_cf, 0, sizeof fa_cf);
 }
 
 int app_expect(const char *what, int *got)
