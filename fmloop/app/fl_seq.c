@@ -3465,7 +3465,8 @@ static void keep_arp(void)
         if (k == FL_NUSER) {
             k = bank_next;
             bank_next = (uint8_t)((k + 1) % FL_NUSER);
-        }
+        } else
+            bank_next = 0;               /* (2.2: once the eight are full again, from U1) */
     }
     u = &fl_bank[k];
     u->used = 1;
@@ -5238,7 +5239,6 @@ void fl_seq_init(void)
     band_wait = band_is = -1;
     band_back = play_went = 0;
     deck_n = 0;
-    bank_next = 0;                       /* (an arp kept with all eight full goes to U1 first, whatever came before) */
     dice_home();
     sval_home();
     sends_home();
