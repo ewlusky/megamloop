@@ -8,6 +8,10 @@ the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in t
 
 ![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
 
+Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and picture straight from the 2.9.0
+firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
+(DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
+
 **Status: version 2.9.0.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
