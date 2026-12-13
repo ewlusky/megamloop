@@ -16,6 +16,8 @@ the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe
 **New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line (eighteen of them); REC held
 brings the band before back. What changed in every version is in [Version history](#version-history) at the end.
 
+**On one page:** every control and page is in [cheatsheet.md](cheatsheet.md).
+
 ## The first minute
 
 1. **Pad 1** chooses the DRUMS. The white keys are sixteen drums.
