@@ -64,7 +64,8 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_SEC, FL_MSG_SECNEXT, FL_MSG_STAY, FL_MSG_FILL, FL_MSG_SECONLY, FL_MSG_SECBACK, FL_MSG_NOMETER,
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
        FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
-       FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND, FL_MSG_INTEN };
+       FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND, FL_MSG_INTEN,
+       FL_MSG_NEWBAND, FL_MSG_BANDBACK, FL_MSG_FROMPC };
 /* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
  * sound was made; ROOM 11: ROOM ONLY, the part's own sound gone, heard through the room at twice its send and the echo
  * as its ECHO send says). Four rows of four (SELECT) */
@@ -209,12 +210,25 @@ void fl_seq_latency(int ms);            /* key to ear on this machine, 0..40 ms 
 void fl_seq_say(int msg);               /* a word on the screen for a moment (FL_MSG_*): the app's own, as FL_MSG_SAVED */
 /* n stereo frames (a multiple of 32), interleaved, 24-bit; gain 0..1; now_ms: the clock the presses were stamped with */
 void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
+/* (FM-1 2.2, MIDI out) called after each 32 frames fl_seq_render made, with where they begin in its n (0: none). It
+ * reads the engine's voices and drums as they were heard, and the clock below; it changes nothing of the player's */
+extern void (*fl_seq_chunk)(uint32_t off);
+int32_t fl_seq_free_tick(void);         /* a clock that never stops (ticks, FL_PPQ a beat, wraps at 2^30): the tempo's */
+unsigned fl_seq_starts(void);           /* counts each start of the song from its top (a count-in's too) */
 
 /* for the picture and the tests */
 int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */
 void fl_seq_band_offer(void);           /* a song as the machine starts it: its first PLAY brings in the band (drums, bass,
                                            chords on a progression); REC first, HOME held, a style or a loop: no band */
 int fl_seq_band_offered(void);          /* (the offer stands: the first hint says PLAY: THE BAND) */
+/* (2.2) NEW: PLAY held brings in a new band (fl_seq.c says what it changes). While the song runs it waits for the bar
+ * line: fl_seq_band_waits. What it brought, for the screen: its kit and progression (its chords' style when the chords
+ * play a loop of their own), "SONIC KIT, LUCKY"; buf: 32 bytes. The bands' names, for the tests and the manual */
+int fl_seq_band_waits(void);
+const char *fl_seq_band_what(char *buf);
+int fl_seq_nband(void);
+const char *fl_seq_band_name(int i);
+int fl_seq_band_bad(void);               /* (the tests) the names in the bands that no list has: 0 */
 int fl_seq_has_loops(void);             /* any section has a loop, or one being recorded (a song worth keeping) */
 int fl_seq_notes(int part);             /* notes that sound */
 int fl_seq_countin(void);               /* beats left of the count-in, 0 when not counting */

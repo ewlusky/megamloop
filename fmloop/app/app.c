@@ -15,6 +15,7 @@
 #include "fl_seq.h"
 #include "fl_view.h"
 #include "fl_ctl_gen.h"                  /* the knobs' names, from the control map */
+#include "spk_voice.h"                   /* (2.2) the built-in speaker's voice, PIKOVIBE's */
 
 #define FA_SAME(a, b) ((int)(a) == (int)(b))
 _Static_assert(FA_SAME(NB, FL_NB) && FA_SAME(NE, FL_NE) && FA_SAME(NKEYS, FL_NKEY), "the panel as the player counts it");
@@ -50,6 +51,206 @@ static struct {
     uint32_t voices_max, pct_max;        /* (the main loop's: the most it saw) */
 } fa_bn;
 static uint16_t fa_px[FL_VIEW_W * FL_BAND_MAXH];     /* one band of the picture: drawn, sent, drawn again */
+/* (2.2) The built-in speaker's voice (spk_voice.h, as PIKOVIBE 4.2 has it): with the jack empty the speaker plays,
+ * and it plays the left channel only, nothing under about 280 Hz, with a bump at 560-700 Hz and no limiter after
+ * MASTER (measured on a real FM-1, 12-10/11). So for it the sound (mono there already: no width on the speaker) is
+ * taken out under 270 Hz, the bump halved, made up +7 dB, and limited ahead of MASTER only where the output would
+ * clip. Headphones, or a computer recording the USB audio (it takes the render as it is), get the sound as 2.1 made it,
+ * bit for bit: the voice comes in and goes out over a few milliseconds */
+static spk_voice_t fa_spv;
+static float fa_spv_buf[APP_BLOCK];
+static uint8_t fa_spv_on;                /* fa_spv runs (else it starts afresh: its state would be stale) */
+static float fa_vmix;                    /* its share, glided 0..1 */
+static volatile uint8_t fa_spk;          /* the jack is empty: the speaker plays (the main loop reads the jack) */
+
+/* ------------------------------------------------------------ MIDI out (2.2) --- */
+/* What the band plays, as it is heard, to a computer over USB, as the VIBE edition sends it: the drums on channel 10 as
+ * General MIDI notes, the bass on 2, the chords on 3, the lead on 4; and the clock, 24 ticks a beat at the song's tempo
+ * (always, stopped too), with START as the song starts from its top and STOP as it stops. The render reads the engine
+ * after each 32 frames (a voice held: its note on; let go, stolen or slid to another note: off; a drum struck: its note
+ * for 50 ms), so a note never hangs, whatever played it (a loop, the band, the keys), and stamps each message with the
+ * millisecond its sound comes out: one block after the render, and its place in the block. The 1 kHz tick sends what is
+ * due, so the messages keep the band's time to a millisecond, not to a block. A note on waits for room in the out queue
+ * for the note offs owed first. Nothing is read or sent while no computer listens */
+#define FA_MQN 128u                      /* messages on their way (a power of two): the render's, the tick sends them */
+#define FA_NV 24                         /* the engine's voices followed (fl_eng_nvoice: 19) */
+#define FA_PUBLISH() __asm__ volatile("" ::: "memory")
+static const uint8_t FA_MCH[FL_NPART] = {9, 1, 2, 3};
+static const uint8_t FA_GM[FL_NDRUM] = {36, 35, 38, 39, 37, 42, 46, 82, 45, 47, 50, 49, 56, 75, 81, 57};
+static struct { uint32_t due; uint8_t st, d1, d2, pad; } fa_mq[FA_MQN];
+static volatile uint32_t fa_mq_w, fa_mq_r;
+/* the render's: what it read last */
+static uint8_t fa_mo_live, fa_mo_run;    /* a computer listened at the block before; START went out (the song plays) */
+static unsigned fa_mo_starts;            /* fl_seq_starts at that START */
+static uint32_t fa_mo_rlink;             /* the connection it listened on */
+static int32_t fa_mo_ft, fa_mo_acc;      /* the clock: fl_seq_free_tick as last read; ticks since its last tick */
+static uint32_t fa_mo_ms0, fa_mo_blk, fa_mo_fr;     /* the block: its millisecond, its frames; frames counted on */
+static uint8_t fa_vh[FA_NV], fa_vp[FA_NV], fa_vn[FA_NV];
+static uint32_t fa_vid[FA_NV];
+static uint8_t fa_nref[FL_NPART][128];   /* the voices of a part that hold a note */
+static unsigned fa_dseen[FL_NDRUM];
+static uint32_t fa_doff[FL_NDRUM];       /* a drum's note off: when, on fa_mo_fr */
+static uint16_t fa_dheld;                /* the drums whose note off is owed */
+/* the tick's: what the computer holds */
+static uint8_t fa_mo_on[4][16];          /* the notes on there, a bit each (channels 10, 2, 3, 4) */
+static uint32_t fa_mo_owe, fa_mo_link;   /* the note offs owed; the connection they are owed on */
+
+static void fa_mpush(uint32_t due, int st, int d1, int d2)  /* (the render) */
+{
+    uint32_t w = fa_mq_w, used = w - fa_mq_r;
+    if (used >= FA_MQN || (used >= FA_MQN - 32u && (st & 0xF0) != 0x80))  /* (nearly full: a note off still goes in) */
+        return;
+    fa_mq[w % FA_MQN].due = due;
+    fa_mq[w % FA_MQN].st = (uint8_t)st;
+    fa_mq[w % FA_MQN].d1 = (uint8_t)d1;
+    fa_mq[w % FA_MQN].d2 = (uint8_t)d2;
+    FA_PUBLISH();
+    fa_mq_w = w + 1u;
+}
+static void fa_msend(int st, int d1, int d2)
+{
+    plat_midi_send((uint32_t)(st >= 0xF0 ? 0x0F : st >> 4) | (uint32_t)st << 8 | (uint32_t)d1 << 16 | (uint32_t)d2 << 24,
+                   TO_USB);
+}
+static void fa_mo_tick(uint32_t now)     /* (the tick) what is due goes out */
+{
+    uint32_t room, link;
+    if (fa_mq_r == fa_mq_w)
+        return;
+    room = plat_midi_out_room(TO_USB);   /* (0: nobody listens, and what was on there is gone with the connection) */
+    link = plat_midi_out_link();
+    if (link != fa_mo_link || !room) {
+        memset(fa_mo_on, 0, sizeof fa_mo_on);
+        fa_mo_owe = 0;
+        fa_mo_link = link;
+    }
+    while (fa_mq_r != fa_mq_w) {
+        uint32_t r = fa_mq_r, bit;
+        int st, d1, d2, ch;
+        uint8_t *on;
+        FA_PUBLISH();
+        if ((int32_t)(now - fa_mq[r % FA_MQN].due) < 0)
+            break;
+        st = fa_mq[r % FA_MQN].st;
+        d1 = fa_mq[r % FA_MQN].d1 & 0x7F;
+        d2 = fa_mq[r % FA_MQN].d2 & 0x7F;
+        fa_mq_r = r + 1u;
+        if (st >= 0xF8) {                /* the clock, START, STOP: with room for the note offs owed, and one */
+            if (room > fa_mo_owe + 1u) {
+                fa_msend(st, 0, 0);
+                room--;
+            }
+            continue;
+        }
+        ch = st & 15;
+        on = &fa_mo_on[ch == 9 ? 0 : ch & 3][d1 >> 3];
+        bit = 1u << (d1 & 7);
+        if (*on & bit) {                 /* on there: off (a drum struck again before its 50 ms; a note let go) */
+            if (room) {
+                fa_msend(0x80 | ch, d1, 0);
+                room--;
+            }
+            *on &= (uint8_t)~bit;
+            fa_mo_owe--;
+        }
+        if ((st & 0xF0) == 0x90 && room > fa_mo_owe + 2u) {
+            fa_msend(st, d1, d2);
+            room--;
+            *on |= (uint8_t)bit;
+            fa_mo_owe++;
+        }
+    }
+}
+static int fa_mod40(int32_t t)
+{
+    t %= 40;
+    return t < 0 ? t + 40 : t;
+}
+static int fa_mvel(float v) { return 1 + (int)((v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v) * 126.0f + 0.5f); }
+static void fa_mo_block(uint32_t now, uint32_t n)   /* (the render, before the player) a computer, and from what */
+{
+    int i, live = plat_midi_out_room(TO_USB) != 0u;
+    uint32_t link = plat_midi_out_link();
+    float v;
+    if (live && (!fa_mo_live || link != fa_mo_rlink)) {     /* it listens again: from what plays now, as new */
+        memset(fa_vh, 0, sizeof fa_vh);
+        memset(fa_nref, 0, sizeof fa_nref);
+        for (i = 0; i < FL_NDRUM; i++)
+            fa_dseen[i] = fl_eng_drum_hits(i, &v);
+        fa_dheld = 0;
+        fa_mo_run = FL.run == 2;         /* (a song already under way: no START, it was not heard from its top) */
+        fa_mo_starts = fl_seq_starts();
+        fa_mo_ft = fl_seq_free_tick();
+        fa_mo_acc = FL.run ? fa_mod40(FL.tick) : 0;
+        fa_mo_rlink = link;
+    }
+    fa_mo_live = (uint8_t)live;
+    fa_mo_ms0 = now;
+    fa_mo_blk = n;
+}
+static void fa_mo_chunk(uint32_t off)   /* (the render, after each 32 frames of it) what they played */
+{
+    uint32_t due;
+    int32_t d;
+    unsigned s;
+    int i, nv;
+    if (!fa_mo_live)
+        return;
+    due = fa_mo_ms0 + ((fa_mo_blk + off) * 1000u + 22050u) / 44100u;    /* (when these 32 frames are heard) */
+    fa_mo_fr += 32u;
+    d = (fl_seq_free_tick() - fa_mo_ft) & 0x3FFFFFFF;
+    fa_mo_ft = fl_seq_free_tick();
+    s = fl_seq_starts();
+    if (FL.run == 2 && (!fa_mo_run || s != fa_mo_starts)) {     /* from the top: START, and a clock tick on its one */
+        if (fa_mo_run)
+            fa_mpush(due, 0xFC, 0, 0);
+        fa_mpush(due, 0xFA, 0, 0);
+        fa_mpush(due, 0xF8, 0, 0);
+        fa_mo_run = 1;
+        fa_mo_starts = s;
+        fa_mo_acc = fa_mod40(FL.tick);
+    } else {
+        if (FL.run != 2 && fa_mo_run) {
+            fa_mpush(due, 0xFC, 0, 0);
+            fa_mo_run = 0;
+        }
+        for (fa_mo_acc += d; fa_mo_acc >= 40; fa_mo_acc -= 40)  /* (FL_PPQ / 24: a tick every 40 of the song's) */
+            fa_mpush(due, 0xF8, 0, 0);
+        if (FL.run)                      /* (on the song's grid: its bar lines are on 40s) */
+            fa_mo_acc = fa_mod40(FL.tick);
+    }
+    for (i = 0; i < FL_NDRUM; i++) {
+        float v;
+        unsigned h = fl_eng_drum_hits(i, &v);
+        if (h != fa_dseen[i]) {
+            fa_dseen[i] = h;
+            fa_mpush(due, 0x99, FA_GM[i], fa_mvel(v));
+            fa_doff[i] = fa_mo_fr + 2205u;              /* (50 ms) */
+            fa_dheld |= (uint16_t)(1u << i);
+        } else if ((fa_dheld >> i & 1u) && (int32_t)(fa_mo_fr - fa_doff[i]) >= 0) {
+            fa_mpush(due, 0x89, FA_GM[i], 0);
+            fa_dheld &= (uint16_t)~(1u << i);
+        }
+    }
+    nv = fl_eng_nvoice();
+    for (i = 0; i < nv && i < FA_NV; i++) {
+        int p = 0, n = 0, held;
+        uint32_t id = 0;
+        float v = 0.0f;
+        held = fl_eng_voice(i, &p, &n, &id, &v) && n >= 0 && n < 128;
+        if (fa_vh[i] && (!held || p != fa_vp[i] || n != fa_vn[i] || id != fa_vid[i]) && fa_nref[fa_vp[i]][fa_vn[i]] &&
+            --fa_nref[fa_vp[i]][fa_vn[i]] == 0)
+            fa_mpush(due, 0x80 | FA_MCH[fa_vp[i]], fa_vn[i], 0);
+        if (held && (!fa_vh[i] || p != fa_vp[i] || n != fa_vn[i] || id != fa_vid[i])) {
+            if (fa_nref[p][n]++ == 0)
+                fa_mpush(due, 0x90 | FA_MCH[p], n, fa_mvel(v));
+            fa_vp[i] = (uint8_t)p;
+            fa_vn[i] = (uint8_t)n;
+            fa_vid[i] = id;
+        }
+        fa_vh[i] = (uint8_t)held;
+    }
+}
 
 /* ----------------------------------------------------------------- the panel --- */
 void app_tick(void)                      /* timer interrupt, every millisecond */
@@ -68,13 +269,15 @@ void app_tick(void)                      /* timer interrupt, every millisecond *
             fl_seq_key((int)k, (int)(keys >> k & 1u), ms);
     fa_btn_was = btn;
     fa_keys_was = keys;
+    fa_mo_tick(ms);                      /* (2.2) MIDI out: what is due */
 }
 
 /* ----------------------------------------------------------------- the sound --- */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t pkt, now = plat_ms(), t0 = plat_ticks24(), d;
-    int port;
+    int port, sv;
+    float g;
     if (fa_bn.live) {                    /* the bench: are the blocks asked for evenly? */
         d = t0 - fa_bn.t0;
         if (d < fa_bn.gap_min || !fa_bn.gap_min)
@@ -84,10 +287,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     fa_bn.t0 = t0;
     fa_bn.live = 1;
+    fa_mo_block(now, n);                 /* (2.2) MIDI out: does a computer listen */
     while (plat_midi_in(&pkt, &port)) {  /* a keyboard on USB or the MIDI jack plays the FM-1's own keys, F3 to G5 */
         static uint32_t held;            /* the keys a MIDI note holds down */
-        uint32_t st = (pkt >> 8) & 0xF0u, note = (pkt >> 16) & 0x7Fu, vel = (pkt >> 24) & 0x7Fu;
-        if ((st == 0x90u || st == 0x80u) && note >= FL_KEY0 && note < FL_KEY0 + FL_NKEY) {
+        uint32_t st = (pkt >> 8) & 0xF0u, note = (pkt >> 16) & 0x7Fu, vel = (pkt >> 24) & 0x7Fu, ch = (pkt >> 8) & 15u;
+        int echo = port == PORT_USB && (ch == 9u || (ch >= 1u && ch <= 3u));   /* (2.2) the band's own channels from
+                    the computer: what MIDI out sent coming back (a DAW's track thru), not a keyboard. Keys: 1, 5..16 */
+        if ((st == 0x90u || st == 0x80u) && !echo && note >= FL_KEY0 && note < FL_KEY0 + FL_NKEY) {
             uint32_t f = plat_lock();    /* (the tick writes the same queue) */
             int down = st == 0x90u && vel != 0u;
             fl_seq_key((int)note - FL_KEY0, down, now);
@@ -113,7 +319,33 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             }
         }
     }
-    fl_seq_render(lr, n, (float)master_q12 * (1.0f / 4096.0f), now);
+    g = (float)master_q12 * (1.0f / 4096.0f);
+    sv = fa_spk && !plat_usb_audio_rec();
+    if ((!sv && !fa_spv_on) || n > APP_BLOCK)
+        fl_seq_render(lr, n, g, now);    /* headphones, a computer recording: as 2.1 made it */
+    else {                               /* (2.2) the speaker: its voice, MASTER after it */
+        uint32_t i;
+        fl_seq_render(lr, n, 1.0f, now);
+        if (!fa_spv_on) {
+            spk_voice_init(&fa_spv);
+            fa_spv_on = 1;
+            fa_vmix = 0.0f;
+        }
+        fa_spv.ceiling = g * 16.0f > 1.0f ? SV_CEIL / g : SV_CEIL * 16.0f;     /* (only what MASTER would clip) */
+        for (i = 0; i < n; i++)
+            fa_spv_buf[i] = ((float)lr[2u * i] + (float)lr[2u * i + 1u]) * (0.5f / 8388000.0f);
+        spk_voice_block(&fa_spv, fa_spv_buf, (int)n);
+        for (i = 0; i < n; i++) {
+            float l = (float)lr[2u * i] * (1.0f / 8388000.0f), r = (float)lr[2u * i + 1u] * (1.0f / 8388000.0f);
+            fa_vmix += ((float)sv - fa_vmix) * 0.004f;
+            l = (l + (fa_spv_buf[i] - l) * fa_vmix) * g * 8388000.0f;
+            r = (r + (fa_spv_buf[i] - r) * fa_vmix) * g * 8388000.0f;
+            lr[2u * i] = (int32_t)(l > 8388000.0f ? 8388000.0f : l < -8388000.0f ? -8388000.0f : l);
+            lr[2u * i + 1u] = (int32_t)(r > 8388000.0f ? 8388000.0f : r < -8388000.0f ? -8388000.0f : r);
+        }
+        if (!sv && fa_vmix < 0.0005f)
+            fa_spv_on = 0;               /* (gone: the next block as 2.1 made it) */
+    }
     d = plat_ticks24() - t0;             /* the bench: how long the block took to make */
     if (d > fa_bn.max)
         fa_bn.max = d;
@@ -213,13 +445,13 @@ static void fa_song_find(void)
     fa_sv.seq = best.seq;
     fa_sv.crc_saved = best.crc;
 }
-static void fa_song_load(void)           /* the kept song in place of the one that plays (HOME held, nothing in it) */
+static int fa_song_load(void)            /* the kept song in place of the one that plays (HOME held, nothing in it) */
 {
     fa_head h;
     uint32_t f, now = FL.now_ms;
     int ok;
     if (!fa_sv.have || !fa_song_at(fa_sv.cur, &h))
-        return;
+        return 0;
     f = plat_lock();                     /* (the audio interrupt plays the song) */
     fl_eng_all_off(-1);
     fl_seq_init();
@@ -232,8 +464,7 @@ static void fa_song_load(void)           /* the kept song in place of the one th
     FL.now_ms = now;                     /* (the clock goes on: LAST SONG BACK is stamped now, not at 0, so the
                                             screen shows it and the reader says it) */
     plat_unlock(f);
-    if (ok)
-        fl_seq_say(FL_MSG_LASTBACK);
+    return ok;
 }
 static void fa_song_step(uint32_t now, uint32_t held, int hushed)
 {
@@ -415,6 +646,133 @@ static void fa_bank_step(uint32_t now, uint32_t held, int hushed)
     }
 }
 
+/* -------------------------------------------------- the computer's files (2.2) --- */
+/* With fm1-base's companion services (fm1.toml companion = true) a computer keeps the song and the user arps as files
+ * (the companion page's "Back up all", tools/fm1_companion.py get / put): "song" is the kept song as the flash holds it
+ * (what HOME held brings back: written by itself a few seconds after the song stops and all is quiet), "arps" is
+ * U1..U8. Each is the bytes after its copy's head (a song begins FLS1, the arps UB). A file from the computer goes into
+ * the copy that does not count, as a save does (each sector erased as the data reaches it, the head written last,
+ * after the data was read back and checked), so a cable pulled half way leaves the old one counting; then it is what
+ * plays (the song in place of the one that played, as with HOME held; the arps in the slots) and the screen says
+ * so. Written only while nothing plays or sounds (an erase stops the sound for a moment); read any time */
+#define FA_CF_GIVE_UP_MS 20000u          /* a write that stopped coming this long: given up */
+static struct {
+    uint8_t on, file;                    /* a computer's write under way; its file (0 the song, 1 the arps) */
+    uint32_t dst, end, size, t;          /* the copy written; erased up to; its bytes; when the last of it came */
+} fa_cf;
+static uint32_t fa_cf_len(int file)      /* the file's bytes as the copy that counts has them (0: none) */
+{
+    const uint8_t *p = plat_data(file ? fa_bk.cur : fa_sv.cur);
+    fa_head h;
+    if (!(file ? fa_bk.have : fa_sv.have) || !p)
+        return 0;
+    memcpy(&h, p, sizeof h);
+    return h.len <= (file ? FL_BANK_MAX : FL_SONG_MAX) ? h.len : 0u;
+}
+int app_file(uint32_t i, plat_file_info_t *f)
+{
+    if (i > 1u)
+        return -1;
+    f->name = i ? "arps" : "song";
+    f->kind = i ? PLAT_FK_BANK : PLAT_FK_PROJECT;
+    f->flags = PLAT_FF_READ | PLAT_FF_WRITE;
+    f->size = fa_cf_len((int)i);
+    f->room = i ? FL_BANK_MAX : FL_SONG_MAX;
+    return 0;
+}
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    uint32_t len = i <= 1u ? fa_cf_len((int)i) : 0u;
+    const uint8_t *p = len ? plat_data((i ? fa_bk.cur : fa_sv.cur) + sizeof(fa_head)) : 0;
+    if (!p || off > len || n > len - off)
+        return -1;
+    memcpy(dst, p + off, n);
+    return 0;
+}
+int app_file_busy(void) { return FL.run || FL.keys_down || !fa_hushed(plat_ms()); }
+int app_file_begin(uint32_t i, uint32_t size)
+{
+    fa_cf.on = 0;
+    if (i > 1u || size < (i ? 4u : 16u) || size > (i ? FL_BANK_MAX : FL_SONG_MAX))
+        return -1;
+    fa_sv.state = fa_bk.state = SV_IDLE; /* (the app's own write gives way, and starts again later) */
+    fa_sv.checked = 0;
+    fa_cf.dst = i ? (fa_bk.have && fa_bk.cur == FA_BANK_A ? FA_BANK_B : FA_BANK_A)
+                  : (fa_sv.have && fa_sv.cur != FA_SONG_B ? FA_SONG_B : FA_SONG_A);   /* (never the one that counts) */
+    lcd_sync();                          /* (the screen's transfer has ended) */
+    if (plat_data_erase(fa_cf.dst))      /* its first sector (the head's) now, the others as the data reaches them */
+        return -1;
+    fa_cf.end = fa_cf.dst + 4096u;
+    fa_cf.file = (uint8_t)i;
+    fa_cf.size = size;
+    fa_cf.t = plat_ms();
+    fa_cf.on = 1;
+    return 0;
+}
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n)
+{
+    uint32_t at = fa_cf.dst + sizeof(fa_head) + off;
+    if (!fa_cf.on || i != fa_cf.file || off > fa_cf.size || n > fa_cf.size - off)
+        return -1;
+    while (fa_cf.end < at + n) {
+        lcd_sync();
+        if (plat_data_erase(fa_cf.end)) {
+            fa_cf.on = 0;
+            return -1;
+        }
+        fa_cf.end += 4096u;
+    }
+    lcd_sync();
+    if (n && plat_data_write(at, src, n)) {
+        fa_cf.on = 0;
+        return -1;
+    }
+    fa_cf.t = plat_ms();
+    return 0;
+}
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc)
+{
+    fa_head h;
+    const uint8_t *p = plat_data(fa_cf.dst + sizeof h);
+    uint32_t f;
+    int ok;
+    if (!fa_cf.on || i != fa_cf.file || size != fa_cf.size || !p)
+        return -1;
+    fa_cf.on = 0;
+    if (fa_crc(p, size) != crc ||        /* (what the flash holds; and FMLOOP's) */
+        (i ? p[0] != 'U' || p[1] != 'B' : p[0] != 'F' || p[1] != 'L' || p[2] != 'S' || p[3] != '1'))
+        return -1;
+    h.magic = i ? FA_BANK_MAGIC : FA_SONG_MAGIC;
+    h.seq = (i ? fa_bk.seq : fa_sv.seq) + 1u;
+    h.len = size;
+    h.crc = crc;
+    lcd_sync();
+    if (plat_data_write(fa_cf.dst, &h, sizeof h) || !(i ? fa_bank_at(fa_cf.dst, &h) : fa_song_at(fa_cf.dst, &h)))
+        return -1;
+    if (i) {                             /* the arps: in the slots */
+        fa_bk.have = 1;
+        fa_bk.cur = fa_cf.dst;
+        fa_bk.seq = h.seq;
+        f = plat_lock();
+        fl_seq_bank_load(p, (int)size);
+        plat_unlock(f);
+        fa_bk.gen = fl_bank_gen;         /* (the slots are what the flash holds: nothing to write) */
+        ok = 1;
+    } else {                             /* the song: in place of the one that played */
+        fa_sv.have = 1;
+        fa_sv.cur = fa_cf.dst;
+        fa_sv.seq = h.seq;
+        fa_sv.crc_saved = h.crc;
+        fa_sv.checked = 0;
+        ok = fa_song_load();
+        FL.last_song = 1;
+    }
+    FL.msg_fx = (uint8_t)i;
+    fl_seq_say(ok ? FL_MSG_FROMPC : FL_MSG_NOUNDO);
+    return 0;
+}
+int app_file_delete(uint32_t i) { (void)i; return -1; }   /* (neither may be deleted: the flags say so) */
+
 /* ------------------------------------------------------------------ the start --- */
 void app_init(void)
 {
@@ -425,6 +783,9 @@ void app_init(void)
         fl_eng_cores(fa_kick, fa_join);
     }
     fl_seq_init();
+    fa_mo_live = 0;                      /* (2.2) MIDI out: from nothing, at the first block */
+    fa_mq_r = fa_mq_w;
+    fl_seq_chunk = fa_mo_chunk;
     fl_seq_latency(FA_LATENCY_MS);
     fl_seq_set_intensity(FL_INTEN_MAX);  /* (2.1) all of the band at power-on: INTENSITY is not kept with the song */
     fl_seq_band_offer();                 /* its first PLAY: the band */
@@ -646,6 +1007,12 @@ static void fa_speak(uint32_t now)
                 fa_ts(&t, " ");
             }
             fa_ts(&t, m);
+            if (FL.msg == FL_MSG_NEWBAND) {      /* (2.2) and what it brought, or that it waits for its bar line */
+                char wb[32];
+                fa_ts(&t, fl_seq_band_waits() ? ", FROM THE NEXT BAR" : ". ");
+                if (!fl_seq_band_waits())
+                    fa_ts(&t, fl_seq_band_what(wb));
+            }
             if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP ||
                 FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL || FL.msg == FL_MSG_INTEN)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
@@ -909,6 +1276,7 @@ void app_frame(void)
         fa_bn.voices_max = (uint32_t)fl_eng_voices();
     fl_view_stats((int)b, (int)(plat_xruns() + fa_over_n));
     fl_eng_width(plat_headphones() == 0 ? FA_SPEAKER_WIDTH : 1.0f);   /* the sides: all of them in headphones */
+    fa_spk = (uint8_t)(plat_headphones() == 0);   /* (2.2) the speaker's voice (not before the jack is read) */
     if (now - fa_calm_t >= 3000u) {      /* voices shed under load come back, one every 3 s, when there is room */
         fa_calm_t = now;
         if (fl_eng_voice_cap_now() < fl_eng_nvoice() && b < 65u) {
@@ -928,12 +1296,17 @@ void app_frame(void)
     FL.last_song = fa_sv.have;
     if (FL.want_last) {
         FL.want_last = 0;
-        fa_song_load();
+        if (fa_song_load())
+            fl_seq_say(FL_MSG_LASTBACK);
         FL.last_song = fa_sv.have;
     }
     hushed = fa_hushed(now);
-    fa_song_step(now, held, hushed);
-    fa_bank_step(now, held, hushed);
+    if (fa_cf.on && now - fa_cf.t > FA_CF_GIVE_UP_MS)
+        fa_cf.on = 0;                    /* (2.2) a computer's write left half way: the copy it was writing never counts */
+    if (!fa_cf.on) {                     /* (one write at a time: the computer's first) */
+        fa_song_step(now, held, hushed);
+        fa_bank_step(now, held, hushed);
+    }
 }
 
 /* ------------------------------------------------------- the host's checks --- */
@@ -950,6 +1323,11 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
     fa_calm_t = 0;
     fl_eng_voice_cap(fl_eng_nvoice());
     memset(&fa_bn, 0, sizeof fa_bn);
+    memset(fa_mo_on, 0, sizeof fa_mo_on);
+    fa_mo_owe = 0;
+    fa_spv_on = fa_spk = 0;
+    fa_vmix = 0.0f;
+    memset(&fa_cf, 0, sizeof fa_cf);
 }
 
 int app_expect(const char *what, int *got)
@@ -1000,6 +1378,17 @@ int app_expect(const char *what, int *got)
         *got = fl_seq_sec_src();
     else if (!strcmp(what, "fill"))
         *got = FL.fill;
+    else if (!strcmp(what, "midi_held"))             /* (2.2) MIDI out: the notes on at the computer */
+        *got = (int)fa_mo_owe;
+    else if (!strcmp(what, "held")) {                 /* the synth's voices a note holds (not those ringing out) */
+        int k, pp, nn;
+        uint32_t id;
+        float v;
+        for (*got = 0, k = 0; k < fl_eng_nvoice(); k++)
+            *got += fl_eng_voice(k, &pp, &nn, &id, &v);
+    }
+    else if (!strcmp(what, "bandwait"))              /* (2.2) a new band waits for the bar line */
+        *got = fl_seq_band_waits();
     else if (!strcmp(what, "clickon"))               /* the metronome sounds */
         *got = fl_seq_click_on();
     else if (!strcmp(what, "latency"))

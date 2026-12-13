@@ -3219,6 +3219,168 @@ static void t_band_offer(void)
     run_ms(200);
     ok(FL.tr[FL_DRUMS].style == 1 && !FL.tr[FL_BASS].style && !FL.prog, "a beat chosen first: only it plays", FL.tr[FL_BASS].style, 0);
 }
+/* (2.2) NEW: PLAY held brings in a new band; PLAY's tap stops as it comes up */
+static void past_line(void)              /* to just after the next bar line */
+{
+    run_to((FL.tick / FL.bar + 1) * FL.bar + 40);
+    run_ms(20);
+}
+static int band_named(const char *m)     /* the screen says "NEW BAND: ..." */
+{
+    return !strncmp(m, "NEW BAND: ", 10) && m[10];
+}
+static void t_new_band(void)
+{
+    char buf[32], first[18][16];
+    int i, j, n = fl_seq_nband(), dup = 0, nk = 0, kit_seen[32] = {0}, bad = 0;
+    uint8_t b0, l0, c0, p0, k0, b1, l1, c1, p1, k1;
+    printf("2.2: NEW, PLAY held: a new band (REC held: the one before)\n");
+    ok(fl_seq_band_bad() == 0, "every band's beat, line, progression and kit are in their lists", fl_seq_band_bad(), 0);
+    ok(n == 18, "eighteen bands", n, 18);
+
+    /* PLAY's tap: from a stop the song starts as PLAY goes down; while it plays, it stops as PLAY comes up */
+    fresh();
+    add(world, 1, FL_B_PLAY, 1);
+    run_ms(30);
+    ok(FL.run != 0, "from a stop: playing while PLAY is still down", FL.run, 2);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(30);
+    ok(FL.run == 2, "and on when it comes up", FL.run, 2);
+    run_ms(500);
+    add(world, 1, FL_B_PLAY, 1);
+    run_ms(150);
+    ok(FL.run == 2, "playing: PLAY going down does not stop it yet", FL.run, 2);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(30);
+    ok(FL.run == 0, "it stops as PLAY comes up", FL.run, 0);
+    add(world, 1, FL_B_PLAY, 1);         /* (the VIBE's STOP and a host: down and up in one moment) */
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(30);
+    ok(FL.run == 2, "down and up in one moment: it starts", FL.run, 2);
+    add(world, 1, FL_B_PLAY, 1);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(30);
+    ok(FL.run == 0, "and stops", FL.run, 0);
+
+    /* held while the song plays: the band waits for the bar line, a fill up to it, and the song plays on */
+    fresh();
+    turn(FL_E_SELECT, 100 - FL.tempo);  /* (100 BPM: a bar of 2.4 s) */
+    fl_seq_band_offer();
+    tap(FL_B_PLAY);
+    past_line();
+    b0 = FL.tr[FL_DRUMS].style; l0 = FL.tr[FL_BASS].style; c0 = FL.tr[FL_CHORDS].style; p0 = FL.prog;
+    k0 = (uint8_t)fl_eng_patch_now(FL_DRUMS);
+    hold(FL_B_PLAY, 900);
+    ok(FL.run == 2, "PLAY held: the song plays on", FL.run, 2);
+    ok(fl_seq_band_waits() && FL.fill, "the band waits for the bar line, a fill up to it", fl_seq_band_waits() * 10 + FL.fill, 11);
+    ok(band_named(fl_seq_msg_text(buf)), "the screen names it", 0, 0);
+    ok(FL.tr[FL_DRUMS].style == b0 && FL.prog == p0, "the band before plays to the line", FL.prog, p0);
+    past_line();
+    b1 = FL.tr[FL_DRUMS].style; l1 = FL.tr[FL_BASS].style; c1 = FL.tr[FL_CHORDS].style; p1 = FL.prog;
+    k1 = (uint8_t)fl_eng_patch_now(FL_DRUMS);
+    ok(!fl_seq_band_waits() && b1 != b0 && l1 && p1 != p0 && k1 != k0, "at the line: another beat, line, progression and kit",
+       b1 * 100 + p1, b0 * 100 + p0);
+    ok(FL.run == 2 && !fl_seq_has_loops(), "the song plays on, nothing recorded", FL.run, 2);
+    {
+        char w[32];
+        const char *k = fl_eng_patch_name(FL_DRUMS, k1), *pr = fl_prog_get(p1)->name, *got = fl_seq_band_what(w);
+        char want[40];
+        snprintf(want, sizeof want, "%s, %s", k, pr);
+        is("under it: its kit and its progression", got, want);
+        printf("  %s: %s\n", fl_seq_msg_text(buf), got);
+    }
+    hold(FL_B_REC, 700);
+    is("REC held: the band before", fl_seq_msg_text(buf), "LAST BAND BACK");
+    ok(FL.tr[FL_DRUMS].style == b0 && FL.tr[FL_BASS].style == l0 && FL.tr[FL_CHORDS].style == c0 && FL.prog == p0 &&
+       fl_eng_patch_now(FL_DRUMS) == k0, "all of it, kit and all", FL.prog, p0);
+    hold(FL_B_REC, 700);
+    ok(band_named(fl_seq_msg_text(buf)), "again: the new one", 0, 0);
+    ok(FL.tr[FL_DRUMS].style == b1 && FL.tr[FL_BASS].style == l1 && FL.tr[FL_CHORDS].style == c1 && FL.prog == p1 &&
+       fl_eng_patch_now(FL_DRUMS) == k1, "all of it again", FL.prog, p1);
+    turn(FL_E_ALGO, 1);                  /* changed by hand: REC held is not about the band any more */
+    p1 = FL.prog;
+    hold(FL_B_REC, 700);
+    ok(FL.msg != FL_MSG_BANDBACK && FL.prog == p1, "a band changed by hand since: REC held leaves it", FL.prog, p1);
+
+    /* one that waits, called off */
+    past_line();
+    b0 = FL.tr[FL_DRUMS].style; p0 = FL.prog;
+    hold(FL_B_PLAY, 900);
+    ok(fl_seq_band_waits(), "held again: one waits", fl_seq_band_waits(), 1);
+    hold(FL_B_REC, 700);
+    is("REC held before the line: it does not come", fl_seq_msg_text(buf), "THE BAND STAYS");
+    past_line();
+    ok(FL.tr[FL_DRUMS].style == b0 && FL.prog == p0 && !fl_seq_band_waits(), "the line passes, the band as it was", FL.prog, p0);
+
+    /* stopped with one waiting: it comes in for the next start */
+    hold(FL_B_PLAY, 900);
+    tap(FL_B_PLAY);
+    ok(!FL.run && !fl_seq_band_waits() && FL.msg == FL_MSG_NEWBAND, "stopped before its line: it is in", fl_seq_band_waits(), 0);
+
+    /* the deck: eighteen in turn, each once, never the one that plays */
+    fresh();
+    turn(FL_E_SELECT, 100 - FL.tempo);
+    fl_seq_band_offer();
+    tap(FL_B_PLAY);
+    for (i = 0; i < n; i++) {
+        past_line();
+        hold(FL_B_PLAY, 900);
+        snprintf(first[i], sizeof first[i], "%s", fl_seq_msg_text(buf) + 10);
+        past_line();
+        if (!FL.tr[FL_DRUMS].style || !FL.tr[FL_BASS].style || !FL.prog)
+            bad++;
+        for (j = 0; j < i; j++)
+            dup += !strcmp(first[i], first[j]);
+        if (!kit_seen[fl_eng_patch_now(FL_DRUMS) & 31]++)
+            nk++;
+        if (!strcmp(first[i], "CASTLE") && !i)
+            dup++;                       /* (CASTLE played already: not first) */
+    }
+    ok(!dup, "eighteen, each once (and not the one that played)", dup, 0);
+    ok(!bad, "each with a beat, a line and a progression", bad, 0);
+    ok(nk >= 13, "thirteen kits among them", nk, 13);
+    printf("  dealt: %s, %s, %s, %s, %s, %s ...\n", first[0], first[1], first[2], first[3], first[4], first[5]);
+    i = FL.tr[FL_DRUMS].style;
+    past_line();
+    hold(FL_B_PLAY, 900);
+    past_line();
+    ok(FL.tr[FL_DRUMS].style != i, "a new deck: still never the one that plays", FL.tr[FL_DRUMS].style, -1);
+    ok(fl_eng_voices() < 40, "voices", fl_eng_voices(), 40);
+
+    /* a part with a loop of its own goes on playing it: the band does not double it */
+    fresh();
+    tap(FL_B_ENV);                       /* the bass: a loop of two bars */
+    tap(FL_B_REC);
+    for (i = 0; i < 8; i++)
+        key_at(i * 960, K_F3, 200);
+    tap_at(2 * FL_BAR + 60, FL_B_REC);
+    run_to(2 * FL_BAR + 600);
+    run_ms(100);
+    ok(FL.tr[FL_BASS].bars == 2, "a bass loop", FL.tr[FL_BASS].bars, 2);
+    i = fl_seq_notes(FL_BASS);
+    past_line();
+    hold(FL_B_PLAY, 900);
+    past_line();
+    ok(FL.tr[FL_DRUMS].style && FL.prog && !FL.tr[FL_BASS].style, "NEW with a bass loop: drums and chords, no bass line",
+       FL.tr[FL_BASS].style, 0);
+    ok(FL.tr[FL_BASS].bars == 2 && fl_seq_notes(FL_BASS) == i, "the loop as it was", fl_seq_notes(FL_BASS), i);
+    hold(FL_B_ENV, 900);                 /* the loop wiped: REC held brings the loop back, not the band */
+    ok(!FL.tr[FL_BASS].bars, "wiped", FL.tr[FL_BASS].bars, 0);
+    b1 = FL.tr[FL_DRUMS].style;
+    hold(FL_B_REC, 700);
+    is("then REC held: the loop", fl_seq_msg_text(buf), "LOOP IS BACK");
+    ok(FL.tr[FL_BASS].bars == 2 && FL.tr[FL_DRUMS].style == b1, "the band stays", FL.tr[FL_DRUMS].style, b1);
+
+    /* during a count: at once, and the count goes on */
+    fresh();
+    tap(FL_B_REC);
+    ok(FL.run == 1, "counting in", FL.run, 1);
+    hold(FL_B_PLAY, 900);
+    ok(FL.run == 1 && !fl_seq_band_waits() && FL.tr[FL_DRUMS].style && FL.prog, "PLAY held in a count: the band at once, counting on",
+       FL.run, 1);
+    sorted("in order");
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -3247,6 +3409,7 @@ int main(void)
     t_exp_turns();
     t_styles();
     t_band_offer();
+    t_new_band();
     t_daw_params();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

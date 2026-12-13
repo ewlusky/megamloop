@@ -184,6 +184,32 @@ int main(void)
           notes[FL_LEAD] * 10 >= full[FL_LEAD] * 9 && notes[FL_LEAD] > 0,
           "ALL again: bass %d, chords %d, lead %d (%d, %d, %d before)", notes[FL_BASS], notes[FL_CHORDS], notes[FL_LEAD],
           full[FL_BASS], full[FL_CHORDS], full[FL_LEAD]);
+    /* (2.2) NEW in the VIBE: PLAY held brings in a new band at the next bar line (here a lead loop plays, so the drums,
+     * the bass and the progression change and the lead goes on); STOP stops at once; PLAY's tap stops as it comes up */
+    {
+        uint8_t b0 = FL.tr[FL_DRUMS].style, p0 = FL.prog, l0 = FL.tr[FL_LEAD].bars;
+        int k0 = fl_eng_patch_now(FL_DRUMS);
+        ev(VIBE_EV_BUTTON, VB_PLAY, 1, 0, 0);
+        run(0.9);
+        ev(VIBE_EV_BUTTON, VB_PLAY, 0, 0, 0);
+        draw();
+        CHECK(FL.run == 2 && fl_seq_band_waits(), "PLAY held: the song plays on, a new band waits for the bar line (%d)",
+              fl_seq_band_waits());
+        run(bars(1) + 0.1);
+        draw();
+        CHECK(!fl_seq_band_waits() && (FL.tr[FL_DRUMS].style != b0 || FL.prog != p0) && fl_eng_patch_now(FL_DRUMS) != k0 &&
+              FL.tr[FL_LEAD].bars == l0, "at the line: beat %d (was %d), progression %d (was %d), kit %d (was %d), the lead loop kept",
+              FL.tr[FL_DRUMS].style, b0, FL.prog, p0, fl_eng_patch_now(FL_DRUMS), k0);
+        button(VB_STOP);
+        CHECK(FL.run == 0, "STOP: stopped at once (%d)", FL.run);
+        button(VB_PLAY);
+        CHECK(FL.run == 2, "PLAY tapped: playing (%d)", FL.run);
+        ev(VIBE_EV_BUTTON, VB_PLAY, 1, 0, 0);
+        run(0.1);
+        CHECK(FL.run == 2, "PLAY going down while it plays: still playing (%d)", FL.run);
+        ev(VIBE_EV_BUTTON, VB_PLAY, 0, 0, 0);
+        CHECK(FL.run == 0, "and stopped as it comes up (%d)", FL.run);
+    }
     if (fails) {
         printf("intensity: %d failed\n", fails);
         return 1;
