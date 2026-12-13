@@ -15,7 +15,7 @@
 #include "fl_seq.h"
 #include "fl_view.h"
 #include "fl_ctl_gen.h"                  /* the knobs' names, from the control map */
-#include "spk_voice.h"                   /* (2.2) the built-in speaker's voice, PIKOVIBE's */
+#include "fl_spk.h"                      /* (2.2) the built-in speaker's voice, PIKOVIBE's (fl_spk.c) */
 
 #define FA_SAME(a, b) ((int)(a) == (int)(b))
 _Static_assert(FA_SAME(NB, FL_NB) && FA_SAME(NE, FL_NE) && FA_SAME(NKEYS, FL_NKEY), "the panel as the player counts it");
@@ -51,16 +51,7 @@ static struct {
     uint32_t voices_max, pct_max;        /* (the main loop's: the most it saw) */
 } fa_bn;
 static uint16_t fa_px[FL_VIEW_W * FL_BAND_MAXH];     /* one band of the picture: drawn, sent, drawn again */
-/* (2.2) The built-in speaker's voice (spk_voice.h, as PIKOVIBE 4.2 has it): with the jack empty the speaker plays,
- * and it plays the left channel only, nothing under about 280 Hz, with a bump at 560-700 Hz and no limiter after
- * MASTER (measured on a real FM-1, 12-10/11). So for it the sound (mono there already: no width on the speaker) is
- * taken out under 270 Hz, the bump halved, made up +7 dB, and limited ahead of MASTER only where the output would
- * clip. Headphones, or a computer recording the USB audio (it takes the render as it is), get the sound as 2.1 made it,
- * bit for bit: the voice comes in and goes out over a few milliseconds */
-static spk_voice_t fa_spv;
-static float fa_spv_buf[APP_BLOCK];
-static uint8_t fa_spv_on;                /* fa_spv runs (else it starts afresh: its state would be stale) */
-static float fa_vmix;                    /* its share, glided 0..1 */
+/* (2.2) The built-in speaker's voice: fl_spk.c (PIKOVIBE's spk_voice.h) with the jack empty and no USB recording */
 static volatile uint8_t fa_spk;          /* the jack is empty: the speaker plays (the main loop reads the jack) */
 
 /* ------------------------------------------------------------ MIDI out (2.2) --- */
@@ -321,30 +312,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     g = (float)master_q12 * (1.0f / 4096.0f);
     sv = fa_spk && !plat_usb_audio_rec();
-    if ((!sv && !fa_spv_on) || n > APP_BLOCK)
+    if ((!sv && !fl_spk_on()) || n > FL_SPK_MAXN)
         fl_seq_render(lr, n, g, now);    /* headphones, a computer recording: as 2.1 made it */
-    else {                               /* (2.2) the speaker: its voice, MASTER after it */
-        uint32_t i;
+    else {                               /* (2.2) the speaker: its voice, MASTER after it (fl_spk.c) */
         fl_seq_render(lr, n, 1.0f, now);
-        if (!fa_spv_on) {
-            spk_voice_init(&fa_spv);
-            fa_spv_on = 1;
-            fa_vmix = 0.0f;
-        }
-        fa_spv.ceiling = g * 16.0f > 1.0f ? SV_CEIL / g : SV_CEIL * 16.0f;     /* (only what MASTER would clip) */
-        for (i = 0; i < n; i++)
-            fa_spv_buf[i] = ((float)lr[2u * i] + (float)lr[2u * i + 1u]) * (0.5f / 8388000.0f);
-        spk_voice_block(&fa_spv, fa_spv_buf, (int)n);
-        for (i = 0; i < n; i++) {
-            float l = (float)lr[2u * i] * (1.0f / 8388000.0f), r = (float)lr[2u * i + 1u] * (1.0f / 8388000.0f);
-            fa_vmix += ((float)sv - fa_vmix) * 0.004f;
-            l = (l + (fa_spv_buf[i] - l) * fa_vmix) * g * 8388000.0f;
-            r = (r + (fa_spv_buf[i] - r) * fa_vmix) * g * 8388000.0f;
-            lr[2u * i] = (int32_t)(l > 8388000.0f ? 8388000.0f : l < -8388000.0f ? -8388000.0f : l);
-            lr[2u * i + 1u] = (int32_t)(r > 8388000.0f ? 8388000.0f : r < -8388000.0f ? -8388000.0f : r);
-        }
-        if (!sv && fa_vmix < 0.0005f)
-            fa_spv_on = 0;               /* (gone: the next block as 2.1 made it) */
+        fl_spk_block(lr, n, g, sv);
     }
     d = plat_ticks24() - t0;             /* the bench: how long the block took to make */
     if (d > fa_bn.max)
@@ -1325,8 +1297,8 @@ void app_host_reboot(void)               /* the script's "reboot": what was in R
     memset(&fa_bn, 0, sizeof fa_bn);
     memset(fa_mo_on, 0, sizeof fa_mo_on);
     fa_mo_owe = 0;
-    fa_spv_on = fa_spk = 0;
-    fa_vmix = 0.0f;
+    fa_spk = 0;
+    fl_spk_reset();
     memset(&fa_cf, 0, sizeof fa_cf);
 }
 

@@ -6,8 +6,9 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.2: a new band on PLAY held, MIDI out, a voice for the FM-1's own speaker, and the song as a file
-on the computer (listed at the end, "Changes in 2.2").** Hold PLAY and a whole new band comes in at the next bar
+**Status: version 2.2.1, which is 2.2 in less of the FM-1's time ("Changes in 2.2.1"): a new band on PLAY held, MIDI
+out, a voice for the FM-1's own speaker, and the song as a file on the computer (listed at the end, "Changes in
+2.2").** Hold PLAY and a whole new band comes in at the next bar
 line, with a fill up to it: a beat, a bass line and a way for the chords to play, with the progression and the kit
 that go with them (eighteen, from CASTLE to THUNDER); REC held brings the band before back. Over USB FMLOOP now
 sends what the band plays, as it is heard (the drums on channel 10, the bass on 2, the chords on 3, the lead on 4,
@@ -1148,6 +1149,10 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
+Version 2.2, the release before 2.2.1: a new band on PLAY held (REC held brings the band before back), the band as
+MIDI over USB, a voice for the FM-1's own speaker, the song and the arps as files on a computer, fm1-base a62027d
+("Changes in 2.2"). Installed on a real FM-1 on 13 December 2026 and checked there with its sound at zero.
+
 Version 2.1, the release before 2.2: INTENSITY, the VIBE FM edition's build-up control, on the FM-1 ("Changes
 in 2.1"). Hold SEQ and turn SELECT: the band thins down to the kick alone and builds back up a layer a click (the
 snare, the hats, the bass on the beat, the whole bass line, the chords, the lead, all of it), while what you play on
@@ -1218,6 +1223,32 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.2.1 (the speaker's voice in less time)
+
+2.2 was installed on a real FM-1 on 13 December 2026 and measured there: the first band's worst block of sound took
+61 % of the time a block has, where 2.1's took 49 %. About half of that rise was the speaker's voice, so 2.2.1 makes
+the same sound in less time:
+
+- **The voice keeps its state in registers** (`app/spk_voice.h`, its second version). The block it runs over is a
+  float pointer too, so the compiler had to read the whole voice back from memory after every sample it wrote. Now
+  every value that lives from sample to sample is a local for the length of the block, stored back at its end: the
+  same arithmetic in the same order, the same samples, bit for bit.
+- **One pass for a block that is all speaker** (`spk_voice_lr`): the render's block is folded to mono, voiced, set
+  to MASTER and written to both channels in one go, with no buffer between. Only the few blocks of a crossfade (the
+  jack plugged in or out, a computer starting or stopping a USB recording) go the longer way.
+- **A unit of its own** (`app/fl_spk.c`), built at -O2 as the sound's other code is; in 2.2 the voice was in
+  `app.c`, which the FM-1 build compiles for size.
+- **Measured on a real FM-1** (13 December 2026, its sound at zero, the first band; 2.2, 2.2.1, 2.2, 2.2.1 in
+  turn, twice 20 seconds each). While the band plays on the speaker, 2.2.1's blocks took 2,710 to 2,728 µs on
+  average against 2.2's 2,897 to 2,914, about 186 µs (3.2 % of the block) less, and its worst block 3,394 to
+  3,458 µs (58.5 to 59.6 %) against 3,533 to 3,674 (60.9 to 63.3 %). Stopped it saves 52 µs a block, and with a
+  computer recording the USB audio, when the voice does not run at all, 121 µs: most likely the code's new layout
+  in the flash. Nothing ran late in any round.
+- **The same sound.** The crossfades are 2.2's, sample for sample; once the voice is all of the sound it now is all
+  of it (2.2's share stopped just short of it, at 99.9993 %), so the two differ by at most 95 of 8,388,000 (-99 dB). The
+  checks print the same numbers as 2.2's: under 150 Hz 20.0 % of the sound in headphones, 0.9 % on the speaker,
+  and at full volume a peak of 0.890.
 
 ## Changes in 2.2 (a new band, MIDI out, the speaker, the song on the computer)
 
