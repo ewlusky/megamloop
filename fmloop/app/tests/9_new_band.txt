@@ -1,0 +1,71 @@
+# FMLOOP in the host simulator: NEW (2.2). PLAY held brings in a new band at the next bar line, with a fill up to it:
+# a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them. REC held
+# brings back the band before it (again: the new one). PLAY's tap: from a stop the song starts as PLAY goes down;
+# while it plays, it stops as PLAY comes up.
+wait 700
+master 4096
+listen
+# a new machine's first PLAY: the band (CHIP RUN, OCTAVES, STRUM on FORTRESS), playing while PLAY is still down
+press PLAY
+wait 20
+expect run 2
+release PLAY
+expect run 2
+said THE BAND PLAYS
+wait 2500
+expect style0 6
+expect style1 3
+expect prog 10
+# PLAY held: a new band waits for the bar line, a fill up to it, and the song plays on
+press PLAY
+wait 900
+release PLAY
+expect run 2
+expect bandwait 1
+expect fill 1
+expect msg 52
+said FROM THE NEXT BAR
+shot 01-new-band-waits.png
+wait 2100
+expect bandwait 0
+expect msg 52
+said KIT
+shot 02-new-band-in.png
+expect run 2
+expect voices >2
+# REC held: the band before, kit and all
+press REC
+wait 700
+release REC
+expect msg 53
+said LAST BAND BACK
+expect style0 6
+expect style1 3
+expect prog 10
+expect sound0 0
+shot 03-last-band-back.png
+# again: the new one
+press REC
+wait 700
+release REC
+expect msg 52
+# another, called off before its line
+wait 1500
+press PLAY
+wait 900
+release PLAY
+expect bandwait 1
+press REC
+wait 700
+release REC
+expect bandwait 0
+expect msg 53
+said THE BAND STAYS
+# a tap of PLAY while it plays: it stops as PLAY comes up
+wait 500
+press PLAY
+wait 150
+expect run 2
+release PLAY
+wait 20
+expect run 0

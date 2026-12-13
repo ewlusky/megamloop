@@ -26,7 +26,10 @@ static inline uint32_t plat_ms(void) { return st_ms; }
 static inline uint32_t plat_keys(void) { return st_keys; }
 static inline uint32_t plat_buttons(void) { return st_btn; }
 static inline int32_t plat_enc(int role) { int32_t d = st_enc[role]; st_enc[role] = 0; return d; }
-extern uint32_t st_midi[32];             /* MIDI in, as USB-MIDI packets (script_run's "midi ss dd dd") */
+enum { PORT_USB, PORT_BLE, PORT_TRS, NPORTS };
+#define TO_USB (1u << PORT_USB)
+extern uint32_t st_midi[32];             /* MIDI in, as USB-MIDI packets (script_run's "midi [PORT] ss dd dd") */
+extern int st_midi_port[32];             /* each one's PORT_* */
 extern int st_midi_n;
 static inline int plat_midi_in(uint32_t *pkt, int *port)
 {
@@ -34,12 +37,46 @@ static inline int plat_midi_in(uint32_t *pkt, int *port)
     if (!st_midi_n)
         return 0;
     *pkt = st_midi[0];
-    *port = 0;
-    for (i = 1; i < st_midi_n; i++)
+    *port = st_midi_port[0];
+    for (i = 1; i < st_midi_n; i++) {
         st_midi[i - 1] = st_midi[i];
+        st_midi_port[i - 1] = st_midi_port[i];
+    }
     st_midi_n--;
     return 1;
 }
+/* MIDI out to the computer (2.2), as fm1-base's simulator keeps it: every message since the script's last "out" (the
+ * clock's too), and the counts since the start (expect midi_out, clocks_out). st_mroom: the room plat_midi_out_room
+ * gives (0: no computer listens, and nothing goes out); st_mlink: plat_midi_out_link (a new number, a new connection) */
+extern uint32_t st_mroom, st_mlink, st_mout[4096], st_mout_ms[4096];   /* (each one's millisecond) */
+extern int st_mout_n;
+extern long st_mout_all, st_mclocks;
+static inline uint32_t plat_midi_out_room(uint32_t to) { return (to & TO_USB) ? st_mroom : 0u; }
+static inline uint32_t plat_midi_out_link(void) { return st_mlink; }
+static inline void plat_midi_send(uint32_t pkt, uint32_t to)
+{
+    if (!(to & TO_USB) || !st_mroom)
+        return;
+    st_mout_all++;
+    if (st_mout_n < 4096) {
+        st_mout_ms[st_mout_n] = st_ms;
+        st_mout[st_mout_n++] = pkt;
+    }
+    if (((pkt >> 8) & 0xFFu) == 0xF8u)
+        st_mclocks++;
+}
+/* the companion's files (fm1-base plat.h, 2.2): what app_file says of a file */
+enum { PLAT_FK_OTHER, PLAT_FK_PROJECT, PLAT_FK_PRESET, PLAT_FK_SAMPLE, PLAT_FK_BANK, PLAT_FK_PATTERN, PLAT_FK_SETTINGS,
+       PLAT_FK_TEXT, PLAT_FK_LOG };
+#define PLAT_FF_READ 1u
+#define PLAT_FF_WRITE 2u
+#define PLAT_FF_DELETE 4u
+#define PLAT_FF_PLAYING 8u
+typedef struct {
+    const char *name;
+    uint8_t kind, flags;
+    uint32_t size, room;
+} plat_file_info_t;
 static inline uint32_t plat_lock(void) { return 0; }
 static inline void plat_unlock(uint32_t f) { (void)f; }
 static inline const uint8_t *plat_data(uint32_t off) { return off >= 0x97000u && off < 0xE0000u ? st_flash + off : 0; }
@@ -85,6 +122,8 @@ static inline int plat_cpu2_run(void (*fn)(uint32_t), uint32_t arg)
 static inline int plat_cpu2_wait(void) { return 0; }
 extern int st_jack;                      /* plat_headphones: 1 headphones in, 0 nothing (the speaker), -1 not read yet */
 static inline int plat_headphones(void) { return st_jack; }
+extern int st_usb_rec;                   /* plat_usb_audio_rec: a computer records the USB audio */
+static inline int plat_usb_audio_rec(void) { return st_usb_rec; }
 static inline int plat_cpu2_gave_up(void) { return 0; }
 static inline uint32_t plat_cpu2_bad(void) { return 0; }
 static inline uint32_t plat_cpu2_stack(void) { return st_cpu2 ? 1024u : 0u; }

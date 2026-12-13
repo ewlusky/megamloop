@@ -1,8 +1,8 @@
 /* Runs one of app/tests' scripts (written for fm1-base's host simulator) against the stand-in platform of
  * test/stub, so a script can be tried, and its pictures looked at, without fm1-base: script_run SCRIPT OUTDIR.
- * It knows the commands those scripts use: wait, tap, press, release, key, tapkey, turn, master, expect (the app's
- * own names, peak_db_min, peak_db_max), peakreset, shot (written as .ppm), wav, wavstop, leds, reboot, and the
- * screen reader's listen, where, said, unsaid.
+ * It knows the commands those scripts use: wait, tap, press, release, key, tapkey, turn, midi, master, expect (the
+ * app's own names, peak_db_min, peak_db_max, midi_out, clocks_out), peakreset, shot (written as .ppm), wav, wavstop,
+ * leds, reboot, MIDI out's out, expect_out and expect_no_out, and the screen reader's listen, where, said, unsaid.
  * The real run is fm1-base's simulator on GitHub; this one is for writing the scripts. SPDX-License-Identifier: MIT */
 #include "stub/harness.h"
 
@@ -38,7 +38,9 @@ static int expect(const char *what, const char *val)
         printf("%s peak %.1f dBFS (%s %s)\n", bad ? "FAIL" : "  ok", db, what + 8, val);
         return bad;
     }
-    if (!app_expect(what, &got)) {
+    if (!strcmp(what, "midi_out") || !strcmp(what, "clocks_out"))   /* (fm1-base's simulator's own counts) */
+        got = (int)(what[0] == 'm' ? st_mout_all : st_mclocks);
+    else if (!app_expect(what, &got)) {
         printf("FAIL unknown expect %s\n", what);
         return 1;
     }
@@ -138,6 +140,7 @@ int main(int argc, char **argv)
             char *w[3] = { a, b, c }, *t;
             unsigned v[3] = { 0, 0, 0 };
             int o = (a[0] >= 'G' && a[0] <= 'Z') ? 1 : 0, j;   /* (USB, BLE, TRS: a port's name first) */
+            int port = !o || !strcmp(a, "USB") ? PORT_USB : !strcmp(a, "TRS") ? PORT_TRS : PORT_BLE;
             if (o) {
                 char d[64] = {0};
                 sscanf(line, "%*s %*s %*s %*s %63s", d);
@@ -145,9 +148,32 @@ int main(int argc, char **argv)
             }
             for (j = 0; j < 3; j++)
                 v[j] = (unsigned)strtoul(w[j], &t, 16);
-            if (st_midi_n < 32)
+            if (st_midi_n < 32) {
+                st_midi_port[st_midi_n] = port;
                 st_midi[st_midi_n++] = (v[0] >> 4) | v[0] << 8 | (v[1] & 0x7Fu) << 16 | (v[2] & 0x7Fu) << 24;
+            }
             run(2);
+        } else if (!strcmp(cmd, "out")) {          /* the MIDI sent since the last "out", the clock's not shown; then
+                                                      forgotten */
+            for (i = 0; i < st_mout_n; i++)
+                if ((st_mout[i] >> 8 & 0xFFu) != 0xF8u)
+                    printf("  out %02X %02X %02X\n", st_mout[i] >> 8 & 0xFFu, st_mout[i] >> 16 & 0xFFu, st_mout[i] >> 24);
+            st_mout_n = 0;
+        } else if (!strcmp(cmd, "expect_out") || !strcmp(cmd, "expect_no_out")) {   /* PORT ss dd dd: sent since the
+                                                      last "out" (USB: the only port out here), or not */
+            char d[64] = {0};
+            uint32_t want, sent = 0;
+            int j, no = cmd[7] == 'n';
+            sscanf(line, "%*s %*s %*s %*s %63s", d);
+            want = (uint32_t)strtoul(b, 0, 16) << 8 | (uint32_t)strtoul(c, 0, 16) << 16 | (uint32_t)strtoul(d, 0, 16) << 24;
+            for (j = 0; j < st_mout_n && strcmp(a, "USB") == 0; j++)
+                if (((st_mout[j] ^ want) & 0xFFFFFF00u) == 0)
+                    sent = 1;
+            if ((int)sent == no) {
+                printf("FAIL line %d: %s %s %s %s %s: %s\n", lineno, cmd, a, b, c, d, sent ? "sent" : "not sent");
+                fails++;
+            } else
+                printf("  ok %s %s %s %s -> %s\n", no ? "not out" : "out", b, c, d, a);
         } else if (!strcmp(cmd, "master")) {
             uint32_t m = (uint32_t)atoi(a);
             st_master = m * m >> 12;
