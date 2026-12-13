@@ -646,6 +646,12 @@ static void fa_speak(uint32_t now)
                 fa_ts(&t, " ");
             }
             fa_ts(&t, m);
+            if (FL.msg == FL_MSG_NEWBAND) {      /* (2.2) and what it brought, or that it waits for its bar line */
+                char wb[32];
+                fa_ts(&t, fl_seq_band_waits() ? ", FROM THE NEXT BAR" : ". ");
+                if (!fl_seq_band_waits())
+                    fa_ts(&t, fl_seq_band_what(wb));
+            }
             if (FL.msg == FL_MSG_TEMPO || FL.msg == FL_MSG_SOUND || FL.msg == FL_MSG_PROG || FL.msg == FL_MSG_FXSWAP ||
                 FL.msg == FL_MSG_STYLE || FL.msg == FL_MSG_SVAL || FL.msg == FL_MSG_INTEN)
                 ann_later(t.t, ANN_NOW, 250u, now);  /* (a knob being turned: the value it settles on) */
@@ -1000,6 +1006,8 @@ int app_expect(const char *what, int *got)
         *got = fl_seq_sec_src();
     else if (!strcmp(what, "fill"))
         *got = FL.fill;
+    else if (!strcmp(what, "bandwait"))              /* (2.2) a new band waits for the bar line */
+        *got = fl_seq_band_waits();
     else if (!strcmp(what, "clickon"))               /* the metronome sounds */
         *got = fl_seq_click_on();
     else if (!strcmp(what, "latency"))

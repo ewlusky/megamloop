@@ -104,6 +104,8 @@ samples built into the firmware (107 KB), so they play in the Playground and the
    in whole bars. Each tap after that adds a layer on or off.
 9. Hold **SHIFT** and turn **B** to the left: the band thins out, layer by layer, down to the kick. Turn it back to
    the right and it comes in again, the hats, the bass, the chords, the lead. That is **INTENSITY**.
+10. Hold **PLAY**: a whole new band comes in on the next bar line, with a fill up to it (HOUSE, DISCO, BOOM BAP,
+   SHUFFLE, TAIKO and thirteen more). Your loops go on. Hold **REC** and the band before is back.
 
 Or let the band play: turn **DATA** to pick a chord progression, press **K4 STYLE** on the drums and on the bass to
 give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
@@ -122,8 +124,9 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **A** · **B** | the part · its sound. **SHIFT + A**: the tempo |
 | **SHIFT + B** | **INTENSITY**: the band from the kick alone (left) up to all of it (right), in eight steps; the screen shows the step for a moment, and a small meter of eight beside the part's name while the band is thinned |
 | **DATA** | the chord progression |
-| **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back) |
-| **PLAY** · **STOP** | start from the top · stop |
+| **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back); after a new band, the band before |
+| **PLAY** · **STOP** | start from the top (PLAY tapped while the song plays stops it as it comes up) · stop |
+| **PLAY** held | **NEW BAND**: another beat, bass line, way of playing the chords, progression and kit at the next bar line, with a fill up to it (eighteen bands, each once before any comes again); a part with a loop of its own keeps playing it |
 | **F1 F2 F3** | sections **A**, **B**, **C**; the one waiting for the bar line blinks |
 | **K6** held + **F1 F2 F3** in turn | a chain: the sections in that order, repeats and all, round and round (K6 tapped lets it go) |
 | **F4** · **F5** · **F6** | a **FILL** into the same section · **MUTE** the chosen part · **HELP** |

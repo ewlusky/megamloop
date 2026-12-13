@@ -89,7 +89,10 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
 0. **PLAY** first, on a machine just switched on: the band plays at once (CHIP RUN on the drums, OCTAVES on the bass,
    the chords strummed over FORTRESS, Am G F G), and the keys play the LEAD over it. **REC** loops what you play over
    it. Each part's style goes with **ARP** held and **HOME** on that part; **HOME** held gives your last song back,
-   or a new, silent one. Press **REC** first instead and nothing plays but the count and what you play, as below.
+   or a new, silent one. **PLAY held** brings in another band at the next bar line, with a fill up to it (a beat, a
+   bass line, a way for the chords to play, the progression and the kit that go with them: eighteen bands, each once
+   before any comes again); **REC held** brings the one before back. Press **REC** first instead and nothing plays
+   but the count and what you play, as below.
 1. **SEL** chooses the DRUMS. The white keys are sixteen drums.
 2. **REC**. The metronome counts one bar: 4, 3, 2, 1 on the screen, PLAY blinking red. Play a beat on "one".
 3. **REC** again when the beat has come round. It does not have to be on time: the loop closes on the nearest bar
@@ -453,6 +456,39 @@ and the song keeps them.
 | CHORDS | BLOCK, STRUM, PICK, STAB, ARP, CHIP, SHAPES, EUCLID, PATTERN: how every chord is played, by hand, by a chords loop or by the progression; then the arps you kept (U1 to U8) |
 | LEAD | OFF, ARP, CHIP, TWINKLE, SHAPES, EUCLID, PATTERN: the lead's own arpeggiator; then the arps you kept |
 
+**NEW BAND (PLAY held).** Hold PLAY for 0.8 s and a whole new band comes in at the next bar line, with a fill up to
+it when the drums play: a beat, a bass line and a way for the chords to play, with the progression and the kit that
+go with them. There are eighteen, dealt as a deck is (each once before any comes again, never the one that plays),
+and the screen names the band, then its kit and progression ("NEW BAND: DISCO", "SONIC KIT, LUCKY"). A part with a
+loop of its own goes on playing it and the band does not double it: a drum loop keeps the beat it had (the new kit
+plays it), a bass loop the line, a chords loop its chords (no progression over them; the new way of playing plays
+them). The sounds of the bass, the chords and the lead, the key, the tempo, the lead's style and INTENSITY stay as
+they are. **REC held** then brings back the band there was before, kit and all (again: the new one), or, before the
+bar line, keeps the new one from coming ("THE BAND STAYS"); once a layer is recorded or a loop wiped, REC held is
+about that again. Stopped (or counting in before a recording), PLAY held brings it in at once. Since a hold is
+PLAY's second job, a tap of PLAY now stops the song as PLAY comes up; it still starts it as PLAY goes down.
+
+| Band | Beat | Bass | Chords | Progression | Kit |
+| --- | --- | --- | --- | --- | --- |
+| CASTLE (the first PLAY's) | CHIP RUN | OCTAVES | STRUM, FOLK | FORTRESS | CHIP KIT |
+| HOUSE | FOUR FLOOR | OFFBEAT | STAB, OFFBEAT | DORIAN VAMP | SYNTH KIT |
+| DISCO | DISCO | OCTAVES | STRUM, FUNK | LUCKY | SONIC KIT |
+| ROCK | BACKBEAT | EIGHTHS | STRUM, EIGHTHS | ROCK STEPS | GUNSTAR KIT |
+| BOOM BAP | BOOM BAP | PUSH | STAB, COMP | TWO FIVE | DUST KIT |
+| BREAKS | BREAK | APPROACH | ARP, UP | SAD FOUR | MOTAVIA KIT |
+| HALF TIME | HALF TIME | ROOTS | BLOCK | DRIFT | MICRO KIT |
+| SHUFFLE | SHUFFLE | WALK | STRUM, CHUCK | TWELVE BAR | SEGA KIT |
+| TRIBAL | TRIBAL | PEDAL | EUCLID | ANDALUSIA | TABLA KIT |
+| RUSH | RUSH | EIGHTHS | ARP, UP DOWN | BLUE BOMBER | MOTAVIA KIT |
+| GALLOP | GALLOP | GALLOP | STAB, GALLOP | CREEPER | METAL KIT |
+| NEW JACK | NEW JACK | PUSH | STAB, POP | RIGHT PLACE | RAGE KIT |
+| MARCH | MARCH | ROOTS | STAB, QUARTERS | VICTORY | CHIP KIT |
+| TAIKO | TAIKO | PEDAL | SHAPES | STARSHIP | SHINOBI KIT |
+| BOSS FIGHT | BOSS FIGHT | GALLOP | CHIP, UP | BOSS FIGHT | NINJA KIT |
+| BOSSA | BOSSA | PUSH | PICK, TRAVIS | CIRCLE | SEGA KIT |
+| ONE DROP | ONE DROP | CLIMB | STAB, OFFBEAT | MINOR FOUR | DUST KIT |
+| THUNDER | THUNDER | CHIP ARP | PATTERN | DESCENT | NINJA KIT |
+
 **The chords.** BLOCK is the chord as it comes, all notes at once, held. The others:
 
 - **STRUM**: strokes, as a guitarist's right hand makes them. K1 RHYTHM picks the strokes in a bar, K2 STROKE the
@@ -757,8 +793,9 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | LFO held |  | WIPE | wipe the chords' loop |
 | EDIT held |  | WIPE | wipe the lead's loop |
 | REC |  | REC | record on the chosen part, or stop recording; from a stop it counts one bar in first |
-| REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back |
-| PLAY |  | PLAY | start from the top, or stop |
+| REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back; after a NEW BAND: the band before it (one waiting for its bar line: it does not come) |
+| PLAY |  | PLAY | start from the top (as PLAY goes down), or stop (as it comes up) |
+| PLAY held |  | NEW BAND | a new band, all at once: a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them (eighteen, each once before any comes again). A part with a loop of its own keeps playing it, and the band does not double it. Playing: at the next bar line, with a fill up to it when the drums play; stopped, it starts the song with the band it had, and the new one comes in at the bar line |
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
 | SAVE held |  | EDIT | held: the note editor for the chosen part's loop (the next table) |
 | ARP |  | STYLE | the next way the chosen part plays: drum beats and bass lines by themselves; the chords held, strummed, picked, stabbed, arpeggiated or chip-arpeggiated; the lead's keys arpeggiated |
@@ -858,6 +895,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SAVE |  | DONE | close the editor |
 | HOME |  | DONE | close the editor |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The setup page (GLO)
@@ -873,6 +911,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | DICE | the DICE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The DICE page (GLO again)
@@ -889,6 +928,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | SPACE | the SPACE page (the next table) |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ### The SPACE page (GLO a third time)
@@ -905,6 +945,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | GLO |  | BACK | back to the main page |
 | HOME |  | BACK | back to the main page |
 | PLAY |  | PLAY | start from the top, or stop |
+| PLAY held |  | NEW BAND | a new band, as on the main page |
 | MASTER |  | VOLUME | the volume |
 
 ## The setup page (GLO)

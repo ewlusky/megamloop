@@ -541,7 +541,7 @@ static char *putn(char *d, int v)
 }
 static int msg_live(void)                /* (the band's word, once, stays long enough to read what to do) */
 {
-    return FL.msg && now - FL.msg_ms < (FL.msg == FL_MSG_BAND ? 4000u : 1100u);
+    return FL.msg && now - FL.msg_ms < (FL.msg == FL_MSG_BAND ? 4000u : FL.msg == FL_MSG_NEWBAND ? 3000u : 1100u);
 }
 
 static void draw_head(void)
@@ -1048,11 +1048,15 @@ static void draw_stage(void)
         text_mid(120, 8 - (beat_glow > 4 ? 3 : 0), buf, FL_COL_GOLD, 6);
     } else {
         const char *m = msg_live() ? fl_seq_msg_text(buf) : 0;
-        int nx = 5, ly = 5;
+        int nx = 5, ly = 5, nb = m && FL.msg == FL_MSG_NEWBAND;
         int more = m && FL.msg == FL_MSG_STYLE && !FL.style_page && FL_SE_ARPLIKE(fl_seq_style_engine(FL.msg_part));
-        /* a few words under it: a style's page is there to be found; what a move does */
+        char wb[32];
+        /* a few words under it: a style's page is there to be found; what a move does; the band's first PLAY: what to
+         * do with it, then (2.2) that PLAY held brings another; what a new band brought, or that it waits for its line */
         const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx)
-                        : m && FL.msg == FL_MSG_BAND ? "KEYS PLAY OVER IT, REC LOOPS IT" : 0;
+                        : m && FL.msg == FL_MSG_BAND ? (now - FL.msg_ms < 2000u ? "KEYS PLAY OVER IT, REC LOOPS IT"
+                                                                                : "HOLD PLAY: ANOTHER BAND")
+                        : nb ? (fl_seq_band_waits() ? "FROM THE NEXT BAR" : fl_seq_band_what(wb)) : 0;
         if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it,
                                             and what will not fit beside it goes under it) */
             int bw = text_w(FL.chord.name, text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3) + 14, bx = 150 - bw / 2;
@@ -1788,6 +1792,8 @@ static uint32_t sum_of(int band)
             const char *m = fl_seq_msg_text(buf);
             while (*m)
                 h = mix(h, (uint8_t)*m++);
+            h = mix(h, FL.msg == FL_MSG_BAND && now - FL.msg_ms >= 2000u);     /* (its second words) */
+            h = mix(h, (uint32_t)fl_seq_band_waits());                        /* (2.2: a new band waits, then is in) */
         }
         for (p = 0; p < FL_NPART; p++) {
             h = mix(h, look[p].st); h = mix(h, look[p].jump); h = mix(h, look[p].mood); h = mix(h, (uint32_t)look[p].dx);
