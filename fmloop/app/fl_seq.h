@@ -210,6 +210,11 @@ void fl_seq_latency(int ms);            /* key to ear on this machine, 0..40 ms 
 void fl_seq_say(int msg);               /* a word on the screen for a moment (FL_MSG_*): the app's own, as FL_MSG_SAVED */
 /* n stereo frames (a multiple of 32), interleaved, 24-bit; gain 0..1; now_ms: the clock the presses were stamped with */
 void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms);
+/* (FM-1 2.2, MIDI out) called after each 32 frames fl_seq_render made, with where they begin in its n (0: none). It
+ * reads the engine's voices and drums as they were heard, and the clock below; it changes nothing of the player's */
+extern void (*fl_seq_chunk)(uint32_t off);
+int32_t fl_seq_free_tick(void);         /* a clock that never stops (ticks, FL_PPQ a beat, wraps at 2^30): the tempo's */
+unsigned fl_seq_starts(void);           /* counts each start of the song from its top (a count-in's too) */
 
 /* for the picture and the tests */
 int fl_seq_stage(int part);             /* 0 an egg (no loop), 1..3 as layers are added */

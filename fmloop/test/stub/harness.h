@@ -20,7 +20,11 @@ uint32_t st_cpu_pct, st_t24;
 int st_cpu2 = 1;
 int st_jack;
 uint32_t st_midi[32];
+int st_midi_port[32];
 int st_midi_n;
+uint32_t st_mroom = 64u, st_mlink = 1u, st_mout[4096], st_mout_ms[4096];
+int st_mout_n;
+long st_mout_all, st_mclocks;
 
 #include "../../app/app.h"
 #include "../../app/app.c"

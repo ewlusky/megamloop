@@ -2107,10 +2107,12 @@ static void band(int32_t t0, int32_t dt)
 }
 
 /* ------------------------------------------------------------- the clock --- */
+static unsigned starts;                  /* (2.2) each start from the top: MIDI out's START */
 static void start_reset(void)
 {
     int p, i;
     clk_acc = 0;
+    starts++;
     for (p = 0; p < FL_NPART; p++) {
         for (i = 0; i < FL.tr[p].n; i++) /* (a note heard ahead of a playhead that stopped before it: not silent the
                                             next time round) */
@@ -4504,11 +4506,16 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
         }
         step();
         fl_eng_render(lr + 2u * off, CH, gain);
+        if (fl_seq_chunk)
+            fl_seq_chunk(off);
     }
     if (off < n)
         fl_eng_render(lr + 2u * off, n - off, gain);
     lights();
 }
+void (*fl_seq_chunk)(uint32_t off);
+int32_t fl_seq_free_tick(void) { return free_tick; }
+unsigned fl_seq_starts(void) { return starts; }
 
 /* ------------------------------------------------------------ for the view --- */
 int fl_seq_has_loops(void)

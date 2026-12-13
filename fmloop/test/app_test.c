@@ -71,6 +71,16 @@ static void make_loop(void)
         ms1();
 }
 
+static int held_voices(void)             /* the synth's voices a note holds (not those ringing out) */
+{
+    int i, n = 0, p, k;
+    uint32_t id;
+    float v;
+    for (i = 0; i < fl_eng_nvoice(); i++)
+        n += fl_eng_voice(i, &p, &k, &id, &v);
+    return n;
+}
+
 int main(void)
 {
     uint32_t seq0;
@@ -488,6 +498,146 @@ int main(void)
             printf("    %s", st_said);
         st_ann_on = 0;
         run(100);
+    }
+
+    printf("MIDI out (2.2): the band as heard, on its channels, the clock, START and STOP, every note let go\n");
+    {
+        static int8_t on[16][128];
+        int i, starts = 0, stops = 0, clocks = 0, bad = 0, hung = 0, gap_min = 99, gap_max = 0, last = -1, ch_seen = 0;
+        int kicks = 0, kick_off_grid = 0, since = -1, echo_voices, key_voices;
+        restart();
+        run(100);
+        st_mout_n = 0;
+        run(2000);                       /* stopped: the clock goes on, at 120, 48 ticks a second */
+        for (i = 0; i < st_mout_n; i++)
+            clocks += (st_mout[i] >> 8 & 0xFFu) == 0xF8u;
+        ok(clocks >= 94 && clocks <= 98, "stopped: the clock at the tempo", clocks, 96);
+        ok(st_mout_n == clocks, "and nothing else", st_mout_n, clocks);
+        st_mout_n = 0;
+        tap(B_PLAY);
+        run(8000 - 120);                 /* four bars */
+        tap(B_PLAY);
+        run(600);
+        memset(on, 0, sizeof on);
+        for (i = 0, clocks = 0; i < st_mout_n; i++) {
+            uint32_t m = st_mout[i], st = m >> 8 & 0xFFu, n = m >> 16 & 0x7Fu, v = m >> 24;
+            if (st == 0xF8u) {
+                int t = (int)st_mout_ms[i];
+                if (last >= 0 && starts && !stops) {
+                    gap_min = t - last < gap_min ? t - last : gap_min;
+                    gap_max = t - last > gap_max ? t - last : gap_max;
+                }
+                last = t;
+                clocks++;
+                if (since >= 0)
+                    since++;
+            } else if (st == 0xFAu) {
+                starts++;
+                since = 0;
+                last = -1;               /* (from its START: the free clock's tick before it may be close) */
+                ok(i + 1 < st_mout_n && (st_mout[i + 1] >> 8 & 0xFFu) == 0xF8u && st_mout_ms[i + 1] == st_mout_ms[i],
+                   "START, and the clock's tick on the one with it", i, 0);
+            } else if (st == 0xFCu)
+                stops++;
+            else if ((st & 0xF0u) == 0x90u && v) {
+                ch_seen |= 1 << (st & 15u);
+                if (on[st & 15u][n])
+                    bad++;               /* (on twice without an off between) */
+                on[st & 15u][n] = 1;
+                if (st == 0x99u && n == 36u) {
+                    kicks++;
+                    kick_off_grid += since < 1 || (since - 1) % 24 != 0;   /* (on a beat: the tick on the one is 1) */
+                }
+            } else if ((st & 0xF0u) == 0x80u) {
+                if (!on[st & 15u][n])
+                    bad++;               /* (an off for a note not on) */
+                on[st & 15u][n] = 0;
+            } else
+                bad++;
+        }
+        for (i = 0; i < 16 * 128; i++)
+            hung += on[i >> 7][i & 127];
+        ok(starts == 1 && stops == 1, "one START, one STOP", starts * 10 + stops, 11);
+        ok(ch_seen == (1 << 9 | 1 << 1 | 1 << 2), "the drums on 10, the bass on 2, the chords on 3", ch_seen, 1 << 9 | 1 << 1 | 1 << 2);
+        ok(kicks >= 4 && !kick_off_grid, "each kick on a beat of the clock", kick_off_grid, 0);
+        ok(gap_min >= 19 && gap_max <= 22, "the clock's ticks 20.8 ms apart, to a millisecond (not in a block's bursts)",
+           gap_max * 100 + gap_min, 2119);
+        ok(!bad && !hung, "every note on let go once, nothing else", bad * 1000 + hung, 0);
+        ok(fa_mo_owe == 0, "the computer holds nothing", (long)fa_mo_owe, 0);
+        printf("    (%d messages, %d clock ticks, %d kicks, ticks %d to %d ms apart)\n", st_mout_n, clocks, kicks, gap_min, gap_max);
+
+        st_mout_n = 0;                   /* a key played by hand: the lead, on 4 */
+        key(14, 300);
+        run(200);
+        for (i = 0, ch_seen = 0; i < st_mout_n; i++)
+            if ((st_mout[i] >> 8 & 0xF0u) == 0x90u)
+                ch_seen |= 1 << (st_mout[i] >> 8 & 15u);
+        ok(ch_seen == 1 << 3, "a key: the lead, on 4", ch_seen, 1 << 3);
+        ok(fa_mo_owe == 0, "let go", (long)fa_mo_owe, 0);
+        run(3000);                       /* (all of it rung out) */
+
+        st_midi_port[0] = PORT_USB;      /* the band's own notes coming back from a DAW: not the keys */
+        st_midi[0] = 0x09u | 0x92u << 8 | 60u << 16 | 100u << 24;
+        st_midi_n = 1;
+        run(200);
+        echo_voices = held_voices();
+        st_midi_port[0] = PORT_USB;
+        st_midi[0] = 0x08u | 0x82u << 8 | 60u << 16;
+        st_midi_n = 1;
+        run(300);
+        st_midi_port[0] = PORT_USB;      /* a keyboard on 1: the keys */
+        st_midi[0] = 0x09u | 0x90u << 8 | 60u << 16 | 100u << 24;
+        st_midi_n = 1;
+        run(200);
+        key_voices = held_voices();
+        st_midi_port[0] = PORT_USB;
+        st_midi[0] = 0x08u | 0x80u << 8 | 60u << 16;
+        st_midi_n = 1;
+        run(400);
+        ok(echo_voices == 0 && key_voices >= 1, "a note on 3 from the computer is MIDI out's echo; on 1, a key",
+           echo_voices * 10 + key_voices, 1);
+
+        st_mroom = 0;                    /* no computer: nothing read, nothing sent */
+        st_mout_n = 0;
+        tap(B_PLAY);
+        run(2000);
+        ok(st_mout_n == 0 && fa_mo_owe == 0, "no computer: nothing", st_mout_n, 0);
+        st_mroom = 64;                   /* one comes, the song under way: its notes from now, no START */
+        st_mlink++;
+        run(2000);
+        for (i = 0, starts = 0, clocks = 0, ch_seen = 0; i < st_mout_n; i++) {
+            uint32_t st = st_mout[i] >> 8 & 0xFFu;
+            starts += st == 0xFAu;
+            clocks += st == 0xF8u;
+            if ((st & 0xF0u) == 0x90u)
+                ch_seen |= 1 << (st & 15u);
+        }
+        ok(!starts && clocks >= 94 && ch_seen == (1 << 9 | 1 << 1 | 1 << 2), "a computer mid-song: the clock and the notes, no START",
+           starts * 1000 + clocks, 96);
+        tap(B_PLAY);
+        run(600);
+        ok(fa_mo_owe == 0, "stopped: all let go", (long)fa_mo_owe, 0);
+        st_mroom = 3;                    /* the queue nearly full: a note on only with room for the offs owed */
+        st_mout_n = 0;
+        tap(B_PLAY);
+        run(3000);
+        tap(B_PLAY);
+        run(600);
+        memset(on, 0, sizeof on);
+        for (i = 0, bad = 0, hung = 0; i < st_mout_n; i++) {
+            uint32_t m = st_mout[i], st = m >> 8 & 0xFFu, n = m >> 16 & 0x7Fu;
+            if ((st & 0xF0u) == 0x90u) {
+                bad += on[st & 15u][n];
+                on[st & 15u][n] = 1;
+            } else if ((st & 0xF0u) == 0x80u) {
+                bad += !on[st & 15u][n];
+                on[st & 15u][n] = 0;
+            }
+        }
+        for (i = 0; i < 16 * 128; i++)
+            hung += on[i >> 7][i & 127];
+        ok(!bad && !hung && fa_mo_owe == 0, "little room: fewer notes, none left on", bad * 1000 + hung, 0);
+        st_mroom = 64;
     }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
