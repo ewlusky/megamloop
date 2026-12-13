@@ -19,6 +19,7 @@ struct st_later_s st_later;
 uint32_t st_cpu_pct, st_t24;
 int st_cpu2 = 1;
 int st_jack;
+int st_usb_rec;
 uint32_t st_midi[32];
 int st_midi_port[32];
 int st_midi_n;
@@ -35,6 +36,7 @@ static long frames;
 static uint32_t st_master = 4096;
 static float st_peak;                   /* the loudest sample since it was last set to 0 */
 static FILE *st_wav;
+static void (*st_block)(const int32_t *lr, uint32_t n);   /* (a test's) each block as it is made */
 
 static void ms1(void)
 {
@@ -44,6 +46,8 @@ static void ms1(void)
     app_tick();
     while (samples < st_ms * 44.1) {
         app_render(out, APP_BLOCK, st_master);
+        if (st_block)
+            st_block(out, APP_BLOCK);
         for (k = 0; k < 2u * APP_BLOCK; k++) {
             float v = (float)fabs((double)out[k] / 8388608.0);
             int16_t w = (int16_t)(out[k] >> 8);

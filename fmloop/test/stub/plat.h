@@ -110,6 +110,8 @@ static inline int plat_cpu2_run(void (*fn)(uint32_t), uint32_t arg)
 static inline int plat_cpu2_wait(void) { return 0; }
 extern int st_jack;                      /* plat_headphones: 1 headphones in, 0 nothing (the speaker), -1 not read yet */
 static inline int plat_headphones(void) { return st_jack; }
+extern int st_usb_rec;                   /* plat_usb_audio_rec: a computer records the USB audio */
+static inline int plat_usb_audio_rec(void) { return st_usb_rec; }
 static inline int plat_cpu2_gave_up(void) { return 0; }
 static inline uint32_t plat_cpu2_bad(void) { return 0; }
 static inline uint32_t plat_cpu2_stack(void) { return st_cpu2 ? 1024u : 0u; }

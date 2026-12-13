@@ -71,6 +71,31 @@ static void make_loop(void)
         ms1();
 }
 
+static double sp_lo, sp_all, sp_side; /* the speaker's voice: energy under ~150 Hz, all of it, left minus right */
+static float sp_lp[3];
+static long sp_n;
+static void sp_block(const int32_t *lr, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        float l = (float)lr[2u * i] * (1.0f / 8388000.0f), r = (float)lr[2u * i + 1u] * (1.0f / 8388000.0f);
+        sp_lp[0] += 0.0211f * (l - sp_lp[0]);    /* (three one-pole low-passes at 150 Hz: 18 dB an octave) */
+        sp_lp[1] += 0.0211f * (sp_lp[0] - sp_lp[1]);
+        sp_lp[2] += 0.0211f * (sp_lp[1] - sp_lp[2]);
+        sp_lo += (double)sp_lp[2] * sp_lp[2];
+        sp_all += (double)l * l;
+        sp_side += (double)(l - r) * (l - r);
+        sp_n++;
+    }
+}
+static void sp_measure(uint32_t ms)
+{
+    sp_lo = sp_all = sp_side = 0.0;
+    sp_n = 0;
+    st_block = sp_block;
+    run(ms);
+    st_block = 0;
+}
 static int held_voices(void)             /* the synth's voices a note holds (not those ringing out) */
 {
     int i, n = 0, p, k;
@@ -638,6 +663,50 @@ int main(void)
             hung += on[i >> 7][i & 127];
         ok(!bad && !hung && fa_mo_owe == 0, "little room: fewer notes, none left on", bad * 1000 + hung, 0);
         st_mroom = 64;
+    }
+
+    printf("the speaker's voice (2.2): the jack empty, the sound under 270 Hz out, limited only where MASTER would clip;\n"
+           "headphones and a USB recording as 2.1 made them\n");
+    {
+        double lo_hp, all_hp, lo_sp, all_sp;
+        uint32_t m = st_master;
+        restart();
+        st_jack = 1;
+        run(100);
+        st_master = 4096;
+        tap(B_PLAY);
+        run(1000);
+        sp_measure(4000);
+        lo_hp = sp_lo;
+        all_hp = sp_all;
+        ok(!fa_spv_on, "headphones: no voice (the render as 2.1 made it)", fa_spv_on, 0);
+        st_jack = 0;
+        run(300);
+        ok(fa_spv_on && fa_vmix > 0.99f, "the jack empty: the voice", (long)(fa_vmix * 100), 100);
+        st_peak = 0.0f;
+        sp_measure(4000);
+        lo_sp = sp_lo;
+        all_sp = sp_all;
+        printf("    (under 150 Hz: %.1f%% of it in headphones, %.1f%% on the speaker; the whole %.1f dB; peak %.3f)\n",
+               100.0 * lo_hp / all_hp, 100.0 * lo_sp / all_sp, 10.0 * log10(all_sp / all_hp), (double)st_peak);
+        ok(lo_sp / all_sp < 0.25 * lo_hp / all_hp, "the bass the speaker cannot play taken out", (long)(1000 * lo_sp / all_sp),
+           (long)(250 * lo_hp / all_hp));
+        ok(st_peak <= 0.891f * 8388000.0f / 8388608.0f, "full MASTER: no sample over -1 dB (the limiter)", (long)(st_peak * 1000),
+           891);
+        ok(sp_side < 1e-6 * sp_all, "one channel's sound on both (the speaker plays the left)", (long)(1e9 * sp_side / sp_all), 0);
+        st_usb_rec = 1;                  /* a computer records: the sound as it is */
+        run(300);
+        ok(!fa_spv_on, "a USB recording: no voice", fa_spv_on, 0);
+        st_usb_rec = 0;
+        st_master = 1024;                /* a quarter: the voice's +7 dB, nothing limited */
+        run(300);
+        st_peak = 0.0f;
+        sp_measure(4000);
+        ok(fa_spv_on && st_peak > 0.891f * 0.25f, "at a quarter: louder than the mix's own peak there, not limited to it",
+           (long)(st_peak * 1000), 223);
+        tap(B_PLAY);
+        st_master = m;
+        st_jack = 0;
     }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
