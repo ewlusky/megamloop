@@ -679,10 +679,10 @@ int main(void)
         sp_measure(4000);
         lo_hp = sp_lo;
         all_hp = sp_all;
-        ok(!fa_spv_on, "headphones: no voice (the render as 2.1 made it)", fa_spv_on, 0);
+        ok(!fl_spk_on(), "headphones: no voice (the render as 2.1 made it)", fl_spk_on(), 0);
         st_jack = 0;
         run(300);
-        ok(fa_spv_on && fa_vmix > 0.99f, "the jack empty: the voice", (long)(fa_vmix * 100), 100);
+        ok(fl_spk_on() && fl_spk_mix() == 1.0f, "the jack empty: the voice, all of it (one pass a block)", (long)(fl_spk_mix() * 100), 100);
         st_peak = 0.0f;
         sp_measure(4000);
         lo_sp = sp_lo;
@@ -696,13 +696,13 @@ int main(void)
         ok(sp_side < 1e-6 * sp_all, "one channel's sound on both (the speaker plays the left)", (long)(1e9 * sp_side / sp_all), 0);
         st_usb_rec = 1;                  /* a computer records: the sound as it is */
         run(300);
-        ok(!fa_spv_on, "a USB recording: no voice", fa_spv_on, 0);
+        ok(!fl_spk_on(), "a USB recording: no voice", fl_spk_on(), 0);
         st_usb_rec = 0;
         st_master = 1024;                /* a quarter: the voice's +7 dB, nothing limited */
         run(300);
         st_peak = 0.0f;
         sp_measure(4000);
-        ok(fa_spv_on && st_peak > 0.891f * 0.25f, "at a quarter: louder than the mix's own peak there, not limited to it",
+        ok(fl_spk_on() && st_peak > 0.891f * 0.25f, "at a quarter: louder than the mix's own peak there, not limited to it",
            (long)(st_peak * 1000), 223);
         tap(B_PLAY);
         st_master = m;

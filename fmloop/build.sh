@@ -11,13 +11,13 @@
 #   fmloop/build.sh [package]   prepare, then the FM-1 package: fmloop/out/fmloop-fm1-<version>.fwsc. It needs
 #                               JieLi's toolchain (Linux x86-64): fm1-base's tools/setup_toolchain.sh fetches it, pinned
 #                               by hash; .github/workflows/fmloop-build.yml does all of it on GitHub
-# FMLOOP_FM1_VERSION sets the release's version (X.Y). A release needs fmloop/docs/screen.png (the hubs' card);
+# FMLOOP_FM1_VERSION sets the release's version (X.Y or X.Y.Z). A release needs fmloop/docs/screen.png (the hubs' card);
 # without it the build is a development build (identity FM-1_95200).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=a62027dd80f663e1bec8e22662c8343872d76cb8
 BSP_PIN=135fe4ba3ae1c7988a0c95e41eda4cf22d556844
-VERSION="${FMLOOP_FM1_VERSION:-2.2}"
+VERSION="${FMLOOP_FM1_VERSION:-2.2.1}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -65,9 +65,9 @@ check)
     "${PYTHON:-python3}" tools/gen_art.py > /dev/null
     cmp app/fl_art.h "$T/fl_art.h.was" || { echo "fmloop/build.sh: app/fl_art.h is not what tools/gen_art.py makes" >&2; exit 1; }
     echo "== nothing of the C library but memset and memcpy (the FM-1's firmware has no more)"
-    "${PYTHON:-python3}" tools/device_calls.py app/app.c app/fl_seq.c app/fl_engine.c app/fl_music.c app/fl_view.c
+    "${PYTHON:-python3}" tools/device_calls.py app/app.c app/fl_seq.c app/fl_engine.c app/fl_music.c app/fl_view.c app/fl_spk.c
     echo "== nothing but single-precision floats, and nothing unused"
-    for f in fl_engine fl_seq fl_music fl_view; do
+    for f in fl_engine fl_seq fl_music fl_view fl_spk; do
         $CC $W -O2 -Wdouble-promotion -Wfloat-conversion -Werror -c app/$f.c -o "$T/$f.o"
     done
     echo "== the sound"
@@ -94,16 +94,16 @@ check)
     $CC $W -Wno-format -DFL_DEBUG -O1 -g -fsanitize=address,undefined -o "$T/qa_test" test/qa_test.c $SRC -lm
     "$T/qa_test"
     echo "== the app against a stand-in FM-1"
-    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c $SRC -lm
+    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
     "$T/app_test"
     echo "== the app, played adversarially (test/qa_app_test.c)"
-    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c $SRC -lm
+    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
     "$T/qa_app_test"
     echo "== the picture, through a played session"
     $CC $W -O1 -g -fsanitize=address,undefined -o "$T/view_shot" test/view_shot.c app/fl_view.c $SRC -lm
     "$T/view_shot" "$T/shots" | tail -1
     echo "== the simulator's scripts against the stand-in FM-1"
-    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/script_run" test/script_run.c app/fl_view.c $SRC -lm
+    $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/script_run" test/script_run.c app/fl_view.c app/fl_spk.c $SRC -lm
     for t in app/tests/*.txt; do
         n=$(basename "$t" .txt)
         mkdir -p "$T/$n"
