@@ -13,85 +13,8 @@ the VIBE FM SDK: the same player, sounds and picture, compiled from the same fil
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
 [VIBE FM Playground](https://play.thefirmwarehub.com/). There is no VIBE Box to try it on yet.
 
-**New in 2.9.0: a new band on PLAY held** (FMLOOP 2.2's, see [its changes](../README.md#changes-in-22-a-new-band-midi-out-the-speaker-the-song-on-the-computer)).
-Hold PLAY (Space) and a whole new band comes in at the next bar line, with a fill up to it: a beat, a bass line and a
-way for the chords to play, with the progression and the kit that go with them. Eighteen of them (CASTLE, HOUSE,
-DISCO, ROCK, BOOM BAP, BREAKS, HALF TIME, SHUFFLE, TRIBAL, RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA,
-ONE DROP, THUNDER), each once before any comes again. A part with a loop of its own keeps it. REC held brings the
-band before back. PLAY tapped while the song plays stops it as PLAY comes up. Everything else is 2.8.0's, sample for
-sample.
-
-**New in 2.8.0: the rear jacks.** **CV OUT** and **GATE OUT** play a modular synth from the band: the bass as it
-opens, or the lead, or a trigger on every kick (the `cv_out` parameter, on the Editor's REAR card). The pitch is 1 V
-an octave, 0 V at C1, and the gate drops for a moment between two notes, so the modular's envelope starts again.
-**CLK IN** leads the tempo: a modular's clock in sixteenths, or quarter notes tapped on a button. With pulses coming
-in, PLAY waits for the next one, so the song starts in time, and the bars stay on the pulses the way they stay on a
-DAW's beats. When the pulses stop, the song plays on at their tempo. See [A modular](#a-modular-cv-gate-and-clk-in)
-below. What FMLOOP plays is 2.7.0's, sample for sample.
-
-**New in 2.7.0** (FMLOOP 2.0's sound, see [its changes](../README.md#changes-in-20-two-cores-stereo-kits)): stereo.
-Every part and every drum has its place (the bass, the kick and the snare in the middle, the chords a little left,
-the lead a little right, the hats right, the shaker left, the toms across) and the echo's repeats go from side to
-side; left and right added up are the mono mix as it was, so a speaker that adds them hears 2.6.0's balance. The thirteen drum kits are
-as loud as one another (they were 9 LU apart; CHIP KIT is unchanged), FOUR BIT no longer buzzes in its top octaves,
-and a silent FMLOOP costs the host less.
-
-**New in 2.6.0: INTENSITY.** One control builds the band up from the kick alone and takes it down again while it
-plays: **SHIFT + B**, an expression pedal, the strip under the pads on the stage, or the DAW (the `intensity`
-parameter, on the SONG card). Eight steps: KICK, then the SNARE, the HATS, the BASS on the beat, the whole BASSLINE,
-the CHORDS, the LEAD, and ALL (the toms, open hat, crash, percussion and soft hits too). It thins what the loops and
-the band play, never what you play on the keys, a fill or a roll, so you can drop the band to a kick and solo over
-it, then bring it back a layer at a time. See [INTENSITY](#intensity) below. At ALL, where it starts, FMLOOP plays as
-2.5.1 did.
-
-**New in 2.5.1** (released 10 December 2026) changes no sound: what it plays is 2.5.0's, sample for sample. In a DAW whose bar is 5,
-7 or 9 eighths long while FMLOOP's METER is another, the song no longer skips half a beat at each of the DAW's bar
-lines: FMLOOP stays on the DAW's beats, as "In a DAW" below says. And a host at a sample rate under 5.6 kHz (none is
-known) no longer stops the audio.
-
-**New in 2.4.0** (FMLOOP 1.8's, see [its changes](../README.md#changes-in-18-strums-and-arpeggios)): the chords
-strum like a guitarist (downstrokes, upstrokes, scratches, in twelve rhythms and six feels), pick, stab, or run
-through an arpeggiator (twelve orders, eight rates, one to four octaves) or a console's frame-fast CHIP arpeggio; the
-lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style page: **A** picks the style,
-**encoders 1 to 4** its four values, **RETURN** turns it off. See
-[the band and the styles](../README.md#the-band-and-the-styles-arp).
-
-**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): the first
-PLAY of a first open plays the band (drums, bass, chords on a progression) and the keys play the lead over it; the
-stage has PLAY, REC and STOP and keys you can play; new styles for the chords and the lead, SHAPES (eleven figures
-that build, wait and resolve over a phrase), EUCLID and PATTERN, with FEEL and ECHO rows (**K4 held**, then **B**);
-your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by every song, kept in `bank.fl`); ten more
-scales, four more progressions, two more bass lines; KEYS = CHORD with eleven black-key moves; and **K2** a third
-time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
-and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, eight new drum kits
-(TABLA, METAL, and SONIC, RAGE, GUNSTAR, SHINOBI, NINJA and MOTAVIA, which play the Mega Drive games' own drum
-samples), nine new beats with their own turns. In a DAW, 47 parameters to automate and map on eleven Editor cards (each
-part's level and mute, the section, each part's sound and knobs, the SPACE page), and the band as MIDI out, a channel
-each part, with the clock (see "In a DAW"). Unlike the FM-1, the VIBE edition opens the song it had: a DAW
-project expects to come back as it was saved. See [the SPACE
-page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
-styles](../README.md#the-band-and-the-styles-arp).
-
-**New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
-improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
-part improvises on its own loop: your own notes, in your own order, at the loop's own times, with the loop as you
-played it coming back every so often (**A** chooses ROLL, HOLD or RETURN, **B** changes it; **RETURN** held two
-seconds: everything as played). Two new progressions at the end of the list, WANDER and WANDER FAR, walk a new way
-each time round and always come home. See [the DICE page](../README.md#the-dice-page-glo-again-the-band-improvises).
-
-**New in 2.2.0** (FMLOOP 1.6's, see [its changes](../README.md#changes-in-16-the-second-playtest)): a lead that sings
-like the PO-128's (VIB WAIT on encoder 1) with six ways to slide, thirty Mega Drive FM sounds from real game patches
-on a four-operator voice, a louder bass, sounds that keep their knobs, sections chained in an order with repeats
-(hold K6 and tap F1 to F3 in turn), the four levels on the setup page's encoders, a creature for every sound, a
-picture for every effect, and a hat party (off on the setup page).
-
-**New in 2.1.0** (FMLOOP 1.5's, see [its changes](../README.md#changes-in-15-the-first-playtest)): every sound has
-four knobs of its own, new Mega Drive FM sounds and a SEGA KIT, eleven chord changes on the black keys, a note editor
-(K1 held), a LOOP length on the setup page, progressions of up to eight chords, creatures that show their knobs and
-earn hats, and a scene for each section.
-
-*Built with the VIBE FM SDK.* All sounds are made by the firmware, except the drums of the six sampled kits: 8-bit
-samples built into the firmware (107 KB), so they play in the Playground and the plugin with nothing to load.
+**New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line (eighteen of them); REC held
+brings the band before back. What changed in every version is in [Version history](#version-history) at the end.
 
 ## The first minute
 
@@ -117,6 +40,27 @@ samples built into the firmware (107 KB), so they play in the Playground and the
 
 Or let the band play: turn **DATA** to pick a chord progression, press **K4 STYLE** on the drums and on the bass to
 give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
+
+## What FMLOOP does with the VIBE
+
+| On the VIBE | In FMLOOP |
+|---|---|
+| The keys | the chosen part: sixteen drums, chords that fit, or the lead on the notes of the chord sounding now |
+| Sixteen pads | pads 1 to 4 choose the four parts (again: mute); pads 5 to 16 throw effects at the whole band, several at once, lit while held and when locked |
+| Seven encoders: 1 to 4, A, B and DATA | the sound's four values, the part, its sound and the chord progression; SHIFT + B is INTENSITY |
+| The audio input (IN 1) | the TAPE: a fifth part that loops a guitar or a voice in whole bars, through the band's echo, room and effects |
+| The 480 × 320 touch screen | FMLOOP's own picture beside the VIBE's: the creatures, the loop lanes, the chords to come; tap a creature to choose it, drag a value |
+| The stage (Playground, plugin) | the picture three times as large, the transport, the TAPE, the pads, INTENSITY's eight steps and two octaves of keys |
+| A pedal | switch: REC (tap to loop, hold to take back); expression: INTENSITY |
+| MIDI in | notes play the chosen part |
+| MIDI out | the band as it is heard: drums on channel 10, bass on 2, chords on 3, the lead on 4; the clock, START and STOP |
+| The DAW and the Editor | 49 parameters on twelve cards (mix, sounds, space, INTENSITY, CV out), with the SDK's mixer ids, so a mixer controller works the parts |
+| The DAW or a MIDI clock | the tempo, start, stop and bar lines follow it |
+| CV OUT, GATE OUT | the bass, the lead or the kicks to a modular, 1 V an octave |
+| CLK IN | a modular's clock or taps lead the tempo; PLAY waits for the next pulse |
+| VIBE FM Link | an FM-1 shows FMLOOP's picture on its own screen and names its knobs after the part's values |
+| Any sample rate | the engine makes 44.1 kHz and a windowed sinc brings it to the host's rate (checked at 44.1, 48, 96 and 192 kHz) |
+| HOME | the controls on the screen |
 
 ## Controls
 
@@ -346,6 +290,90 @@ What was checked for 2.0.0:
   and 14.524 s (a four-second loop, minus the latency taken off), and two layers land the same way, to the sample.
 - The live Playground: it loads with no errors, the band plays, the sections change on the bar line, and the audio
   runs without gaps.
+
+## Version history
+
+Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.9.0: a new band on PLAY held** (FMLOOP 2.2's, see [its changes](../README.md#changes-in-22-a-new-band-midi-out-the-speaker-the-song-on-the-computer)).
+Hold PLAY (Space) and a whole new band comes in at the next bar line, with a fill up to it: a beat, a bass line and a
+way for the chords to play, with the progression and the kit that go with them. Eighteen of them (CASTLE, HOUSE,
+DISCO, ROCK, BOOM BAP, BREAKS, HALF TIME, SHUFFLE, TRIBAL, RUSH, GALLOP, NEW JACK, MARCH, TAIKO, BOSS FIGHT, BOSSA,
+ONE DROP, THUNDER), each once before any comes again. A part with a loop of its own keeps it. REC held brings the
+band before back. PLAY tapped while the song plays stops it as PLAY comes up. Everything else is 2.8.0's, sample for
+sample.
+
+**New in 2.8.0: the rear jacks.** **CV OUT** and **GATE OUT** play a modular synth from the band: the bass as it
+opens, or the lead, or a trigger on every kick (the `cv_out` parameter, on the Editor's REAR card). The pitch is 1 V
+an octave, 0 V at C1, and the gate drops for a moment between two notes, so the modular's envelope starts again.
+**CLK IN** leads the tempo: a modular's clock in sixteenths, or quarter notes tapped on a button. With pulses coming
+in, PLAY waits for the next one, so the song starts in time, and the bars stay on the pulses the way they stay on a
+DAW's beats. When the pulses stop, the song plays on at their tempo. See [A modular](#a-modular-cv-gate-and-clk-in)
+below. What FMLOOP plays is 2.7.0's, sample for sample.
+
+**New in 2.7.0** (FMLOOP 2.0's sound, see [its changes](../README.md#changes-in-20-two-cores-stereo-kits)): stereo.
+Every part and every drum has its place (the bass, the kick and the snare in the middle, the chords a little left,
+the lead a little right, the hats right, the shaker left, the toms across) and the echo's repeats go from side to
+side; left and right added up are the mono mix as it was, so a speaker that adds them hears 2.6.0's balance. The thirteen drum kits are
+as loud as one another (they were 9 LU apart; CHIP KIT is unchanged), FOUR BIT no longer buzzes in its top octaves,
+and a silent FMLOOP costs the host less.
+
+**New in 2.6.0: INTENSITY.** One control builds the band up from the kick alone and takes it down again while it
+plays: **SHIFT + B**, an expression pedal, the strip under the pads on the stage, or the DAW (the `intensity`
+parameter, on the SONG card). Eight steps: KICK, then the SNARE, the HATS, the BASS on the beat, the whole BASSLINE,
+the CHORDS, the LEAD, and ALL (the toms, open hat, crash, percussion and soft hits too). It thins what the loops and
+the band play, never what you play on the keys, a fill or a roll, so you can drop the band to a kick and solo over
+it, then bring it back a layer at a time. See [INTENSITY](#intensity) below. At ALL, where it starts, FMLOOP plays as
+2.5.1 did.
+
+**New in 2.5.1** (released 10 December 2026) changes no sound: what it plays is 2.5.0's, sample for sample. In a DAW whose bar is 5,
+7 or 9 eighths long while FMLOOP's METER is another, the song no longer skips half a beat at each of the DAW's bar
+lines: FMLOOP stays on the DAW's beats, as "In a DAW" below says. And a host at a sample rate under 5.6 kHz (none is
+known) no longer stops the audio.
+
+**New in 2.4.0** (FMLOOP 1.8's, see [its changes](../README.md#changes-in-18-strums-and-arpeggios)): the chords
+strum like a guitarist (downstrokes, upstrokes, scratches, in twelve rhythms and six feels), pick, stab, or run
+through an arpeggiator (twelve orders, eight rates, one to four octaves) or a console's frame-fast CHIP arpeggio; the
+lead has the arpeggiator too, on the keys you hold. **K4 held** opens the style page: **A** picks the style,
+**encoders 1 to 4** its four values, **RETURN** turns it off. See
+[the band and the styles](../README.md#the-band-and-the-styles-arp).
+
+**New in 2.5.0** (FMLOOP 1.9's, see [its changes](../README.md#changes-in-19-forms-space-sounds-kits)): the first
+PLAY of a first open plays the band (drums, bass, chords on a progression) and the keys play the lead over it; the
+stage has PLAY, REC and STOP and keys you can play; new styles for the chords and the lead, SHAPES (eleven figures
+that build, wait and resolve over a phrase), EUCLID and PATTERN, with FEEL and ECHO rows (**K4 held**, then **B**);
+your own arps (**K4 held** and **K1**: KEPT IN U1, eight slots shared by every song, kept in `bank.fl`); ten more
+scales, four more progressions, two more bass lines; KEYS = CHORD with eleven black-key moves; and **K2** a third
+time: the SPACE page, the echo and room the parts share (eight spaces on **B**, four rows on **A**, each part's ECHO
+and ROOM sends, ROOM ONLY). Nine new basses, every sound's four knobs re-picked and measured, eight new drum kits
+(TABLA, METAL, and SONIC, RAGE, GUNSTAR, SHINOBI, NINJA and MOTAVIA, which play the Mega Drive games' own drum
+samples), nine new beats with their own turns. In a DAW, 47 parameters to automate and map on eleven Editor cards (each
+part's level and mute, the section, each part's sound and knobs, the SPACE page), and the band as MIDI out, a channel
+each part, with the clock (see "In a DAW"). Unlike the FM-1, the VIBE edition opens the song it had: a DAW
+project expects to come back as it was saved. See [the SPACE
+page](../README.md#the-space-page-glo-a-third-time-the-echo-and-the-room) and [the band and the
+styles](../README.md#the-band-and-the-styles-arp).
+
+**New in 2.3.0** (FMLOOP 1.7's, see [its changes](../README.md#changes-in-17-the-band-improvises)): the band
+improvises. **K2** tapped again on the setup page opens the DICE page, where **encoders 1 to 4** set how far each
+part improvises on its own loop: your own notes, in your own order, at the loop's own times, with the loop as you
+played it coming back every so often (**A** chooses ROLL, HOLD or RETURN, **B** changes it; **RETURN** held two
+seconds: everything as played). Two new progressions at the end of the list, WANDER and WANDER FAR, walk a new way
+each time round and always come home. See [the DICE page](../README.md#the-dice-page-glo-again-the-band-improvises).
+
+**New in 2.2.0** (FMLOOP 1.6's, see [its changes](../README.md#changes-in-16-the-second-playtest)): a lead that sings
+like the PO-128's (VIB WAIT on encoder 1) with six ways to slide, thirty Mega Drive FM sounds from real game patches
+on a four-operator voice, a louder bass, sounds that keep their knobs, sections chained in an order with repeats
+(hold K6 and tap F1 to F3 in turn), the four levels on the setup page's encoders, a creature for every sound, a
+picture for every effect, and a hat party (off on the setup page).
+
+**New in 2.1.0** (FMLOOP 1.5's, see [its changes](../README.md#changes-in-15-the-first-playtest)): every sound has
+four knobs of its own, new Mega Drive FM sounds and a SEGA KIT, eleven chord changes on the black keys, a note editor
+(K1 held), a LOOP length on the setup page, progressions of up to eight chords, creatures that show their knobs and
+earn hats, and a scene for each section.
+
+*Built with the VIBE FM SDK.* All sounds are made by the firmware, except the drums of the six sampled kits: 8-bit
+samples built into the firmware (107 KB), so they play in the Playground and the plugin with nothing to load.
 
 ## Licence
 
