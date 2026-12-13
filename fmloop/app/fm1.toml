@@ -5,8 +5,9 @@ usb_manufacturer = "ewlusky"
 usb_product = "FMLOOP FM-1"
 usb_serial = true              # a serial number of its own: a computer takes it for a new device, not the firmware before it
 title = "FMLOOP"
-# the sound, the player, the harmony tables and the picture: units of their own at -O2, none of which know the FM-1
-o2 = ["fl_engine.c", "fl_seq.c", "fl_music.c", "fl_view.c"]
+# the sound, the player, the harmony tables, the picture and the speaker's voice: units of their own at -O2, none of
+# which know the FM-1
+o2 = ["fl_engine.c", "fl_seq.c", "fl_music.c", "fl_view.c", "fl_spk.c"]
 o2_cflags = ["-DFL_LCD_SWAP=1"]  # the picture's colours as the screen takes them (high byte first)
 words = "words.tsv"
 ble = false                    # no radio: its memory and its interrupts are the loops' and the sound's
