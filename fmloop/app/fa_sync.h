@@ -1,0 +1,389 @@
+/* FMLOOP for the FM-1: SYNC (test build) - two FM-1s in time with no computer, over Bluetooth MIDI, and any MIDI clock
+ * that comes in (USB, the TRS jack). The shared clock code is midi_clock.h (the same file in all four firmwares); this is
+ * FMLOOP's glue, included once by app.c. SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky).
+ *
+ * THE LINK. With Bluetooth on (fm1.toml ble = true on fm1-base's own stack, ble_central = 3), an FM-1 with no link looks
+ * for another FM-1 now and then (a 2 s scan, then 3 s seen by the others) and connects to one named "FM-1 XXXX" whose
+ * four digits are above its own (after 10 s alone, to any: a unit that cannot connect out still gets linked). One link
+ * at a time (the own stack's): a computer connected over Bluetooth takes it instead.
+ *
+ * FOLLOWING (midi_clock.h's rule for two FM-1s). Stopped, FMLOOP starts with a clock's START (or CONTINUE) and stops
+ * with its STOP; PLAY while that clock plays joins it in its bar; playing on its own, it ignores another's START (two
+ * leaders). Following, the tempo and the place in the bar are the leader's (fl_seq_follow, as the VIBE edition follows a
+ * DAW); the place is asked for the moment this block is heard. The clock is taken from one place at a time (the first
+ * that sends one; a START elsewhere moves it). Its STOP, PLAY pressed, or a clock gone for a second (the song plays on)
+ * ends it, the leader's tempo kept.
+ *
+ * LEADING. Whenever it does not follow, FMLOOP sends its clock over the link: stopped, the ticks at its tempo; playing,
+ * START from the top (or SONG POSITION + CONTINUE when the link comes mid-song), the ticks on the song's grid, STOP.
+ * Each is stamped with the moment its sound is heard and sent then (the 1 kHz tick, half a millisecond early, so the
+ * Bluetooth time stamp is the moment itself). USB's own MIDI out (notes and clock) is as 2.2 made it. */
+#include "midi_clock.h"
+
+#define FA_SY_T24_FRAME 544u             /* timer ticks a frame: 24 MHz / 44117.647 Hz, the FM-1's own rate */
+#if defined(PLAT_HOST) && !defined(FA_STANDIN)
+/* fm1-base's host simulator: the song runs on simulated milliseconds (blocks at 44100 Hz) while plat_ticks24 and the
+ * MIDI stamps are the computer's own clock, far faster; the sync's times there are the simulated millisecond (a clock's
+ * stamp: the block that read it, so within a block's 2.9 ms) */
+#define FA_SY_SIM 1
+#define FA_SY_NOW24() (plat_ms() * 24000u)
+#define FA_SY_IN24() (plat_ms() * 24000u)
+#define FA_SY_TEMPO_K 1.0f
+#else
+#define FA_SY_SIM 0
+#define FA_SY_NOW24() plat_ticks24()
+#define FA_SY_IN24() plat_midi_in_t24()
+#define FA_SY_TEMPO_K 0.99960f           /* the player counts 44100 frames a second; the FM-1 plays 44117.647 */
+#endif
+#define FA_SY_NONE 0xFFu                 /* no clock's place yet */
+#define FA_SY_LQ 64u                     /* the link's messages on their way (a power of two) */
+
+static mck_in fa_ck;                     /* the clock that comes in */
+static uint8_t fa_ck_src = FA_SY_NONE;   /* where from: plat_midi_in_from()'s TO_USB, TO_BLE_HOST, TO_BLE_DEV, 0 the jack */
+static uint8_t fa_fol;                   /* 1: the song follows that clock */
+static uint8_t fa_fol_want;              /* its START came while there was no tempo yet: start once there is */
+static uint8_t fa_sy_was_run;            /* FL.run at the block before */
+static float fa_sy_bpm;                  /* the leader's tempo at the last block followed (kept when it goes) */
+static volatile uint32_t fa_link_to;     /* the Bluetooth link to send on (TO_BLE_HOST or TO_BLE_DEV), 0 none */
+static mck_out fa_lo;                    /* the clock this FM-1 leads with, on the link */
+static int32_t fa_lk_tick, fa_lk_ft;     /* the song's place for the link (counts on from START); the free tick before */
+static unsigned fa_lk_starts;
+static uint32_t fa_lk_t0, fa_lk_n;       /* the block being made: when it began (timer), its frames */
+static struct { uint32_t pkt, due; } fa_lq[FA_SY_LQ];
+static volatile uint32_t fa_lq_w, fa_lq_r;
+static struct {                          /* for the readout (app_log) and the host's checks */
+    uint32_t sent, dropped, follows, joins, stops, lost, tries, links;
+    float err_max, err_sum;              /* the song's place against the leader's while following, ms */
+    uint32_t err_n;
+} fa_sy;
+
+static void fa_sy_init(void)
+{
+    mck_in_init(&fa_ck);
+    mck_out_init(&fa_lo, 1);             /* (stopped: the ticks go on, the tempo for the other FM-1) */
+    fa_ck_src = FA_SY_NONE;
+    fa_fol = fa_fol_want = 0;
+    fa_lq_r = fa_lq_w;
+}
+
+/* the render's MIDI in: 1 = a clock message, taken */
+static int fa_sy_in(uint32_t pkt)
+{
+    uint32_t st = (pkt >> 8) & 0xFFu, from;
+    if (st != 0xF8u && st != 0xFAu && st != 0xFBu && st != 0xFCu && st != 0xF2u)
+        return 0;
+    from = plat_midi_in_from();
+    if (fa_ck_src == FA_SY_NONE || !fa_ck.live)
+        fa_ck_src = (uint8_t)from;       /* (no clock ticks yet: from wherever one comes) */
+    else if (from != fa_ck_src) {
+        if (st != 0xFAu && st != 0xFBu)
+            return 1;                    /* (another clock: not the one followed) */
+        mck_in_init(&fa_ck);             /* a START from elsewhere: that one leads now */
+        fa_ck_src = (uint8_t)from;
+    }
+    mck_in_midi(&fa_ck, pkt, FA_SY_IN24());
+    return 1;
+}
+
+/* the song is the FM-1's own again: stopped too when `stop`; the leader's tempo kept */
+static void fa_sy_release(int stop)
+{
+    fa_fol = 0;
+    if (stop && FL.run)
+        fl_seq_follow(0, fa_sy_bpm, -1, 0);          /* (the song stops, as the leader did) */
+    fl_seq_follow(0, 0.0f, -1, 0);
+    if (fa_sy_bpm >= 40.0f && fa_sy_bpm <= 240.0f) {
+        FL.tempo = (uint16_t)(fa_sy_bpm + 0.5f);
+        fl_seq_latency(FL.lat_ms);       /* (which applies the tempo) */
+    }
+}
+
+/* the render, each block, before the song plays it: follow, or not */
+static void fa_sy_block(uint32_t t0, uint32_t n)
+{
+    mck_view v;
+    uint32_t ev;
+    float bpm;
+#if FA_SY_SIM
+    t0 = FA_SY_NOW24();                  /* (the host simulator: the simulated millisecond, as the stamps) */
+#endif
+    fa_lk_t0 = t0;
+    fa_lk_n = n;
+    mck_in_poll(&fa_ck, t0);
+    ev = mck_in_take(&fa_ck);
+    mck_in_view(&fa_ck, &v);
+    if (ev & MCK_EV_LOST) {
+        fa_ck_src = FA_SY_NONE;
+        if (fa_fol) {
+            fa_sy.lost++;
+            fa_sy_release(0);            /* (the song plays on at the leader's tempo) */
+        }
+        fa_fol_want = 0;
+    }
+    bpm = mck_view_bpm(&v) * FA_SY_TEMPO_K;
+    if ((ev & (MCK_EV_START | MCK_EV_CONT)) && !FL.run && !fa_fol)
+        fa_fol_want = 1;
+    if (ev & MCK_EV_STOP)
+        fa_fol_want = 0;
+    if (!fa_fol && v.run == MCK_RUNNING && bpm > 0.0f) {
+        if (fa_fol_want && !FL.run) {    /* its START: the song starts with it */
+            fa_fol = 1;
+            fa_sy.follows++;
+        } else if (FL.run && !fa_sy_was_run) {      /* PLAY pressed while it plays: joins it */
+            fa_fol = 1;
+            fa_sy.joins++;
+        }
+        fa_fol_want = 0;
+    }
+    if (fa_fol) {
+        if (v.run == MCK_STOPPED || !(bpm > 0.0f)) {
+            fa_sy.stops++;
+            fa_sy_release(v.run == MCK_STOPPED);   /* its STOP: the song stops too */
+        } else if (!FL.run && fa_sy_was_run)
+            fa_sy_release(0);            /* PLAY pressed while following: this one alone stops */
+        else if (v.run == MCK_RUNNING) { /* (armed: its START or CONTINUE came, the first tick not yet: wait for it) */
+            int32_t bar = FL.bar, per = bar / 40;   /* (FL_PPQ / 24: 40 of the song's ticks a clock) */
+            float ph = mck_view_phase(&v, t0 + n * FA_SY_T24_FRAME, per);
+            int32_t pos = (int32_t)(ph * 40.0f + 0.5f);
+            if (pos >= bar)
+                pos -= bar;
+            fa_sy_bpm = bpm;
+            if (FL.run == 2 && fa_sy_was_run == 2) {  /* how far the song is from the leader's place, ms */
+                int32_t e = ((FL.tick % bar) + bar) % bar - pos;
+                float ms;
+                if (e > bar / 2)
+                    e -= bar;
+                else if (e < -bar / 2)
+                    e += bar;
+                ms = (float)(e < 0 ? -e : e) * 60000.0f / ((float)FL_PPQ * bpm);
+                if (ms > fa_sy.err_max)
+                    fa_sy.err_max = ms;
+                fa_sy.err_sum += ms;
+                fa_sy.err_n++;
+            }
+            fl_seq_follow(1, bpm, pos, bar);
+        }
+    }
+    fa_sy_was_run = FL.run;
+}
+
+static void fa_lk_emit(void *ctx, uint32_t pkt, uint32_t due)
+{
+    uint32_t w = fa_lq_w;
+    (void)ctx;
+    if (w - fa_lq_r >= FA_SY_LQ) {
+        fa_sy.dropped++;
+        return;
+    }
+    fa_lq[w % FA_SY_LQ].pkt = pkt;
+    fa_lq[w % FA_SY_LQ].due = due;
+    FA_PUBLISH();
+    fa_lq_w = w + 1u;
+}
+
+/* the render, after each 32 frames (fl_seq_chunk, from fa_mo_chunk): the link's clock while this FM-1 leads */
+static void fa_sy_chunk(uint32_t off)
+{
+    int32_t d = (fl_seq_free_tick() - fa_lk_ft) & 0x3FFFFFFF;
+    int playing = FL.run == 2, restarted = 0;
+    unsigned s = fl_seq_starts();
+    fa_lk_ft = fl_seq_free_tick();
+    if (playing && s != fa_lk_starts) {  /* from its top */
+        restarted = 1;
+        fa_lk_tick = FL.tick - d < 0 ? 0 : FL.tick - d;
+        fa_lk_starts = s;
+    }
+    if (!fa_link_to || fa_fol) {         /* nobody to lead: the place is the song's own (on its bar lines) */
+        fa_lo.run = 0;
+        fa_lo.wait = 0;
+        fa_lo.acc = 0.0f;
+        fa_lk_tick = FL.tick < 0 ? 0 : FL.tick;
+        return;
+    }
+    mck_out_chunk(&fa_lo, playing, restarted, (float)fa_lk_tick * (1.0f / 40.0f), (float)d * (1.0f / 40.0f),
+                  fa_lk_t0 + (fa_lk_n + off) * FA_SY_T24_FRAME, 32u * FA_SY_T24_FRAME, fa_lk_emit, 0);
+    if (playing) {
+        fa_lk_tick += d;
+        if (fa_lk_tick >= FL.bar * 256)  /* (whole bars: the follower's place in the bar is the same) */
+            fa_lk_tick -= FL.bar * 256;
+    }
+}
+
+/* the 1 kHz tick: what is due goes out on the link */
+static void fa_sy_tick(void)
+{
+    uint32_t now = FA_SY_NOW24(), to = fa_link_to;
+    while (fa_lq_r != fa_lq_w) {
+        uint32_t r = fa_lq_r;
+        FA_PUBLISH();
+        if ((int32_t)(now + 12000u - fa_lq[r % FA_SY_LQ].due) < 0)   /* (due within half a millisecond: now) */
+            break;
+        fa_lq_r = r + 1u;
+        if (to && !fa_fol && plat_midi_out_room(to)) {
+            plat_midi_send(fa_lq[r % FA_SY_LQ].pkt, to);
+            fa_sy.sent++;
+        }
+    }
+}
+
+#if defined(FM1B_BLE) && FM1B_BLE
+#if defined(FM1B_BLE_CENTRAL) && FM1B_BLE_CENTRAL
+static uint32_t fa_bl_t, fa_bl_alone, fa_bl_jit;
+static int fa_bl_id(const char *nm)      /* the four hex digits an FM-1's name ends in; -1 none */
+{
+    int n = 0, i, v = 0;
+    while (nm[n])
+        n++;
+    if (n < 4)
+        return -1;
+    for (i = n - 4; i < n; i++) {
+        int c = nm[i], h = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+        if (h < 0)
+            return -1;
+        v = v << 4 | h;
+    }
+    return v;
+}
+#endif
+/* the main loop: the link, and finding the other FM-1 */
+static void fa_sy_frame(uint32_t now)
+{
+    int dev = plat_ble_device();
+    uint32_t to = 0;
+    if (plat_ble_state() == BLE_READY) {
+        if (dev == BLE_DEV_READY)
+            to = TO_BLE_DEV;
+        else if (plat_ble_connected())
+            to = TO_BLE_HOST;
+    }
+    if (to && !fa_link_to)
+        fa_sy.links++;
+    fa_link_to = to;
+#if defined(FM1B_BLE_CENTRAL) && FM1B_BLE_CENTRAL
+    if (to || plat_ble_state() != BLE_READY || plat_ble_linked() || dev == BLE_DEV_CONNECTING || dev == BLE_DEV_SEARCHING) {
+        if (dev == BLE_DEV_SCANNING)
+            plat_ble_scan(0);
+        fa_bl_t = now;
+        if (to || plat_ble_linked())
+            fa_bl_alone = now;
+        return;
+    }
+    if (dev == BLE_DEV_SCANNING) {
+        char nm[24];
+        int rs, i, me = plat_dev_id(), late = now - fa_bl_alone > 10000u;
+        for (i = 0; plat_ble_found(i, nm, &rs); i++) {
+            int id = fa_bl_id(nm);
+            if (mck_is_fm1(nm) && id >= 0 && id != me && (id > me || late) && plat_ble_connect(i) == 0) {
+                fa_sy.tries++;
+                fa_bl_t = now;
+                return;
+            }
+        }
+        if (now - fa_bl_t >= 2000u) {    /* 2 s of looking, then seen again (a scan stops the advertising) */
+            plat_ble_scan(0);
+            fa_bl_t = now;
+            fa_bl_jit = (plat_ticks24() >> 4) % 1500u;
+        }
+    } else if (now - fa_bl_t >= 3000u + fa_bl_jit) {
+        plat_ble_scan(1);
+        fa_bl_t = now;
+    }
+#else
+    (void)now;
+#endif
+}
+/* (APP_BLE_STORE) Bluetooth keeps nothing: no pairing, and the address is made from this FM-1's own ID at each start */
+int app_ble_load(struct plat_ble_rec *r)
+{
+    (void)r;
+    return 0;
+}
+int app_ble_save(const struct plat_ble_rec *r)
+{
+    (void)r;
+    return 0;
+}
+#else
+static void fa_sy_frame(uint32_t now) { (void)now; }
+#endif
+
+/* the readout's five lines (app_log: 40 characters at most each): the link (the out it sends on: 2 the computer's
+ * side, 8 the device's), following, where the clock comes from (1 USB, 2 and 8 Bluetooth, 0 the jack), its tempo; its
+ * transport, ticks, new lines (a tempo jump), outliers; how far the song was from the leader's place while following
+ * (us, the most and the mean since the last readout, over n blocks); what went to the other FM-1; what happened */
+static char fa_sy_t[48];
+static uint32_t fa_sy_tn;
+static void fa_sy_add(void (*line)(const char *t), const char *k, long v, int hundredths)
+{
+    char b[24], *d = b;
+    unsigned long u = (unsigned long)(v < 0 ? -v : v);
+    char dg[12];
+    int n = 0, i;
+    *d++ = ' ';
+    for (i = 0; k[i]; i++)
+        *d++ = k[i];
+    *d++ = ' ';
+    if (v < 0)
+        *d++ = '-';
+    do
+        dg[n++] = (char)('0' + u % 10u);
+    while ((u /= 10u) != 0u);
+    if (hundredths)
+        while (n < 3)
+            dg[n++] = '0';
+    while (n) {
+        *d++ = dg[--n];
+        if (hundredths && n == 2)
+            *d++ = '.';
+    }
+    *d = 0;
+    if (fa_sy_tn + (uint32_t)(d - b) > 40u) {        /* (a new line) */
+        line(fa_sy_t);
+        fa_sy_tn = 4u;
+    }
+    for (i = 0; b[i]; i++)
+        fa_sy_t[fa_sy_tn++] = b[i];
+    fa_sy_t[fa_sy_tn] = 0;
+}
+static void fa_sy_nl(void (*line)(const char *t))   /* (the line so far out, a new one begun) */
+{
+    if (fa_sy_tn > 4u)
+        line(fa_sy_t);
+    fa_sy_t[0] = 's', fa_sy_t[1] = 'y', fa_sy_t[2] = 'n', fa_sy_t[3] = 'c', fa_sy_t[4] = 0;
+    fa_sy_tn = 4u;
+}
+static long fa_sy_cap(uint32_t v, uint32_t most) { return (long)(v > most ? most : v); }
+static void fa_sy_log(void (*line)(const char *t))
+{
+    mck_view v;
+    float avg = fa_sy.err_n ? fa_sy.err_sum / (float)fa_sy.err_n : 0.0f;
+    mck_in_view(&fa_ck, &v);
+    fa_sy_tn = 0u;
+    fa_sy_nl(line);                      /* "sync link 8 fol 1 src 8 bpm 120.00" */
+    fa_sy_add(line, "link", (long)fa_link_to, 0);
+    fa_sy_add(line, "fol", fa_fol, 0);
+    fa_sy_add(line, "src", fa_ck_src == FA_SY_NONE ? -1L : (long)fa_ck_src, 0);
+    fa_sy_add(line, "bpm", fa_sy_cap((uint32_t)(mck_view_bpm(&v) * 100.0f + 0.5f), 99999u), 1);
+    fa_sy_nl(line);                      /* "sync run 2 tk 4810 new 1 out 3" */
+    fa_sy_add(line, "run", v.run, 0);
+    fa_sy_add(line, "tk", (long)(fa_ck.ticks % 1000000u), 0);
+    fa_sy_add(line, "new", fa_sy_cap(fa_ck.jumps, 999u), 0);
+    fa_sy_add(line, "out", fa_sy_cap(fa_ck.outl, 99999u), 0);
+    fa_sy_nl(line);                      /* "sync err us 210 avg 50 n 1700" */
+    fa_sy_add(line, "err us", fa_sy_cap((uint32_t)(fa_sy.err_max * 1000.0f), 999999u), 0);
+    fa_sy_add(line, "avg", fa_sy_cap((uint32_t)(avg * 1000.0f), 999999u), 0);
+    fa_sy_add(line, "n", fa_sy_cap(fa_sy.err_n, 999999u), 0);
+    fa_sy_nl(line);                      /* "sync sent 4810 drop 0 links 1 try 1" */
+    fa_sy_add(line, "sent", (long)(fa_sy.sent % 1000000u), 0);
+    fa_sy_add(line, "drop", fa_sy_cap(fa_sy.dropped, 9u), 0);
+    fa_sy_add(line, "links", fa_sy_cap(fa_sy.links, 99u), 0);
+    fa_sy_add(line, "try", fa_sy_cap(fa_sy.tries, 99u), 0);
+    fa_sy_nl(line);                      /* "sync fol 1 join 0 stop 0 lost 0" */
+    fa_sy_add(line, "fol", fa_sy_cap(fa_sy.follows, 999u), 0);
+    fa_sy_add(line, "join", fa_sy_cap(fa_sy.joins, 999u), 0);
+    fa_sy_add(line, "stop", fa_sy_cap(fa_sy.stops, 999u), 0);
+    fa_sy_add(line, "lost", fa_sy_cap(fa_sy.lost, 999u), 0);
+    line(fa_sy_t);
+    fa_sy.err_max = fa_sy.err_sum = 0.0f;
+    fa_sy.err_n = 0;
+}

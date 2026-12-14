@@ -1,0 +1,91 @@
+# SYNC (test build) over a Bluetooth link: whenever FMLOOP does not follow, it sends its clock on the link (stopped:
+# the ticks at its tempo, so the other knows it; playing: START, the ticks, STOP); while it follows a clock from the
+# link, nothing goes back. Between two FM-1s the one with the lower ID connects to the other (fa_sync.h); here the
+# script links a central to this one.
+# 1. No link: nothing goes out on it.
+wait 1500
+expect sync_link 0
+expect sync_sent 0
+# 2. Linked, stopped: its tempo's ticks, 24 a beat (120 BPM: 48 a second).
+ble connect
+wait 1000
+expect sync_link 2
+expect sync_sent >40
+wait 1000
+expect sync_sent <56
+# 3. PLAY: START from the top, then the ticks on the song's grid; PLAY again: STOP.
+out
+tap PLAY
+wait 1000
+expect run 2
+expect_out BLE FA 00 00
+expect sync_sent >40
+tap PLAY
+wait 200
+expect run 0
+expect_out BLE FC 00 00
+# 4. The other one leads over the link (125 BPM, 20 ms a tick): its START starts the song at its tempo, and while
+#    following nothing goes back.
+out
+midi BLE FA 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect sync_fol 1
+expect run 2
+expect tempo 125
+expect sync_sent >-1
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect sync_sent 0
+expect_no_out BLE FA 00 00
+# 5. Its STOP: the song stops, and FMLOOP leads again at that tempo (125 BPM: 50 ticks a second).
+midi BLE FC 00 00
+wait 300
+expect run 0
+expect sync_fol 0
+wait 1000
+expect sync_sent >40
+# 6. The link ends: nothing more goes out.
+ble disconnect
+wait 100
+expect sync_link 0
+expect sync_sent >-1
+wait 500
+expect sync_sent 0

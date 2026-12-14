@@ -85,6 +85,7 @@ static uint16_t fa_dheld;                /* the drums whose note off is owed */
 /* the tick's: what the computer holds */
 static uint8_t fa_mo_on[4][16];          /* the notes on there, a bit each (channels 10, 2, 3, 4) */
 static uint32_t fa_mo_owe, fa_mo_link;   /* the note offs owed; the connection they are owed on */
+#include "fa_sync.h"                     /* (SYNC test build) another FM-1's clock over Bluetooth, or any MIDI clock */
 
 static void fa_mpush(uint32_t due, int st, int d1, int d2)  /* (the render) */
 {
@@ -185,6 +186,7 @@ static void fa_mo_chunk(uint32_t off)   /* (the render, after each 32 frames of 
     int32_t d;
     unsigned s;
     int i, nv;
+    fa_sy_chunk(off);                    /* (SYNC) the other FM-1's clock, while this one leads */
     if (!fa_mo_live)
         return;
     due = fa_mo_ms0 + ((fa_mo_blk + off) * 1000u + 22050u) / 44100u;    /* (when these 32 frames are heard) */
@@ -261,6 +263,7 @@ void app_tick(void)                      /* timer interrupt, every millisecond *
     fa_btn_was = btn;
     fa_keys_was = keys;
     fa_mo_tick(ms);                      /* (2.2) MIDI out: what is due */
+    fa_sy_tick();                        /* (SYNC) the clock to the other FM-1: what is due */
 }
 
 /* ----------------------------------------------------------------- the sound --- */
@@ -284,6 +287,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         uint32_t st = (pkt >> 8) & 0xF0u, note = (pkt >> 16) & 0x7Fu, vel = (pkt >> 24) & 0x7Fu, ch = (pkt >> 8) & 15u;
         int echo = port == PORT_USB && (ch == 9u || (ch >= 1u && ch <= 3u));   /* (2.2) the band's own channels from
                     the computer: what MIDI out sent coming back (a DAW's track thru), not a keyboard. Keys: 1, 5..16 */
+        if (fa_sy_in(pkt))               /* (SYNC) a clock, START, STOP, CONTINUE or SONG POSITION */
+            continue;
         if ((st == 0x90u || st == 0x80u) && !echo && note >= FL_KEY0 && note < FL_KEY0 + FL_NKEY) {
             uint32_t f = plat_lock();    /* (the tick writes the same queue) */
             int down = st == 0x90u && vel != 0u;
@@ -310,6 +315,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             }
         }
     }
+    fa_sy_block(t0, n);                  /* (SYNC) follow the clock that came in, or lead */
     g = (float)master_q12 * (1.0f / 4096.0f);
     sv = fa_spk && !plat_usb_audio_rec();
     if ((!sv && !fl_spk_on()) || n > FL_SPK_MAXN)
@@ -758,6 +764,7 @@ void app_init(void)
     fa_mo_live = 0;                      /* (2.2) MIDI out: from nothing, at the first block */
     fa_mq_r = fa_mq_w;
     fl_seq_chunk = fa_mo_chunk;
+    fa_sy_init();                        /* (SYNC) no clock followed yet */
     fl_seq_latency(FA_LATENCY_MS);
     fl_seq_set_intensity(FL_INTEN_MAX);  /* (2.1) all of the band at power-on: INTENSITY is not kept with the song */
     fl_seq_band_offer();                 /* its first PLAY: the band */
@@ -1209,6 +1216,7 @@ void app_log(void (*line)(const char *t))
     fa_ts(&t, " lat ");
     fa_ti(&t, FL.lat_ms);
     line(t.t);
+    fa_sy_log(line);                     /* (SYNC) the link, the clock followed, how close */
 }
 
 /* ------------------------------------------------------------ the main loop --- */
@@ -1265,6 +1273,7 @@ void app_frame(void)
             lcd_blit(0, FL_BANDS[b].y, FL_VIEW_W, FL_BANDS[b].h, fa_px);
         }
     fa_speak(now);
+    fa_sy_frame(now);                    /* (SYNC) the Bluetooth link to another FM-1 */
     FL.last_song = fa_sv.have;
     if (FL.want_last) {
         FL.want_last = 0;
@@ -1352,6 +1361,30 @@ int app_expect(const char *what, int *got)
         *got = FL.fill;
     else if (!strcmp(what, "midi_held"))             /* (2.2) MIDI out: the notes on at the computer */
         *got = (int)fa_mo_owe;
+    else if (!strcmp(what, "sync_fol"))              /* (SYNC) the song follows a clock that came in */
+        *got = fa_fol;
+    else if (!strcmp(what, "sync_run")) {            /* that clock's transport: 0 stopped, 1 START waits for its tick, 2 plays */
+        mck_view v;
+        mck_in_view(&fa_ck, &v);
+        *got = v.run;
+    } else if (!strcmp(what, "sync_bpm")) {          /* its tempo, BPM (0: none yet) */
+        mck_view v;
+        mck_in_view(&fa_ck, &v);
+        *got = (int)(mck_view_bpm(&v) + 0.5f);
+    } else if (!strcmp(what, "sync_joins"))          /* PLAY pressed while it played: joined */
+        *got = (int)fa_sy.joins;
+    else if (!strcmp(what, "sync_err_us")) {         /* following: the song's place off the leader's, the most since
+                                                        asked, microseconds */
+        *got = (int)(fa_sy.err_max * 1000.0f);
+        fa_sy.err_max = 0.0f;
+    } else if (!strcmp(what, "sync_link"))           /* the link the clock goes out on: 0 none, 2 a central linked to this
+                                                        FM-1, 8 the FM-1 this one connected to */
+        *got = (int)fa_link_to;
+    else if (!strcmp(what, "sync_sent")) {           /* what went out on it since asked (the ticks, START, STOP...) */
+        *got = (int)fa_sy.sent;
+        fa_sy.sent = 0;
+    } else if (!strcmp(what, "sync_tries"))          /* connections tried to another FM-1 */
+        *got = (int)fa_sy.tries;
     else if (!strcmp(what, "held")) {                 /* the synth's voices a note holds (not those ringing out) */
         int k, pp, nn;
         uint32_t id;

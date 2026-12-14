@@ -19,6 +19,9 @@ void app_log(void (*line)(const char *t));
 /* the store: only the panel calibration (the platform's). The song is kept in the data area by the app itself */
 enum { OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xDC000u}
+/* (SYNC test build) Bluetooth keeps nothing (no pairing; its address made from this FM-1's own ID): no store object of
+ * its own (app_ble_load and app_ble_save in fa_sync.h) */
+#define APP_BLE_STORE
 
 /* (2.2) the companion services (fm1.toml companion = true; fm1-base docs/COMPANION.md): a computer keeps the song and
  * the user arps as files ("song", "arps": fm1-base's companion page, tools/fm1_companion.py), and puts them back */

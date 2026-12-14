@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #define PLAT_HOST
+#define FA_STANDIN 1                     /* (fa_sync.h: this stand-in stamps MIDI by its own simulated timer) */
 enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC, B_OCTDN, B_OCTUP, NB };
 enum { EN_SELECT, EN_ALGO, EN_PRESET, EN_K1, EN_K2, EN_K3, EN_K4, NE };
 #define NKEYS 27
@@ -28,9 +29,14 @@ static inline uint32_t plat_buttons(void) { return st_btn; }
 static inline int32_t plat_enc(int role) { int32_t d = st_enc[role]; st_enc[role] = 0; return d; }
 enum { PORT_USB, PORT_BLE, PORT_TRS, NPORTS };
 #define TO_USB (1u << PORT_USB)
+#define TO_BLE_HOST (1u << PORT_BLE)
+#define TO_BLE_DEV (1u << 3)
+#define TO_BLE (TO_BLE_HOST | TO_BLE_DEV)
 extern uint32_t st_midi[32];             /* MIDI in, as USB-MIDI packets (script_run's "midi [PORT] ss dd dd") */
 extern int st_midi_port[32];             /* each one's PORT_* */
 extern int st_midi_n;
+extern uint32_t st_midi_from;            /* (SYNC) where the last one came from, as an out (plat_midi_in_from) */
+extern uint32_t st_midi_t[32], st_midi_t_last;   /* (SYNC) each one's landing (plat_midi_in_t24): when the script gave it */
 static inline int plat_midi_in(uint32_t *pkt, int *port)
 {
     int i;
@@ -38,9 +44,14 @@ static inline int plat_midi_in(uint32_t *pkt, int *port)
         return 0;
     *pkt = st_midi[0];
     *port = st_midi_port[0];
+    st_midi_from = st_midi_port[0] == PORT_USB ? TO_USB : st_midi_port[0] != PORT_BLE ? 0u
+                   : (st_midi[0] >> 4 & 0xFu) == 1u ? TO_BLE_DEV : TO_BLE_HOST;   /* (BLE-DEV's on cable 1) */
+    *pkt &= ~0xF0u;
+    st_midi_t_last = st_midi_t[0];
     for (i = 1; i < st_midi_n; i++) {
         st_midi[i - 1] = st_midi[i];
         st_midi_port[i - 1] = st_midi_port[i];
+        st_midi_t[i - 1] = st_midi_t[i];
     }
     st_midi_n--;
     return 1;
@@ -51,15 +62,73 @@ static inline int plat_midi_in(uint32_t *pkt, int *port)
 extern uint32_t st_mroom, st_mlink, st_mout[4096], st_mout_ms[4096];   /* (each one's millisecond) */
 extern int st_mout_n;
 extern long st_mout_all, st_mclocks;
-static inline uint32_t plat_midi_out_room(uint32_t to) { return (to & TO_USB) ? st_mroom : 0u; }
+/* (SYNC) Bluetooth, as fm1-base's simulator has it: ready from the start; the script's "ble connect" is a central
+ * linked and listening (TO_BLE_HOST), "ble disconnect" ends every link; a scan finds st_ble_peer (a name; none unless a
+ * test sets one) half a second in, and connecting to it takes 0.3 s (TO_BLE_DEV); plat_dev_id is st_dev_id */
+#define FM1B_BLE 1
+#define FM1B_BLE_CENTRAL 1
+enum { BLE_OFF, BLE_STARTING, BLE_READY, BLE_FAILED };
+enum { BLE_DEV_OFF, BLE_DEV_SCANNING, BLE_DEV_CONNECTING, BLE_DEV_SEARCHING, BLE_DEV_READY };
+struct plat_ble_rec { uint8_t b[64]; };
+extern int st_ble_conn, st_ble_dev, st_dev_id;
+extern uint32_t st_ble_t, st_mout_to[4096];
+extern char st_ble_peer[24];
+static inline int plat_ble_state(void) { return BLE_READY; }
+static inline int plat_ble_connected(void) { return st_ble_conn; }
+static inline int plat_ble_linked(void) { return st_ble_conn; }
+static inline int plat_ble_device(void)
+{
+    if (st_ble_dev == BLE_DEV_CONNECTING && st_ms - st_ble_t >= 300u)
+        st_ble_dev = BLE_DEV_READY;
+    return st_ble_dev;
+}
+static inline void plat_ble_scan(int on)
+{
+    if (on && st_ble_dev == BLE_DEV_OFF) {
+        st_ble_dev = BLE_DEV_SCANNING;
+        st_ble_t = st_ms;
+    } else if (!on && st_ble_dev == BLE_DEV_SCANNING)
+        st_ble_dev = BLE_DEV_OFF;
+}
+static inline int plat_ble_found(int i, char *name, int *rssi)
+{
+    if (st_ble_dev != BLE_DEV_SCANNING || i != 0 || !st_ble_peer[0] || st_ms - st_ble_t < 500u)
+        return 0;
+    if (name) {
+        strncpy(name, st_ble_peer, 20);
+        name[20] = 0;
+    }
+    if (rssi)
+        *rssi = -50;
+    return 1;
+}
+static inline int plat_ble_connect(int i)
+{
+    if (!plat_ble_found(i, 0, 0))
+        return -1;
+    st_ble_dev = BLE_DEV_CONNECTING;
+    st_ble_t = st_ms;
+    return 0;
+}
+static inline int plat_dev_id(void) { return st_dev_id; }
+static inline uint32_t st_listening(void)
+{
+    return (st_mroom ? TO_USB : 0u) | (st_ble_conn ? TO_BLE_HOST : 0u) | (st_ble_dev == BLE_DEV_READY ? TO_BLE_DEV : 0u);
+}
+static inline uint32_t plat_midi_out_room(uint32_t to)
+{
+    return (to & TO_USB) ? st_mroom : (to & st_listening()) ? 64u : 0u;
+}
 static inline uint32_t plat_midi_out_link(void) { return st_mlink; }
 static inline void plat_midi_send(uint32_t pkt, uint32_t to)
 {
-    if (!(to & TO_USB) || !st_mroom)
+    to &= st_listening();                /* (nothing goes to a link that is not there) */
+    if (!to)
         return;
     st_mout_all++;
     if (st_mout_n < 4096) {
         st_mout_ms[st_mout_n] = st_ms;
+        st_mout_to[st_mout_n] = to;
         st_mout[st_mout_n++] = pkt;
     }
     if (((pkt >> 8) & 0xFFu) == 0xF8u)
@@ -127,7 +196,20 @@ static inline int plat_usb_audio_rec(void) { return st_usb_rec; }
 static inline int plat_cpu2_gave_up(void) { return 0; }
 static inline uint32_t plat_cpu2_bad(void) { return 0; }
 static inline uint32_t plat_cpu2_stack(void) { return st_cpu2 ? 1024u : 0u; }
-static inline uint32_t plat_ticks24(void) { return st_t24 += 24u * 700u; }   /* (every read 700 us after the one before) */
+/* the free-running timer: the test's millisecond, and 700 us more at each read within it (the bench sees a render take
+ * 700 us); (SYNC) a MIDI message lands when the script gives it (midi_stamp's, to the microsecond) */
+static inline uint32_t plat_ticks24(void)
+{
+    static uint32_t ms = 0xFFFFFFFFu;
+    if (st_ms != ms) {
+        ms = st_ms;
+        st_t24 = 0;
+    } else
+        st_t24 += 24u * 700u;
+    return st_ms * 24000u + st_t24;
+}
+static inline uint32_t plat_midi_in_t24(void) { return st_midi_t_last; }
+static inline uint32_t plat_midi_in_from(void) { return st_midi_from; }
 static inline void lcd_sync(void) {}
 static inline void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) { (void)x, (void)y, (void)w, (void)h, (void)c; }
 static inline void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)

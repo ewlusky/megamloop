@@ -17,13 +17,13 @@ static void ok(int cond, const char *what, long got, long want)
         printf("  FAIL %s: got %ld, wanted %ld\n", what, got, want);
     }
 }
-static char bn_lines[8][64];             /* the bench's lines, as the development readout would send them */
+static char bn_lines[16][64];            /* the bench's lines, as the development readout would send them */
 static int bn_n, bn_long;
 static void bn_line(const char *t)
 {
     if (strlen(t) > 40u)
         bn_long++;
-    if (bn_n < 8)
+    if (bn_n < 16)
         snprintf(bn_lines[bn_n++], sizeof bn_lines[0], "%s", t);
 }
 static void restart(void)
@@ -265,10 +265,12 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
-    ok(bn_n == 6 && !bn_long, "six lines, none over 40 characters", bn_n, 6);
+    ok(bn_n == 11 && !bn_long, "eleven lines (six, and SYNC's five), none over 40 characters", bn_n, 11);
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
-    ok(!strcmp(bn_lines[2], "gap us min 1400 max 1400"), "from block to block", 0, 0);
+    ok(!strcmp(bn_lines[2], "gap us min 5000 max 6000"), "from block to block (whole milliseconds here)", 0, 0);
+    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0"),
+       "SYNC's lines", 0, 0);
     ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
     ok(!strcmp(bn_lines[4], "cores 2 cap 19 off 0 bad 0 stack 1024"), "the second core", 0, 0);
     ok(strstr(bn_lines[5], "song saves ") == bn_lines[5] && strstr(bn_lines[5], " run 0 lat 14") != 0, "the song's writes", 0, 0);
@@ -785,6 +787,36 @@ int main(void)
         ok(FL.msg == FL_MSG_FROMPC && FL.msg_fx == 1, "the screen says so", FL.msg_fx, 1);
         ok(app_file_delete(0) == -1, "nothing deleted", 0, 0);
     }
+
+    printf("(SYNC) finding the other FM-1 over Bluetooth: the lower ID connects, either after 10 s alone, never a pad\n");
+    st_ble_conn = 0;
+    st_ble_dev = BLE_DEV_OFF;
+    fa_sy.tries = 0;
+    strcpy(st_ble_peer, "Lightpad BLOCK 3F4A");         /* (four hex digits too, but not an FM-1) */
+    run(12000);
+    ok(fa_sy.tries == 0 && fa_link_to == 0, "a Lightpad is never taken for an FM-1", fa_sy.tries, 0);
+    strcpy(st_ble_peer, "FM-1 0FFF");                   /* an FM-1 with a lower ID than this one's 1234 */
+    st_ble_dev = BLE_DEV_OFF;
+    fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
+    run(6000);
+    ok(fa_sy.tries == 0, "a lower ID: this one waits for it to connect", fa_sy.tries, 0);
+    run(10000);
+    ok(fa_sy.tries == 1 && st_ble_dev == BLE_DEV_READY && fa_link_to == TO_BLE_DEV,
+       "after 10 s alone it connects anyway", fa_sy.tries, 1);
+    st_ble_dev = BLE_DEV_OFF;                           /* (the link ends) */
+    strcpy(st_ble_peer, "FM-1 5678");                   /* a higher ID: connected to at once */
+    run(6000);
+    ok(fa_sy.tries == 2 && fa_link_to == TO_BLE_DEV, "a higher ID: this one connects to it", fa_sy.tries, 2);
+    st_ble_conn = 1;                                    /* a computer linked too: the device link still the one used */
+    run(100);
+    ok(fa_link_to == TO_BLE_DEV, "the device link first", (long)fa_link_to, TO_BLE_DEV);
+    st_ble_dev = BLE_DEV_OFF;
+    st_ble_peer[0] = 0;
+    run(100);
+    ok(fa_link_to == TO_BLE_HOST, "then the computer's", (long)fa_link_to, TO_BLE_HOST);
+    st_ble_conn = 0;
+    run(100);
+    ok(fa_link_to == 0, "no link: none", (long)fa_link_to, 0);
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)
