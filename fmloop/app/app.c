@@ -1361,6 +1361,15 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "bandwait"))              /* (2.2) a new band waits for the bar line */
         *got = fl_seq_band_waits();
+    else if (!strcmp(what, "fade"))                  /* (2.3) FADE: 0 OFF, 1..10 */
+        *got = FL.fade;
+    else if (!strcmp(what, "erase"))                 /* (2.3) the erase head is down: on the part + 1; 0 not */
+        *got = FL.erase;
+    else if (!strcmp(what, "kickvel")) {             /* (2.3) the kick's last hit, how hard, in hundredths (FADE) */
+        float v;
+        fl_eng_drum_hits(0, &v);
+        *got = (int)(v * 100.0f + 0.5f);
+    }
     else if (!strcmp(what, "clickon"))               /* the metronome sounds */
         *got = fl_seq_click_on();
     else if (!strcmp(what, "latency"))
