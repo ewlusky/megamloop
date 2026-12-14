@@ -651,8 +651,17 @@ static void t_fx(void)
     ok(FL.fx_slot[15].v[0] == fl_eng_fx_def(FL_FX_HARMONY)->p[0].def, "with its own first values", FL.fx_slot[15].v[0], 7);
     ok(FL.tempo == tempo && FL.msg == FL_MSG_FXSWAP, "the tempo is left alone", FL.tempo, tempo);
     turn(FL_E_SELECT, 1);
+#ifndef FL_VIBE
+    /* (FM-1 2.4) the pool goes on to the two effects inside the voices */
+    ok(FL.fx_slot[15].type == FL_FX_SSG && fl_eng_fx_mask() == 1u << FL_FX_SSG, "on to SSG-EG, on at once",
+       FL.fx_slot[15].type, FL_FX_SSG);
+    turn(FL_E_SELECT, 1);
+    ok(FL.fx_slot[15].type == FL_FX_CHIPLFO && FL.fx_slot[15].v[0] == fl_eng_fx_def(FL_FX_CHIPLFO)->p[0].def,
+       "then BAND LFO, with its own first values", FL.fx_slot[15].type, FL_FX_CHIPLFO);
+    turn(FL_E_SELECT, 1);
+#endif
     ok(FL.fx_slot[15].type == FL_FX_REPEAT, "round to the first", FL.fx_slot[15].type, FL_FX_REPEAT);
-    turn(FL_E_SELECT, -2);
+    turn(FL_E_SELECT, -(FL_NFXT - FL_FX_SOLO));
     ok(FL.fx_slot[15].type == FL_FX_SOLO && FL.fx_slot[15].v[0] == 0, "and back: SOLO as it starts", FL.fx_slot[15].type, FL_FX_SOLO);
     turn(FL_E_SELECT, -4);
     ok(FL.fx_slot[15].type == FL_FX_ROBOT, "four back: ROBOT", FL.fx_slot[15].type, FL_FX_ROBOT);

@@ -10,13 +10,19 @@
 enum { FL_DRUMS, FL_BASS, FL_CHORDS, FL_LEAD };
 #define FL_NKNOB 4
 #define FL_NDRUM 16
-/* The punch-in effects: a pool of twenty-four. Each has three values of its own, each value a number 0..n-1 (a
- * place on a list of named values, or a plain amount). The first nine use the tape (the last three quarters of a
- * second of the music): one of those at a time, the newest. The others can all be on together. */
+/* The punch-in effects: a pool of twenty-four (the FM-1's, from 2.4: twenty-six). Each has three values of its own,
+ * each value a number 0..n-1 (a place on a list of named values, or a plain amount). The first nine use the tape (the
+ * last three quarters of a second of the music): one of those at a time, the newest. The others can all be on
+ * together. SSG-EG and BAND LFO (FM-1 2.4) work inside the voices, as the Mega Drive's chip does: its envelopes that
+ * repeat, sway and hold, and its one LFO for every channel. */
 enum { FL_FX_REPEAT, FL_FX_BOUNCE, FL_FX_HALF, FL_FX_DOUBLE, FL_FX_REVERSE, FL_FX_STOP, FL_FX_SCRATCH, FL_FX_SHUFFLE,
        FL_FX_FREEZE,
        FL_FX_LOWPASS, FL_FX_HIPASS, FL_FX_SWEEP, FL_FX_CRUSH, FL_FX_DRIVE, FL_FX_GATE, FL_FX_PUMP, FL_FX_ECHO,
-       FL_FX_WASH, FL_FX_ROBOT, FL_FX_WOBBLE, FL_FX_FLANGE, FL_FX_BUILD, FL_FX_SOLO, FL_FX_HARMONY, FL_NFXT };
+       FL_FX_WASH, FL_FX_ROBOT, FL_FX_WOBBLE, FL_FX_FLANGE, FL_FX_BUILD, FL_FX_SOLO, FL_FX_HARMONY,
+#ifndef FL_VIBE
+       FL_FX_SSG, FL_FX_CHIPLFO,
+#endif
+       FL_NFXT };
 #define FL_FX_NTAPE FL_FX_LOWPASS       /* the effects below this one use the tape */
 #define FL_NFXP 3
 typedef struct {
@@ -76,6 +82,9 @@ void fl_eng_drum(int drum, float vel);
 /* (FM-1 2.3) FADE: the next note or drum that starts (fl_eng_note_on, fl_eng_drum) sounds at this level, 0..1, on top
  * of its velocity, down to nothing (a velocity has a floor); one note only, then 1 again */
 void fl_eng_lv(float lv);
+/* (FM-1 2.4) where the clock is within two bars, in beats, and a bar's length in beats (SSG-EG's BAR and 2 BARS keep
+ * to the song's bars in every meter); after fl_eng_sync */
+void fl_eng_sync_bars(float beat, float bar);
 #endif
 int fl_eng_nvoice(void);                 /* (VIBE 2.5.0, MIDI out) the synth voices */
 int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1: voice i is held (id: each note's own) */

@@ -981,6 +981,45 @@ static void fx_picture(uint32_t m, int bp)
                 for (x = 0; x < W; x++)
                     B[y * W + x] = mix565(B[y * W + x], DISCO[((uint32_t)(x / 20) + now / 200u) % 6u], 3);
             break;
+#ifndef FL_VIBE
+        case FL_FX_SSG: {                /* (FM-1 2.4) SSG-EG: the light follows the chip's envelope, its shape and pace */
+            static const uint16_t RT[8] = {FL_PPQ / 4, 8 * FL_PPQ, 4 * FL_PPQ, 2 * FL_PPQ, FL_PPQ, FL_PPQ / 2,
+                                           FL_PPQ / 4, FL_PPQ / 8};
+            int mode = fl_eng_fx_par_now(FL_FX_SSG, 0) & 7, len = RT[fl_eng_fx_par_now(FL_FX_SSG, 1) & 7], t, a;
+            if (mode & 1)                /* once: over half a second from when it came on, then as it stays */
+                t = el >= 500u ? 256 : (int)(el * 256u / 500u);
+            else if (FL.run == 2 && FL.tick >= 0)
+                t = (int)((uint32_t)FL.tick % (uint32_t)len * 256u / (uint32_t)len);
+            else
+                t = (int)(now % 250u * 256u / 250u);
+            switch (mode) {
+            case 0: a = t; break;
+            case 2: a = t < 128 ? 2 * t : 2 * (256 - t); break;
+            case 4: a = 256 - t; break;
+            case 6: a = t < 128 ? 256 - 2 * t : 2 * t - 256; break;
+            case 1: a = t < 256 ? t : 384; break;
+            case 3: a = t < 256 ? t : 0; break;
+            case 5: a = t < 256 ? 256 - t : 0; break;
+            default: a = t < 256 ? 256 - t : 384; break;
+            }
+            tone_all(FL_COL_INK, a * 10 / 256, 0);
+            break;
+        }
+        case FL_FX_CHIPLFO: {            /* (FM-1 2.4) BAND LFO: the whole picture sways (its vibrato), quicker at the
+                                            chip's faster speeds, and dims and brightens with its tremolo */
+            int sp = fl_eng_fx_par_now(FL_FX_CHIPLFO, 0) & 7, dep = fl_eng_fx_par_now(FL_FX_CHIPLFO, 1) & 7;
+            int am = fl_eng_fx_par_now(FL_FX_CHIPLFO, 2), d;
+            uint32_t ph = now / (uint32_t)(sp >= 6 ? 8 : 24 - 2 * sp);
+            d = SIN16[ph & 15u] * (dep < 5 ? dep : dep - 1) / 127;
+            for (y = 0; y < BH; y++)
+                shift_row(y, d);
+            if (am > 0) {
+                int sv = SIN16[ph & 15u] < 0 ? -SIN16[ph & 15u] : SIN16[ph & 15u];
+                tone_all(FL_COL_INK, (8 - sv / 16) * (am > 3 ? am - 3 : am) / 3, 0);
+            }
+            break;
+        }
+#endif
         default: break;                  /* (BOUNCE: they bounce) */
         }
     }
