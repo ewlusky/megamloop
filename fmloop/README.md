@@ -1298,6 +1298,8 @@ from this tree it makes the same code and data, section for section).
   triangle, on the TONE (the bending operators) or the LVL (the ones you hear); a sound that is not the chip's takes
   it on its level (half as deep for TONE). It is the band's, all at once and on a key; the CHIP LFO knob that
   thirteen sounds have stays each part's own, and the two add up.
+- **Songs**: a key's SSG-EG or BAND LFO is kept with the song, as any effect is. A version before 2.4 loads such a
+  song with that key's effect as it came.
 - **Their pictures**: SSG-EG dims and lights the stage in its own shape and pace, and BAND LFO sways the whole
   picture, row by row (and dims it with its tremolo).
 - **Checks**: new checks of the engine, measured: at 80 CENT a note swings 81 cents; at LVL 11.8 its level swings
