@@ -784,6 +784,7 @@ static int16_t echo_buf[ECHO_N];
 static uint32_t echo_w;
 static float echo_len, echo_len_to, echo_lp, echo_throw;
 static float echo_x, echo_x2, echo_d;   /* the last two samples in, the last out (the line takes and gives two a time) */
+#ifdef FL_VIBE
 /* the reverb: two all-pass diffusers into four delay lines that feed each other */
 #define RV0 1117u
 #define RV1 1423u
@@ -799,6 +800,46 @@ static float rvd0, rvd1, rvd2, rvd3;
  * two sides, the shimmer, and what each line takes back), and this chunk's music goes in after (room_in: the two
  * all-passes, the lines written). The same sums in the same order as one loop: the same sound */
 static float rv_out_l[CH], rv_out_r[CH], rv_fbt[4][CH], rv_sht[CH];
+#else
+/* (FM-1 2.5) The room: FINGERPAINT's (fpm_engine.c). Eight lines that feed each other through one mirror (a
+ * Householder matrix: each takes back what it gave, less a quarter of what all eight gave), damped in the loop, at
+ * half the rate and in 16 bits: 352 ms of line where the four before held 145, so a denser, smoother tail, in 16 KB
+ * where those took 27. Two all-passes smear the way in. The same two halves as before: what the lines give back in a
+ * chunk was written 30 ms and more before (the shortest line), so the second core works it out first (room_out: the
+ * damping, the mirror, the two sides, the shimmer), and this chunk's music goes in after (room_in). SIZE, TONE and
+ * SHIMMER mean what they did: a pass round these lines is longer, so the feedback is the four lines' to the power of
+ * the two lengths' ratio (rv_mirror), and a SIZE's tail is as long as it was.
+ * Each chunk's sixteen steps go into the lines at a scale of their own, the most that holds their loudest in 16 bits
+ * (kept in rv_isc, by chunk), so a WASH six times full level fits, and a tail keeps its 16 bits down to nothing: at one
+ * fixed scale the last 20 dB of a quiet tail fell faster than they should (FINGERPAINT's 8192, measured here) */
+#define RVN 8
+#define RVH 16                           /* the half rate's steps in a chunk (CH / 2) */
+typedef char rv_chunk_is_two_steps_of_sixteen[CH == 2 * RVH ? 1 : -1];
+#define RV_N 7762u
+#define RV_NSC 128u                      /* the scales kept: the longest line holds 81 chunks */
+#define RV_RATIO 1.2166f                 /* a pass round the eight (1940.5 samples) over one round the four (1595) */
+static const uint16_t RV_LEN[RVN] = {653u, 753u, 831u, 919u, 1013u, 1103u, 1203u, 1287u};    /* FINGERPAINT's, at 22.05 kHz */
+static const uint16_t RV_OFF[RVN] = {0u, 653u, 1406u, 2237u, 3156u, 4169u, 5272u, 6475u};
+#define RA0 65u                          /* its two all-passes: 3 and 8 ms */
+#define RA1 174u
+static int16_t rv_buf[RV_N];
+static float rv_isc[RV_NSC];            /* 1 / the scale each chunk was written at, by its count */
+static uint32_t rv_t;                    /* the steps written so far (a chunk's count: rv_t / RVH) */
+static uint16_t rv_pos[RVN];             /* where each line is written next (and read: its oldest) */
+static float rv_lp[RVN];                 /* each line's damping */
+static float ra0[RA0], ra1[RA1];
+static uint32_t rai0, rai1;
+static float rv_x1, rv_x2;              /* the last two samples in (the half rate takes two a time) */
+static float rv_hl[3], rv_hr[3];        /* the last three steps out, each side (the full rate's in-between) */
+static float rv_g;                       /* the mirror's feedback this chunk */
+static float rv_out_l[CH], rv_out_r[CH], rv_fbt[RVN][RVH], rv_sht[RVH];
+static float rv_mirror(float fb)         /* fb^RV_RATIO: the four lines' feedback as a pass round the eight */
+{
+    float u = 1.0f - fb;                 /* -ln(fb) from its series (fb 0.7 and up: to 3e-5) */
+    float ln = u * (1.0f + u * (0.5f + u * (0.33333333f + u * (0.25f + u * (0.2f + u * 0.16666667f)))));
+    return exp_neg(RV_RATIO * ln);
+}
+#endif
 /* SPACE (the page after DICE): what the echo and the room are when no punch-in throws into them, for the song. The
  * echo's time, repeats and tone; WOBBLE, a tape machine's slow drift on its time (two slow sines, so it never quite
  * repeats); DUCK, the echo dipping while the lead plays and swelling in the gaps (an envelope follower on the lead).
@@ -810,6 +851,9 @@ static struct {
 } space;
 #define SH_N 2048u
 #define SH_D 1764.0f                     /* 40 ms: the heads' sweep */
+#ifndef FL_VIBE
+#define SH_D2 882.0f                     /* (FM-1 2.5) the same 40 ms at the room's half rate */
+#endif
 #ifndef SHK
 #define SHK 0.8f                         /* SHIMMER 10: this much of the most the room can take (chunk()) */
 #endif
@@ -1386,12 +1430,24 @@ void fl_eng_init(void)
     memset(&fx, 0, sizeof fx);
     memset(echo_buf, 0, sizeof echo_buf);
     memset(tape, 0, sizeof tape);
+#ifdef FL_VIBE
     memset(rv0, 0, sizeof rv0); memset(rv1, 0, sizeof rv1); memset(rv2, 0, sizeof rv2); memset(rv3, 0, sizeof rv3);
     memset(ap0, 0, sizeof ap0); memset(ap1, 0, sizeof ap1);
+#else
+    memset(rv_buf, 0, sizeof rv_buf); memset(rv_pos, 0, sizeof rv_pos); memset(rv_lp, 0, sizeof rv_lp);
+    memset(rv_isc, 0, sizeof rv_isc);
+    rv_t = 0;
+    memset(ra0, 0, sizeof ra0); memset(ra1, 0, sizeof ra1);
+    rai0 = rai1 = 0;
+    rv_x1 = rv_x2 = 0.0f;
+    memset(rv_hl, 0, sizeof rv_hl); memset(rv_hr, 0, sizeof rv_hr);
+#endif
     memset(rv_out_l, 0, sizeof rv_out_l); memset(rv_out_r, 0, sizeof rv_out_r);
     memset(rv_fbt, 0, sizeof rv_fbt); memset(rv_sht, 0, sizeof rv_sht);
     memset(cho_buf, 0, sizeof cho_buf);
+#ifdef FL_VIBE
     rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
+#endif
     echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
     drum_lp = drum_lp_r = 0.0f;
     echo_pan_ph = 0.0f;
@@ -1403,7 +1459,9 @@ void fl_eng_init(void)
     dc_l = dc_r = 0.0f;
     echo_w = cho_w = 0;
     cho_ph = 0.0f;
+#ifdef FL_VIBE
     rvi0 = rvi1 = rvi2 = rvi3 = api0 = api1 = 0;
+#endif
     rng_state = 0x1234567u;
     memset(line, 0, sizeof line);
     memset(flg_buf, 0, sizeof flg_buf);
@@ -1415,7 +1473,11 @@ void fl_eng_init(void)
         fl_eng_space(i, fl_eng_space_home(i));
     memset(sh_buf, 0, sizeof sh_buf);
     sh_w = 0;
+#ifdef FL_VIBE
     sh_ph = SH_D;
+#else
+    sh_ph = SH_D2;
+#endif
     sh_lp = sh_hp = sh_out = sh_now = 0.0f;
     sh_pk = sh_env = 0.0f;
     sh_fg = 0.35f;
@@ -1427,6 +1489,9 @@ void fl_eng_init(void)
     fx.echo_t = space.time;
     fx.rv_fb = space.rfb;
     fx.rv_damp = space.rdamp;
+#ifndef FL_VIBE
+    rv_g = rv_mirror(fx.rv_fb);
+#endif
     beat_no = 0;
     for (i = 0; i < FL_NFXT; i++) {
         int k;
@@ -3642,6 +3707,7 @@ static void fx_chain(float *l, float *r)
 #ifdef FL_VIBE
 void fl_vibe_tape(float *l, float *r, float *verb_in, int n);
 #endif
+#ifdef FL_VIBE
 /* the room's far half, a chunk (the second core's): what the lines give back now, damped, out to the two sides and
  * through the shimmer; what each line takes back, and what the shimmer gives the room's input, kept for room_in */
 static void room_out(void)
@@ -3698,6 +3764,138 @@ static void room_out(void)
     if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
     if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
 }
+#else
+#ifndef RV_OUT
+#define RV_OUT 0.79f                     /* four lines a side, as loud as the four lines' room was (K-weighted, on music:
+                                            its two sides' lines turned over cancel what was the old room's 250 Hz hump,
+                                            6 dB of it, and give it its width) */
+#endif
+#ifndef RV_SHQ
+#define RV_SHQ 0.6f                      /* what of the eight the shimmer takes: the old room's share of shimmer at SIZE 6 */
+#endif
+/* (FM-1 2.5) the room's far half, a chunk (the second core's), at half the rate: what the eight lines give back now,
+ * damped, through the mirror into what each takes back, out to the two sides (four lines a side, two of them turned
+ * over, as FINGERPAINT's) and through the shimmer; kept for room_in */
+static void room_out(void)
+{
+    float g = rv_g, dmp = fx.rv_damp * (2.0f - fx.rv_damp);    /* (TONE at half the rate) */
+    float l1 = rv_hl[0], l2 = rv_hl[1], l3 = rv_hl[2], r1 = rv_hr[0], r2 = rv_hr[1], r3 = rv_hr[2];
+    int j, a;
+    for (a = 0; a < RVN; a++) {          /* each line's oldest sixteen (what room_in writes over), damped */
+        const int16_t *ln = rv_buf + RV_OFF[a];
+        uint32_t at = rv_pos[a], len = RV_LEN[a], wt = rv_t - len;     /* (wt: when the first was written) */
+        float lp = rv_lp[a];
+        for (j = 0; j < RVH; j++) {
+            lp += dmp * ((float)ln[at] * rv_isc[((wt + (uint32_t)j) / RVH) & (RV_NSC - 1u)] - lp);   /* the highs die first */
+            rv_fbt[a][j] = lp;
+            if (++at >= len)
+                at = 0;
+        }
+        rv_lp[a] = fl_abs(lp) < 1e-12f ? 0.0f : lp;
+    }
+    for (j = 0; j < RVH; j++) {
+        float s = 0.0f, wl, wr, d[RVN];
+        for (a = 0; a < RVN; a++) {
+            d[a] = rv_fbt[a][j];
+            s += d[a];
+        }
+        rv_sht[j] = sh_now * sh_out;
+        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
+            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D2, p1, p2, w1, v1, v2, f1, f2, q = RV_SHQ * s;
+            int32_t k1, k2;
+            if (dd >= SH_D2)
+                dd -= SH_D2;
+            if (fl_abs(q) > sh_pk)
+                sh_pk = fl_abs(q);
+            sh_buf[sh_w] = to16(sh_fg * q);
+            p1 = (float)sh_w - d1;
+            p2 = (float)sh_w - dd;
+            if (p1 < 0.0f) p1 += (float)SH_N;
+            if (p2 < 0.0f) p2 += (float)SH_N;
+            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
+            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
+            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
+            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
+            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D2) - 1.0f);    /* (each head silent where it jumps) */
+            sh_lp += 0.70f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);   /* (above 4 kHz: away) */
+            sh_hp += 0.04f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
+            sh_out = sh_lp - sh_hp;
+            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
+            sh_w = (sh_w + 1u) & (SH_N - 1u);
+            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
+            if (sh_ph < 0.0f)
+                sh_ph += SH_D2;
+        } else
+            sh_out = 0.0f;
+        s *= 0.25f;                      /* the mirror: each line less a quarter of all eight */
+        for (a = 0; a < RVN; a++)
+            rv_fbt[a][j] = g * (d[a] - s);
+        wl = RV_OUT * (d[2] + d[6] - d[0] - d[4]);
+        wr = RV_OUT * (d[3] + d[7] - d[1] - d[5]);
+        /* back to the full rate, a step late: the step before, and halfway to it from four steps around (-1 9 9 -1:
+         * what the half rate mirrors above 11 kHz 28 dB under where it is, as against 18 halfway on a straight line,
+         * whose 17 kHz miscounted the pitch of a held note in the tests) */
+        rv_out_l[2 * j] = (9.0f * (l2 + l1) - (l3 + wl)) * (1.0f / 16.0f);
+        rv_out_r[2 * j] = (9.0f * (r2 + r1) - (r3 + wr)) * (1.0f / 16.0f);
+        rv_out_l[2 * j + 1] = l1;
+        rv_out_r[2 * j + 1] = r1;
+        l3 = l2; l2 = l1; l1 = wl;
+        r3 = r2; r2 = r1; r1 = wr;
+    }
+    rv_hl[0] = l1; rv_hl[1] = l2; rv_hl[2] = l3;
+    rv_hr[0] = r1; rv_hr[1] = r2; rv_hr[2] = r3;
+}
+/* (FM-1 2.5) the room's near half: this chunk in (the sends, and WASH's whole music), at half the rate (1 3 3 1:
+ * most of what the half rate cannot hold, away), with the shimmer, through the two all-passes into the eight lines;
+ * then what room_out worked out, into the two sides */
+static void room_in(float *l, float *r, const float *verb_in)
+{
+    float x1 = rv_x1, x2 = rv_x2, m = 0.0f, sc;
+    int j, a, i;
+    for (j = 0; j < RVH; j++) {
+        float x0 = verb_in[2 * j] + fx.wash * 0.5f * (l[2 * j] + r[2 * j]);
+        float xb = verb_in[2 * j + 1] + fx.wash * 0.5f * (l[2 * j + 1] + r[2 * j + 1]);
+        float in = 0.125f * (x2 + 3.0f * (x1 + x0) + xb) + rv_sht[j], y, s;
+        x2 = x0;
+        x1 = xb;
+        y = ra0[rai0];                   /* two all-passes smear the way in */
+        s = in + 0.5f * y;
+        ra0[rai0] = s;
+        in = y - 0.5f * s;
+        if (++rai0 >= RA0) rai0 = 0;
+        y = ra1[rai1];
+        s = in + 0.5f * y;
+        ra1[rai1] = s;
+        in = y - 0.5f * s;
+        if (++rai1 >= RA1) rai1 = 0;
+        for (a = 0; a < RVN; a++) {      /* (what each line takes, for now; and the loudest) */
+            float v = rv_fbt[a][j] + in;
+            rv_fbt[a][j] = v;
+            if (fl_abs(v) > m)
+                m = fl_abs(v);
+        }
+    }
+    sc = m > 32000.0f / 16777216.0f ? 32000.0f / m : 16777216.0f;   /* (the chunk's scale: at most 2^24, 6e-8 a step) */
+    rv_isc[(rv_t / RVH) & (RV_NSC - 1u)] = 1.0f / sc;
+    for (a = 0; a < RVN; a++) {          /* into the lines, towards nothing (so a tail ends at nothing) */
+        int16_t *ln = rv_buf + RV_OFF[a];
+        uint32_t at = rv_pos[a], len = RV_LEN[a];
+        for (j = 0; j < RVH; j++) {
+            ln[at] = (int16_t)(rv_fbt[a][j] * sc);
+            if (++at >= len)
+                at = 0;
+        }
+        rv_pos[a] = (uint16_t)at;
+    }
+    rv_t += RVH;
+    rv_x1 = fl_abs(x1) < 1e-12f ? 0.0f : x1;
+    rv_x2 = fl_abs(x2) < 1e-12f ? 0.0f : x2;
+    for (i = 0; i < CH; i++) {
+        l[i] += rv_out_l[i];
+        r[i] += rv_out_r[i];
+    }
+}
+#endif
 
 /* (2.0) A part's chunk: its voices into its bus, then its own treatment, its level and its sends, into po (what it
  * adds to the two sides and to the two sends). Either core can make a part: each writes only that part's voices, bus,
@@ -4015,13 +4213,22 @@ static void chunk(float *l, float *r)
         float c = on ? 0.05f : 0.0006f, f2;
         fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : space.rfb) - fx.rv_fb) * c;
         fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : space.rdamp) - fx.rv_damp) * c;
+#ifndef FL_VIBE
+        rv_g = rv_mirror(fx.rv_fb);     /* (FM-1 2.5) the eight lines' feedback for it */
+#endif
         /* the most the room can take back before its tail stops falling: ten times what it loses each pass, and
          * 1.7 at most (measured after loud playing, every ROOM TONE, WASH's rooms too: 0.15 at its biggest, 0.65 at
          * SIZE 10, 1.4 at 6, 1.7 at 2 and 0), kept to 80 % of it */
         {
             float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f);
+#ifdef FL_VIBE
             x *= 10.0f * SHK;
             sh_now += (space.shim * (x < 1.7f * SHK ? x : 1.7f * SHK) - sh_now) * 0.05f;
+#else
+            /* (FM-1 2.5) the eight lines' room, measured the same way, takes less at the small SIZEs and more at the
+             * big: 1.36 at SIZE 0, 1.08 at 6, 0.75 at 10, about 2.67 times the root of what it loses each pass */
+            sh_now += (space.shim * 2.67f * SHK * fl_sqrt(x) - sh_now) * 0.05f;
+#endif
         }
         if (sh_now < 0.0005f)
             sh_now = 0.0f;
@@ -4168,6 +4375,7 @@ static void chunk(float *l, float *r)
             echo_lp = 0.0f;
     }
 
+#ifdef FL_VIBE
     for (i = 0; i < CH; i++) {         /* the room's near half: this chunk in, through the all-passes into its lines */
         float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]) + rv_sht[i], y, s;
         y = ap0[api0];                                   /* two all-passes smear the input */
@@ -4191,6 +4399,9 @@ static void chunk(float *l, float *r)
         l[i] += rv_out_l[i];             /* and what it gives back (room_out) */
         r[i] += rv_out_r[i];
     }
+#else
+    room_in(l, r, verb_in);
+#endif
 
     /* the punch-in effects: those of the tape, then the rest */
     fx_tape(l, r);
