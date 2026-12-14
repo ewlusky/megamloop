@@ -249,6 +249,17 @@ static double swing(const int32_t *b, double s0, double s1)
     return db(hi) - db(lo);
 }
 static double db(double x) { return x > 1e-9 ? 20.0 * log10(x) : -180.0; }
+/* (FM-1 2.4) the level of n samples from sample `from`, in dBFS (the left channel) */
+static double rms_db(const int32_t *b, int from, int n)
+{
+    double sq = 0;
+    int k;
+    for (k = 0; k < n; k++) {
+        double x = b[2 * (from + k)] / 8388608.0;
+        sq += x * x;
+    }
+    return db(sqrt(sq / n));
+}
 
 /* the effects' tune: drums, a bass line, chords and a lead at 120, sixteen steps a bar; effect fx (or none: -1) is
  * on from bar `from` up to bar `to`. tune_par: its three values for that time; tune_turn: its values are turned,
@@ -1118,6 +1129,152 @@ int main(int argc, char **argv)
         check(fabs(10 * log10(er / el)) <= 0.1, "dB between the sides at width 0", "stereo echo", 10 * log10(er / el), 0.1);
         printf("stereo echo: %d repeats, each on the other side (width 1); the two sides even at width 0\n", nrep);
     }
+
+#ifndef FL_VIBE
+    /* ---- (FM-1 2.4) the effects inside the voices. BAND LFO: the chip's one LFO, a vibrato as deep as its PMS says and
+     * a tremolo as deep as its AMS says. SSG-EG: a shape in time repeats on the beat (REPEAT down 48 dB each round),
+     * runs once (ONCE: silent after it while the key is still down), and at the chip's own pace starts a decaying
+     * sound again and again (VANIA HARP, REPEAT) ---- */
+    {
+        const int S = FL_SR;
+        double c, lo = 1e9, first[4];
+        int idx, w, harp = -1, swell = -1, rises = 0;
+        for (idx = 0; idx < fl_eng_npatch(FL_CHORDS); idx++) {
+            if (!strcmp(fl_eng_patch_name(FL_CHORDS, idx), "VANIA HARP"))
+                harp = idx;
+            if (!strcmp(fl_eng_patch_name(FL_CHORDS, idx), "CASINO ORGAN"))
+                swell = idx;
+        }
+        check(harp >= 0 && swell >= 0, "VANIA HARP and CASINO ORGAN found", "SSG-EG sounds", harp, 0);
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_patch(FL_LEAD, 0);                                   /* HERO: a pulse that holds, its own vibrato late */
+        fl_eng_fx_par(FL_FX_CHIPLFO, 0, 2);                         /* 6.02 HZ */
+        fl_eng_fx_par(FL_FX_CHIPLFO, 1, 7);                         /* 80 CENT */
+        fl_eng_fx_par(FL_FX_CHIPLFO, 2, 0);
+        fl_eng_fx(FL_FX_CHIPLFO, 1);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S / 2);
+        c = stray(buf, 0.03, 0.45, 72);
+        check(fabs(c) > 60 && fabs(c) < 100, "BAND LFO's widest swing in cents at 80 CENT", "BAND LFO vibrato", c, 80);
+        printf("BAND LFO: at 80 CENT a note swings %.0f cents", fabs(c));
+        fl_eng_fx(FL_FX_CHIPLFO, 0);
+        fl_eng_note_off(FL_LEAD, 72, 0);
+        fl_eng_init();
+        fl_eng_patch(FL_LEAD, 0);
+        fl_eng_fx_par(FL_FX_CHIPLFO, 0, 2);
+        fl_eng_fx_par(FL_FX_CHIPLFO, 1, 0);
+        fl_eng_fx_par(FL_FX_CHIPLFO, 2, 6);                         /* LVL 11.8 */
+        fl_eng_fx(FL_FX_CHIPLFO, 1);
+        fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
+        render(buf, S / 2);
+        c = swing(buf, 0.05, 0.45);
+        check(c > 8.5 && c < 14.0, "BAND LFO's level swing in dB at LVL 11.8", "BAND LFO tremolo", c, 11.8);
+        c = stray(buf, 0.03, 0.45, 72);
+        check(fabs(c) < 6, "cents astray with the vibrato OFF", "BAND LFO tremolo alone", c, 6);
+        printf("; at LVL 11.8 its level swings %.1f dB\n", swing(buf, 0.05, 0.45));
+        fl_eng_note_off(FL_LEAD, 72, 0);
+
+        /* SSG-EG REPEAT at 1/4 on the level: each beat starts loud and ends 48 dB down */
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_sync(0.0f);
+        fl_eng_patch(FL_CHORDS, swell);
+        fl_eng_send(FL_CHORDS, 0, 0.0f);                            /* (no echo or room: the sound's own level) */
+        fl_eng_send(FL_CHORDS, 1, 0.0f);
+        fl_eng_fx_par(FL_FX_SSG, 0, 0);                             /* REPEAT */
+        fl_eng_fx_par(FL_FX_SSG, 1, 4);                             /* 1/4 */
+        fl_eng_fx_par(FL_FX_SSG, 2, 0);                             /* LEVEL */
+        fl_eng_fx(FL_FX_SSG, 1);
+        fl_eng_note_on(FL_CHORDS, 60, 0.9f, 0, 0);
+        render(buf, S * 2);
+        w = S / 50;
+        for (idx = 1; idx < 4; idx++) {                             /* beats 2 to 4 (a beat is half a second) */
+            double a = rms_db(buf, idx * S / 2 + w / 4, w), b = rms_db(buf, idx * S / 2 + S / 2 - w - w / 4, w);
+            first[idx] = a;
+            if (a - b < lo)
+                lo = a - b;
+        }
+        check(lo > 30.0, "SSG-EG REPEAT 1/4: dB from a beat's start to its end (the least of three)", "SSG-EG in time", lo, 30);
+        c = fabs(first[1] - first[3]) > fabs(first[2] - first[3]) ? fabs(first[1] - first[3]) : fabs(first[2] - first[3]);
+        check(c < 3.0, "SSG-EG REPEAT 1/4: dB between the beats' starts", "SSG-EG in time", c, 3);
+        printf("SSG-EG: REPEAT at 1/4 falls %.0f dB through each beat (CASINO ORGAN held)", lo);
+        fl_eng_fx(FL_FX_SSG, 0);
+        fl_eng_note_off(FL_CHORDS, 60, 0);
+
+        /* ONCE at 1/4: one fall, then silence while the key is still down */
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_sync(0.0f);
+        fl_eng_patch(FL_CHORDS, swell);
+        fl_eng_send(FL_CHORDS, 0, 0.0f);
+        fl_eng_send(FL_CHORDS, 1, 0.0f);
+        fl_eng_fx_par(FL_FX_SSG, 0, 1);
+        fl_eng_fx_par(FL_FX_SSG, 1, 4);
+        fl_eng_fx_par(FL_FX_SSG, 2, 0);
+        fl_eng_fx(FL_FX_SSG, 1);
+        fl_eng_note_on(FL_CHORDS, 60, 0.9f, 0, 0);
+        render(buf, S);
+        c = rms_db(buf, S / 50, S / 25) - rms_db(buf, S * 6 / 10, S / 5);
+        check(c > 50.0, "SSG-EG ONCE 1/4: dB from its start to after its one beat", "SSG-EG once", c, 50);
+        printf("; ONCE is %.0f dB down after its beat", c);
+        fl_eng_fx(FL_FX_SSG, 0);
+        fl_eng_note_off(FL_CHORDS, 60, 0);
+
+        /* 2 BARS keeps to the song's bars as the player gives them, a block at a time: in 3/4 a round is six beats,
+         * three seconds at 120 (falling all the way through them, back up on the bar line after them) */
+        fl_eng_init();
+        fl_eng_tempo(120.0f);
+        fl_eng_patch(FL_CHORDS, swell);
+        fl_eng_send(FL_CHORDS, 0, 0.0f);
+        fl_eng_send(FL_CHORDS, 1, 0.0f);
+        fl_eng_fx_par(FL_FX_SSG, 0, 0);                             /* REPEAT */
+        fl_eng_fx_par(FL_FX_SSG, 1, 1);                             /* 2 BARS */
+        fl_eng_fx_par(FL_FX_SSG, 2, 0);
+        fl_eng_fx(FL_FX_SSG, 1);
+        fl_eng_note_on(FL_CHORDS, 60, 0.9f, 0, 0);
+        for (idx = 0; idx < S * 7; idx += 256) {
+            float bt = (float)idx / (float)(S / 2);
+            int m = S * 7 - idx < 256 ? S * 7 - idx : 256;
+            fl_eng_sync(bt - 3.0f * (float)(int)(bt / 3.0f));
+            fl_eng_sync_bars(bt - 6.0f * (float)(int)(bt / 6.0f), 3.0f);
+            fl_eng_render(buf + 2 * idx, (uint32_t)m, 1.0f);
+        }
+        w = S / 50;
+        c = rms_db(buf, S / 10, w) - rms_db(buf, S * 28 / 10, w);
+        lo = rms_db(buf, S * 31 / 10, w) - rms_db(buf, S / 10, w);
+        check(c > 30.0, "SSG-EG REPEAT 2 BARS in 3/4: dB from its round's start to near its end, six beats on",
+              "SSG-EG bars", c, 30);
+        check(fabs(lo) < 3.0, "SSG-EG REPEAT 2 BARS in 3/4: dB between two rounds' starts", "SSG-EG bars", lo, 3);
+        printf("; 2 BARS in 3/4 falls %.0f dB over its six beats", c);
+        fl_eng_fx(FL_FX_SSG, 0);
+        fl_eng_note_off(FL_CHORDS, 60, 0);
+
+        /* at the chip's own pace: VANIA HARP held starts again and again, as its decay reaches 48 dB down */
+        fl_eng_init();
+        fl_eng_patch(FL_CHORDS, harp);
+        fl_eng_send(FL_CHORDS, 0, 0.0f);
+        fl_eng_send(FL_CHORDS, 1, 0.0f);
+        fl_eng_fx_par(FL_FX_SSG, 0, 0);
+        fl_eng_fx_par(FL_FX_SSG, 1, 0);                             /* CHIP */
+        fl_eng_fx_par(FL_FX_SSG, 2, 0);
+        fl_eng_fx(FL_FX_SSG, 1);
+        fl_eng_note_on(FL_CHORDS, 60, 0.9f, 0, 0);
+        render(buf, S * 2);
+        w = S / 100;
+        for (idx = 1; idx < 200; idx++)                             /* rises of 12 dB or more, from 10 ms to 10 ms */
+            if (rms_db(buf, idx * w, w) - rms_db(buf, (idx - 1) * w, w) > 12.0)
+                rises++;
+        check(rises >= 4, "SSG-EG REPEAT at the chip's pace: VANIA HARP's new starts in two seconds", "SSG-EG CHIP", rises, 4);
+        printf("; at the chip's pace VANIA HARP starts again %d times in two seconds\n", rises);
+        fl_eng_fx(FL_FX_SSG, 0);
+        fl_eng_note_off(FL_CHORDS, 60, 0);
+        render(buf, S * 3);
+        c = rms_db(buf, S * 5 / 2, S / 2);
+        check(c < -90.0 && !fl_eng_voices(), "dBFS 2.5 s after SSG-EG let go and the key too (and no voice left)",
+              "SSG-EG let go", c, -90);
+    }
+#endif
 
     /* ---- speed: every voice sounding, all sends up, an effect on ---- */
     {

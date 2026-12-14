@@ -412,6 +412,23 @@ int main(int argc, char **argv)
         run_ms(300);
         shot("erased");
     }
+    /* (2.4) the effects inside the voices, on SOLO's key: SSG-EG two on round the pool, BAND LFO one more */
+    add(world, 1, FL_B_FX, 1);
+    run_ms(60);
+    add(world, 0, wk(15), 1);
+    run_ms(100);
+    turn(FL_E_SELECT, 2);
+    run_ms(400);
+    shot("ssg-eg");
+    turn(FL_E_SELECT, 1);
+    run_ms(400);
+    shot("band-lfo");
+    add(world, 1, FL_B_HOME, 1);                 /* HOME: the key as it came */
+    add(world + 0.05 * FL_SR, 1, FL_B_HOME, 0);
+    run_ms(200);
+    add(world, 0, wk(15), 0);
+    add(world, 1, FL_B_FX, 0);
+    run_ms(200);
     tap(FL_B_PLAY);
     printf("pictures: %ld frames; bands drawn head %ld, stage %ld, lanes %ld, knobs %ld; %.0f rows a frame of 240\n",
            frames, drawn[0], drawn[1], drawn[2], drawn[3], (double)rows / (double)frames);
