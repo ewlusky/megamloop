@@ -6,16 +6,13 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.2.1, which is 2.2 in less of the FM-1's time ("Changes in 2.2.1"): a new band on PLAY held, MIDI
-out, a voice for the FM-1's own speaker, and the song as a file on the computer (listed at the end, "Changes in
-2.2").** Hold PLAY and a whole new band comes in at the next bar
-line, with a fill up to it: a beat, a bass line and a way for the chords to play, with the progression and the kit
-that go with them (eighteen, from CASTLE to THUNDER); REC held brings the band before back. Over USB FMLOOP now
-sends what the band plays, as it is heard (the drums on channel 10, the bass on 2, the chords on 3, the lead on 4,
-and the MIDI clock with START and STOP), so a computer records it as notes or follows its tempo. With nothing in
-the headphone jack the speaker gets a voice of its own (what it cannot play taken out, its bump evened, louder,
-never clipping); headphones and a USB recording sound as in 2.1, sample for sample. And fm1-base's companion page
-keeps the song and your eight arps on the computer, and puts them back. Built on fm1-base a62027d.
+**Status: version 2.3: loop layers that fade, an erase head, and PICK A BAND (listed at the end, "Changes in
+2.3").** With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step, as a tape
+loop's older passes sink under each new one, until they are gone; REC held brings them up again. Hold FX and press
+REC: for as long as REC is down, the chosen part's notes go as the playhead passes them, while what you record
+meanwhile stays; REC held brings them back. And hold PLAY and turn SELECT to pick any of the eighteen bands by name.
+Everything of 2.2 is here as it was: a new band on PLAY held, MIDI out over USB, a voice for the FM-1's own speaker
+(2.2.1: in less of the FM-1's time), the song and the arps as files on the computer. Built on fm1-base a62027d.
 
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
@@ -34,8 +31,8 @@ This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this on
    it. Each part's style goes with **ARP** held and **HOME** on that part; **HOME** held gives your last song back,
    or a new, silent one. **PLAY held** brings in another band at the next bar line, with a fill up to it (a beat, a
    bass line, a way for the chords to play, the progression and the kit that go with them: eighteen bands, each once
-   before any comes again); **REC held** brings the one before back. Press **REC** first instead and nothing plays
-   but the count and what you play, as below.
+   before any comes again); **REC held** brings the one before back, and **SELECT** turned while PLAY is held picks
+   one by name. Press **REC** first instead and nothing plays but the count and what you play, as below.
 1. **SEL** chooses the DRUMS. The white keys are sixteen drums.
 2. **REC**. The metronome counts one bar: 4, 3, 2, 1 on the screen, PLAY blinking red. Play a beat on "one".
 3. **REC** again when the beat has come round. It does not have to be on time: the loop closes on the nearest bar
@@ -307,6 +304,19 @@ at the place the audio has reached, taken from the same clock the sound is made 
   REC. Parts can have different lengths.
 - **KEEP** (SAVE) adds the last pass you played with REC off.
 - **REC held** takes back the last layer, and brings it back. After a wipe it brings the whole loop back.
+- **FADE** (the setup page, 2.3): with it on, each new layer (REC going round again, KEEP) pushes every older layer of
+  that loop back a step, as a tape loop's older passes sink under each new one. FADE 1 takes a tenth of their level
+  each time, 5 half, 10 all of it (the new layer takes the old ones' place). Nothing is written over: REC held, taking
+  the newest layer back, brings the older ones up again, and FADE OFF brings every layer back as it was played. A
+  layer made while FADE was OFF pushes nothing. A layer pushed under -40 dB is no longer played, and it goes for good
+  as the next layer begins (unless taking the newest back would bring it up again). The lanes draw a layer a step
+  back darker, one far back (a quarter of its level or less) dim, and one that is gone not at all.
+- **The erase head** (2.3): hold FX and press REC. For as long as REC is down (FX may be let go once it is), the
+  chosen part's notes go as the playhead passes them, as a tape loop's erase head takes what runs under it; the screen
+  says ERASING and REC flickers. While recording, what you play meanwhile stays, as a looper's REPLACE: the head takes
+  the old notes, not the new. Afterwards REC held brings back what it took (ERASED NOTES BACK), and REC held again
+  takes back the layer played over them. The next layer begun lets what the head took go for good, and so does a
+  wipe: the loop it brings back is the loop without it.
 - A loop holds 512 notes a part. A full loop says LOOP IS FULL and plays on.
 
 Loops are notes, not audio: change the tempo, the sound or the key afterwards and the loops follow.
@@ -410,6 +420,12 @@ they are. **REC held** then brings back the band there was before, kit and all (
 bar line, keeps the new one from coming ("THE BAND STAYS"); once a layer is recorded or a loop wiped, REC held is
 about that again. Stopped (or counting in before a recording), PLAY held brings it in at once. Since a hold is
 PLAY's second job, a tap of PLAY now stops the song as PLAY comes up; it still starts it as PLAY goes down.
+
+**PICK A BAND (2.3): SELECT turned while PLAY is held.** Each click goes on (or back) to the next band in the table's
+order, from the one that waits or plays, round from THUNDER to CASTLE, and the screen names it ("NEW BAND: BOSSA").
+The one you stop on comes in as a new one does: at the next bar line, with a fill up to it. Turned back onto the band
+that plays, nothing waits ("THE BAND STAYS"). Letting PLAY go then does not stop the song, and no new band is dealt;
+held long enough for a NEW BAND first, SELECT goes on from the one dealt. REC held works as after NEW.
 
 | Band | Beat | Bass | Chords | Progression | Kit |
 | --- | --- | --- | --- | --- | --- |
@@ -736,7 +752,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | LFO held |  | WIPE | wipe the chords' loop |
 | EDIT held |  | WIPE | wipe the lead's loop |
 | REC |  | REC | record on the chosen part, or stop recording; from a stop it counts one bar in first |
-| REC held |  | TAKE BACK | take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back; after a NEW BAND: the band before it (one waiting for its bar line: it does not come) |
+| REC held |  | TAKE BACK | take back the last layer of the chosen part (with FADE on, the older layers come up a step again); again: bring it back; after a wipe: bring the loop back; after the erase head (FX and REC): what it took; after a NEW BAND: the band before it (one waiting for its bar line: it does not come) |
 | PLAY |  | PLAY | start from the top (as PLAY goes down), or stop (as it comes up) |
 | PLAY held |  | NEW BAND | a new band, all at once: a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them (eighteen, each once before any comes again). A part with a loop of its own keeps playing it, and the band does not double it. Playing: at the next bar line, with a fill up to it when the drums play; stopped, it starts the song with the band it had, and the new one comes in at the bar line |
 | SAVE |  | KEEP | keep what you just played: the last pass becomes a layer of the chosen part |
@@ -780,6 +796,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 2 |  | BASS | the bass level |
 | KNOB 3 |  | CHORDS | the chords' level |
 | KNOB 4 |  | LEAD | the lead's level |
+| REC |  | ERASE | the erase head (FM-1 2.3): for as long as REC is down, the chosen part's notes go as the playhead passes them (FX may be let go once REC is down). What REC records meanwhile stays (a looper's REPLACE): the head takes the old notes, not the new. REC held afterwards brings back what it took; again: takes back the layer played over it |
 | HOME held |  | ALL AS NEW | held two seconds: all sixteen effect keys get back the effects and the values they came with (the loops are left alone) |
 | MASTER |  | VOLUME | the volume |
 
@@ -825,6 +842,12 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | SELECT |  | INTENSITY | the band from the kick alone up to all of it, a layer a click: KICK, + SNARE (clap, rim), + HATS (shaker), + BASS on the beat, + BASSLINE (all of it), + CHORDS, + LEAD, ALL (toms, open hat, crash, percussion, soft hits). It thins what the loops and the band play, never what you play, a fill or a roll. Not kept with the song: ALL at power-on. A pedal on MIDI CC 11 turns it too |
 | MASTER |  | VOLUME | the volume |
 
+### While PLAY is held
+
+| Control | Part | Name | What it does |
+| --- | --- | --- | --- |
+| SELECT |  | PICK A BAND | any of the eighteen bands by name, in their order (CASTLE, HOUSE, DISCO ... THUNDER, round again), from the one that waits or plays. It comes in as a NEW BAND does: at the next bar line, with a fill up to it when the drums play. Back on the band that plays: it stays. Letting PLAY go then does not stop the song, and no NEW BAND is dealt |
+
 ### The note editor (KEEP held)
 
 | Control | Part | Name | What it does |
@@ -846,7 +869,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | Control | Part | Name | What it does |
 | --- | --- | --- | --- |
 | SELECT |  | ROW | which setting |
-| PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves) |
+| PRESETS |  | VALUE | change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves. FADE: how far each new layer pushes the older ones back) |
 | KNOB 1 |  | DRUMS | the drums' level (the MIX under the list) |
 | KNOB 2 |  | BASS | the bass level |
 | KNOB 3 |  | CHORDS | the chords' level |
@@ -901,6 +924,8 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KEYS | IN KEY, CHORD, PIANO | IN KEY (as it comes): the white keys of BASS and LEAD play the scale of the key, whatever the key, and a black key the half step above its neighbour. CHORD: the white keys play the scale with the sounding chord's own notes in it (a borrowed chord's flat or sharp), and the eleven black keys are moves (see "KEYS = CHORD"). PIANO: the keys are the notes printed on them |
 | SNAP | OFF, 1/32, 1/16, 1/8 | recorded notes are moved to the nearest step, or left where they were played |
 | COUNT IN | OFF, 1 BAR, 2 BARS | the count before a recording from a stop |
+| LOOP | AUTO, 1 BAR, 2 BARS, 4 BARS, 8 BARS, 16 BARS, PROGRESSION | how long a first loop is. AUTO (as it comes): REC closes it, rounded to the nearest bar. A number of bars, or the progression's length, closes it by itself |
+| FADE | OFF, 1 to 10 | (2.3) how far each new layer pushes the older layers of its loop back: 1 a tenth of their level each time, 10 all of it. OFF (as it comes): every layer as played. Kept with the song (see "Recording") |
 | CLICK | OFF, AUTO, ON | the metronome while the song plays. AUTO (as it comes): it clicks until drums give the time (a beat, or a drum loop, that is awake) and comes back when they stop. The count before a recording always clicks |
 | CLICK LEVEL | 0 to 10 | how loud the metronome is |
 | LATENCY | 0 to 40 MS | how long the FM-1 takes from a key to its sound. A recorded note is stored that much earlier, so it plays back where you played it. 14 until it has been measured on a real FM-1 |
@@ -1007,6 +1032,8 @@ heard dips.
 
 - **PLAY**: dim green when stopped; green on every counted beat when playing; red on every beat during the count; red
   while recording, with the green beat on top.
+- **REC**: lit while recording (blinking during the count, quickly while a first loop runs on to its bar line);
+  flickering while the erase head is down (2.3).
 - **The part buttons**: the chosen part is bright; a part that has a loop or plays by itself glows.
 - **SEQ**: blinks while a change of section waits for the bar line, and is bright during a fill. While it is held,
   SEL, ENV and LFO show the section the song is in, and EDIT a fill.
@@ -1018,14 +1045,15 @@ heard dips.
 ## The song is kept
 
 Stop, leave the FM-1 alone for four seconds, and the song (the loops of its sections, sounds, every sound's knobs,
-levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY) is written to the FM-1's memory; SONG SAVED says so. The FM-1 is
+levels, tempo, key, meter, band, the sixteen effect keys, the chain, HAT PARTY, FADE and which layers push) is written to the FM-1's memory; SONG SAVED says so. The FM-1 is
 switched on with a new song, whose first PLAY plays the band; the kept song is a HOME hold away (the screen says HOME
 HELD: YOUR LAST SONG, and LAST SONG BACK when it is), and opens in section A. The writing is done only when nothing sounds (no note, no latched arp,
 and the echo's repeats and the room's tail under -60 dBFS for half a second; it waits for them), because writing to
 this memory stops the sound for a moment, and it is given up the moment you touch anything. Two copies are kept in turn,
 so that switching off in the middle of a write loses nothing older. A song written by version 1.0 or 1.1 is read as
 it is: it is section A. A song of version 1.2 or older is in 4/4. A song of 1.5 or older has no chain, and its
-sounds other than those playing are as they were made.
+sounds other than those playing are as they were made. A song of 2.2.1 or older has FADE OFF, and none of its layers
+push (turned on, FADE then pushes only the layers recorded after).
 
 **HOME held two seconds** starts a new song. The sounds, the tempo and the effect keys stay as you set them. On a
 song with no loops in any section (a new one), it brings the last song back instead; held again, a new song.
@@ -1060,7 +1088,7 @@ expression pedal, is INTENSITY (2.1): heel the kick alone, toe all of it, as on 
 
 **MIDI out (2.2).** Over USB FMLOOP sends what the band plays, as it is heard, as the VIBE FM edition does: the drums
 on channel 10 as General MIDI notes (KICK 36, BOOM 35, SNARE 38, CLAP 39, RIM 37, the hats 42 and 46, SHAKER 82, the
-toms 45, 47 and 50, CRASH 49, COWBELL 56, ZAP 75, COIN 81, BLAST 57), the bass on 2, the chords on 3, the lead on 4, each note with its own velocity. A note is on while a voice
+toms 45, 47 and 50, CRASH 49, COWBELL 56, ZAP 75, COIN 81, BLAST 57), the bass on 2, the chords on 3, the lead on 4, each note with its own velocity (2.3: a layer FADE has pushed back as soft as it sounds). A note is on while a voice
 holds it and off as it is let go, taken by another or slides to another note, so none hangs, whoever played it (a
 loop, the band, the keys, an arp); a drum's note lasts 50 ms. The MIDI clock, 24 ticks a beat, goes out at the song's
 tempo all the time, START as the song starts from its top (after the count-in) and STOP as it stops, so a DAW set to
@@ -1149,6 +1177,11 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
+Version 2.2.1, the release before 2.3: 2.2 in less of the FM-1's time ("Changes in 2.2.1"). The speaker's voice
+keeps its state in registers and runs in one pass, in a unit of its own built for speed: on a real FM-1 (13 December
+2026) the band's blocks took 186 µs less on average and its worst block 58.5 to 59.6 % of the time a block has, where
+2.2's took 60.9 to 63.3 %. The same sound, to -99 dB.
+
 Version 2.2, the release before 2.2.1: a new band on PLAY held (REC held brings the band before back), the band as
 MIDI over USB, a voice for the FM-1's own speaker, the song and the arps as files on a computer, fm1-base a62027d
 ("Changes in 2.2"). Installed on a real FM-1 on 13 December 2026 and checked there with its sound at zero.
@@ -1223,6 +1256,46 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.3 (layers that fade, an erase head, PICK A BAND)
+
+The first of the improvements kept for after the contest (14 December 2026). All three are the FM-1's own: the VIBE
+FM edition is as released (built from this tree it makes the same code and data, section for section; only its debug
+notes differ).
+
+- **FADE: layers that fade like tape** (the setup page, after LOOP: OFF as it comes, 1 to 10). Each layer begun
+  while FADE is on (REC going round again, KEEP) pushes every older layer of its loop back a step: each newer layer
+  that pushed leaves an older one (1 - FADE/10) of its level. Nothing is written over. A note's level is worked out
+  each time it plays, from the layers that are there and which of them pushed, so REC held brings the older layers up
+  again, FADE OFF brings every layer back as it was played, and a layer recorded while FADE was OFF pushes nothing.
+  Under -40 dB a layer is no longer played, and one still that far down with the newest layer taken back goes for good
+  as the next layer begins: a loop's 512 notes are kept for what can be heard. The level goes with every way a loop's
+  note sounds (a drum, a note, a chord's strum or arpeggio, the lead's style, a move, the echo's repeats), on top of
+  its velocity, so a layer can fade all the way, which a velocity cannot (a soft note keeps a third of its level);
+  MIDI out sends it as soft as it sounds. The lanes draw a layer a step back in its part's darker colour, one far back
+  dim, one gone not at all. The song keeps FADE and which layers push ("FD" at its end: 4 bytes, and 33 for each loop
+  that has any); a song of 2.2.1 or older loads with FADE OFF. When a loop's layer numbers run out (250 layers begun),
+  they are now numbered again from 1, each as far back as it was; before, they all became one layer.
+- **The erase head** (FX held, REC pressed). For as long as REC is down (FX may be let go once it is), the chosen
+  part's notes go as the playhead passes them: the screen says ERASING and REC flickers, then ERASED. While recording,
+  what you play meanwhile stays, as a looper's REPLACE: the head takes the old notes, not the new, so holding it down
+  for a pass while you play swaps the part's loop for what you played. REC held then brings back what the head took
+  (ERASED NOTES BACK), and REC held again takes back the layer played over it. The next layer begun, or a wipe, lets
+  what it took go for good. A section that shares its loops with another gets its own copy first, as with any change.
+- **PICK A BAND** (SELECT turned while PLAY is held). The eighteen bands in their order, from the one that waits or
+  plays, round from THUNDER to CASTLE; the one you stop on comes in as a NEW BAND does (at the next bar line with a
+  fill up to it; in a count, at once). Back on the band that plays, nothing waits. PLAY let go then neither stops the
+  song nor deals a band. NEW BAND's deck is for a surprise; this is for when you know which one you want.
+- **The setup page moves**: twelve rows now, so the list moves up to show HAT PARTY when it is chosen.
+- **The VIBE FM edition's build** (`vibe/build.sh`) puts `FL_VIBE` at the head of FMLOOP's headers as well as its
+  .c files, so that `vibe/main.c` sees FL as the player it is built with has it (the FADE row and 2.3's fields are
+  the FM-1's alone).
+- **Checks**: 84 new checks of the player (1,353 in all): FADE's levels heard layer by layer, taken back and brought
+  back, OFF and on again, kept with the song, gone layers let go, layers numbered again, a bass's level and its MIDI
+  velocity; the erase head over half a bar, while recording, and before a wipe; PICK A BAND on, back, round, from a
+  deal and in a count. A simulator script, `app/tests/11_layers.txt` (FADE heard at half and back, the head erasing a
+  bar and REC held bringing it back, a band picked), and five new pictures from `view_shot` (the FADE row, the
+  twelfth row, three layers fading, the head erasing, after it). Everything else passes as it did.
 
 ## Changes in 2.2.1 (the speaker's voice in less time)
 
