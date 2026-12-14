@@ -4842,6 +4842,9 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
                                             that goes on, so that they go on too */
         int32_t t = FL.run ? FL.tick + 4 * FL.bar : free_tick;
         fl_eng_sync((float)(t % FL.bar) * (1.0f / (float)FL_PPQ));
+#ifndef FL_VIBE
+        fl_eng_sync_bars((float)(t % (2 * FL.bar)) * (1.0f / (float)FL_PPQ), (float)FL.bar * (1.0f / (float)FL_PPQ));
+#endif
     }
     for (off = 0; off + CH <= n; off += CH) {
         while (qa_r != qa_w) {
