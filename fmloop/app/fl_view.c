@@ -654,6 +654,18 @@ static void draw_setup_rows(void)
         text_right(W - 8, 3, fl_seq_msg_text(buf), FL_COL_GOLD, 1);
     else
         text_right(W - 8, 3, HINT_SETUP, FL_COL_DIM, 1);
+#ifndef FL_VIBE
+    {                                    /* (FM-1 2.3: twelve rows; eleven fit, and the list moves with the row) */
+        int top = row > 10 ? row - 10 : 0;
+        for (r = top; r < nrow && r < top + 11; r++) {
+            int y = 13 + (r - top) * 8, on = r == row;
+            if (on)
+                pill(4, y - 1, W - 8, 9, FL_COL_GROUND);
+            text(10, y, fl_seq_set_name(base + r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
+            text_right(W - 10, y, fl_seq_set_value(base + r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
+        }
+    }
+#else
     for (r = 0; r < nrow; r++) {
         int y = 13 + r * 8, on = r == row;
         if (on)
@@ -661,6 +673,7 @@ static void draw_setup_rows(void)
         text(10, y, fl_seq_set_name(base + r), on ? FL_COL_TEXT : FL_COL_DIM, 1);
         text_right(W - 10, y, fl_seq_set_value(base + r, buf), on ? FL_COL_GOLD : FL_COL_TEXT, 1);
     }
+#endif
     if (dice)
         for (r = 0; r < 6; r++)
             text(10, 44 + r * 9, DICE_SAYS[r], FL_COL_DIM, 1);
@@ -1448,17 +1461,31 @@ static void draw_lanes(void)
                 lo = 0;
                 hi = 15;
             }
+#ifndef FL_VIBE
+            static uint8_t shade[256];   /* (FM-1 2.3) FADE: the layers further back, darker; those gone, not there */
+            int faded = fl_seq_fade_shade(p, shade);
+#endif
             for (i = 0; i < T->n; i++) {
                 const fl_ev *e = &T->ev[i];
                 int x, w, y;
                 if (e->flags & FL_EV_HIDE)
                     continue;
+#ifndef FL_VIBE
+                if (faded && shade[e->take] == 3)
+                    continue;
+#endif
                 x = 6 + (int)((int32_t)e->at * 232 / len);
                 w = p == FL_DRUMS ? 2 : (int)((int32_t)(e->len ? e->len : 120) * 232 / len);
                 if (w < 2) w = 2;
                 if (x + w > 238) w = 238 - x;
                 y = p == FL_DRUMS ? y0 + 13 - 2 * DROW[e->note & 15] :
                     p == FL_CHORDS ? y0 + 13 - (e->note & 15) * 11 / 15 : y0 + 13 - ((e->note & 127) - lo) * 11 / (hi - lo);
+#ifndef FL_VIBE
+                if (faded && shade[e->take] && !(T->rec && e->take == T->take && !T->fresh) && col != FL_COL_LINE) {
+                    fill(x, y, w, 2, shade[e->take] == 1 ? FL_PARTCOL[p][1] : FL_COL_DIM);
+                    continue;
+                }
+#endif
                 fill(x, y, w, 2, T->rec && e->take == T->take && !T->fresh ? FL_COL_WHITE : col);
             }
             if (FL.edit && sel && FL.edit_i >= 0 && FL.edit_i < T->n) {     /* the note being edited, marked */
@@ -1843,6 +1870,7 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.edit); h = mix(h, (uint32_t)FL.edit_i);
 #ifndef FL_VIBE
         h = mix(h, (uint32_t)fl_seq_intensity());       /* (2.1: the quiet parts' lanes are dim) */
+        h = mix(h, FL.fade);                             /* (2.3: FADE shades the layers further back) */
 #endif
         if (FL.edit && FL.edit_i >= 0 && FL.edit_i < FL.tr[FL.part].n) {
             const fl_ev *e = &FL.tr[FL.part].ev[FL.edit_i];

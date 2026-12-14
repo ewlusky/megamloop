@@ -367,6 +367,52 @@ int main(int argc, char **argv)
     run_to(3 * 3360 + 2600);
     shot("seven-eight-last-beat");
     tap(FL_B_PLAY);
+
+    /* (FM-1 2.3) FADE at 6: three layers of drums, the older ones darker, the oldest dim; then the erase head going
+     * through them, and HAT PARTY, the twelfth row, with the list moved up */
+    fl_eng_init();
+    fl_seq_init();
+    fl_view_init();
+    run_ms(100);
+    tap(FL_B_GLO);
+    turn(FL_E_SELECT, -20);
+    turn(FL_E_SELECT, FL_SET_FADE);
+    turn(FL_E_PRESET, 6);
+    run_ms(200);
+    shot("fade-row");
+    turn(FL_E_SELECT, 20);
+    run_ms(200);
+    shot("setup-last-row");
+    tap(FL_B_HOME);
+    FL.countin = 0;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    for (i = 0; i < 4; i++)
+        key_at(i * 960, wk(0), 100);
+    tap_at(FL.bar - 600, FL_B_REC);
+    run_to(FL.bar + 300);
+    for (bar = 1; bar <= 2; bar++) {     /* a layer of snares, then one of hats */
+        int32_t line = (FL.tick / FL.bar + 1) * FL.bar;
+        tap_at(line - 600, FL_B_REC);
+        for (i = 0; i < 4; i++)
+            key_at(line + i * 960 + (bar == 1 ? 480 : 240), wk(bar == 1 ? 2 : 5), 100);
+        tap_at(line + FL.bar - 600, FL_B_REC);
+        run_to(line + FL.bar + 300);
+    }
+    run_ms(300);
+    shot("fade-layers");
+    {
+        int32_t line = (FL.tick / FL.bar + 1) * FL.bar;
+        add(when(line) - 0.2 * FL_SR, 1, FL_B_FX, 1);
+        add(when(line) - 0.1 * FL_SR, 1, FL_B_REC, 1);
+        add(when(line), 1, FL_B_FX, 0);
+        run_to(line + 1800);
+        shot("erasing");
+        add(world, 1, FL_B_REC, 0);
+        run_ms(300);
+        shot("erased");
+    }
+    tap(FL_B_PLAY);
     printf("pictures: %ld frames; bands drawn head %ld, stage %ld, lanes %ld, knobs %ld; %.0f rows a frame of 240\n",
            frames, drawn[0], drawn[1], drawn[2], drawn[3], (double)rows / (double)frames);
     return 0;

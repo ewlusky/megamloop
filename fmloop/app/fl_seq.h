@@ -55,6 +55,11 @@ typedef struct {
     int8_t oct;                         /* the keys' octave shift */
     int32_t origin;                     /* a first take: the tick its first bar began at */
     int32_t done;                       /* how far the playhead has gone through the loop, ticks */
+#ifndef FL_VIBE
+    /* (FM-1 2.3) FADE: the takes that sound (a bit each, as recount finds them), and those begun while FADE was on:
+     * each of those pushes every older layer back a step (fl_seq.c, "fading layers") */
+    uint8_t vis[32], fb[32];
+#endif
 } fl_track;
 
 enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG_WIPED, FL_MSG_BACK, FL_MSG_FULL,
@@ -65,7 +70,11 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_EDIT, FL_MSG_NOEDIT, FL_MSG_DELETED, FL_MSG_UNDELETED, FL_MSG_CHAIN, FL_MSG_UNCHAIN, FL_MSG_PARTY,
        FL_MSG_ASPLAYED, FL_MSG_SVAL, FL_MSG_ROW, FL_MSG_ROWHOME, FL_MSG_KEYSLATCH, FL_MSG_UNLATCH, FL_MSG_LASTBACK,
        FL_MSG_MOVE, FL_MSG_SPACENEW, FL_MSG_ARPKEPT, FL_MSG_ARPNOKEEP, FL_MSG_BAND, FL_MSG_INTEN,
-       FL_MSG_NEWBAND, FL_MSG_BANDBACK, FL_MSG_FROMPC };
+       FL_MSG_NEWBAND, FL_MSG_BANDBACK, FL_MSG_FROMPC
+#ifndef FL_VIBE
+       , FL_MSG_ERASE, FL_MSG_ERASED, FL_MSG_ERASEBACK  /* (FM-1 2.3) the erase head: down, let go, brought back */
+#endif
+};
 /* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
  * sound was made; ROOM 11: ROOM ONLY, the part's own sound gone, heard through the room at twice its send and the echo
  * as its ECHO send says). Four rows of four (SELECT) */
@@ -104,8 +113,12 @@ typedef struct {
     uint8_t type, v[FL_NFXP];
 } fl_fxslot;
 enum { FL_LED_GREEN = 1, FL_LED_RED = 2, FL_LED_GREEN_DIM = 4 };
-enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_LOOP, FL_SET_CLICK,
-       FL_SET_CLICKLVL, FL_SET_LAT, FL_SET_PARTY, FL_NSET };
+enum { FL_SET_KEY, FL_SET_SCALE, FL_SET_METER, FL_SET_KEYS, FL_SET_QUANT, FL_SET_COUNT, FL_SET_LOOP,
+#ifndef FL_VIBE
+       FL_SET_FADE,                     /* (FM-1 2.3) FADE: OFF, 1..10 */
+#endif
+       FL_SET_CLICK, FL_SET_CLICKLVL, FL_SET_LAT, FL_SET_PARTY, FL_NSET };
+#define FL_FADE_MAX 10
 /* the DICE page (GLO again on the setup page): the four knobs are how far each part improvises on its loop; these
  * rows say with which dice, how long one variation holds, and how often the loop comes back as it was played */
 enum { FL_DICE_ROLL, FL_DICE_HOLD, FL_DICE_RETURN, FL_NDICE };
@@ -138,6 +151,10 @@ typedef struct {
     uint8_t chain_n;                    /* its length; 0: no chain, the section plays on */
     uint8_t chain_at;                   /* the place in it that plays */
     uint8_t party;                      /* PARTY on the setup page: all four creatures in hats throw one */
+#ifndef FL_VIBE
+    uint8_t fade;                       /* (FM-1 2.3) FADE: 0 OFF; 1..10, how far each new layer pushes the older
+                                           ones back (a tenth of their level each, up to all of it) */
+#endif
     uint8_t imp[FL_NPART];              /* IMPROVISE (the DICE page's knobs): how far each part plays away from its loop,
                                            0 (the loop as played, note for note) .. FL_IMP_MAX */
     uint8_t dice;                       /* ROLL: the dice the parts improvise and WANDER walks with, 1..99 */
@@ -183,6 +200,10 @@ typedef struct {
     uint8_t edit;                       /* the note editor is open (KEEP held): the knobs move the chosen note */
     int16_t edit_i;                     /* the chosen note: its place in the chosen part's loop, -1 none */
     uint8_t fx_layer;                   /* FX is held */
+#ifndef FL_VIBE
+    uint8_t erase;                      /* (FM-1 2.3) the erase head is down (REC pressed while FX was held): the
+                                           chosen part's notes go as the playhead passes them, until REC comes up */
+#endif
     uint8_t style_page;                 /* ARP is held: SELECT the part's style, K1..K4 its values, HOME off */
     uint8_t style_row;                  /* and which row of knobs: FL_ROW_VALUES, FEEL or ECHO (PRESET) */
     uint8_t latch;                      /* the lead's keys play on after they are let go (ARP tapped while they are held) */
@@ -288,7 +309,15 @@ const char *fl_seq_edit_value(int k, char *buf);
 const char *fl_seq_fx_label(int fxkey, char *buf);      /* what effect key 0..15 holds, as the screen names it; buf: 12 bytes */
 /* the song as bytes (settings, sounds, knobs, loops), and back; the count written, 0 when it does not fit or is not one */
 int fl_seq_save(uint8_t *buf, int max);
+#ifndef FL_VIBE
+int fl_seq_fade_shade(int part, uint8_t *shade);    /* (FM-1 2.3) FADE, for the picture: shade[256] by take, 0..3 */
+#endif
 int fl_seq_load(const uint8_t *buf, int n);
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
                      4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16 + 3 + FL_NSPV + \
-                     3 + 2 * FL_NUSER * 10 + 2 * 32 + 3 + 2 * FL_NUSER * 41)
+                     3 + 2 * FL_NUSER * 10 + 2 * 32 + 3 + 2 * FL_NUSER * 41 + FL_SONG_FD)
+#ifndef FL_VIBE
+#define FL_SONG_FD (4 + FL_NSEC * FL_NPART * 33)    /* (FM-1 2.3) "FD": FADE, and each loop's layers that push */
+#else
+#define FL_SONG_FD 0
+#endif

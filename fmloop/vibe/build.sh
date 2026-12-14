@@ -15,8 +15,10 @@ rm -rf "$S"
 mkdir -p "$S" "$HERE/out/vibe"
 cp "$HERE"/vibe/*.c "$HERE"/vibe/*.h "$HERE/vibe/firmware.json" "$S/"
 [ -f "$HERE/vibe/icon.png" ] && cp "$HERE/vibe/icon.png" "$S/"
+# (FL_VIBE heads the headers too: since FM-1 2.3 some of FL's fields and rows are the FM-1's alone, and a file of
+# this folder that includes fl_seq.h, as main.c does, must see FL as the player it is built with has it)
 for f in fl_engine.c fl_music.c fl_seq.c fl_view.c fl_engine.h fl_music.h fl_seq.h fl_view.h fl_art.h fl_ctl_gen.h fl_megasyn.h fl_dacs.h; do
-    { case $f in *.c) echo "#define FL_VIBE 1      /* (vibe/build.sh: the VIBE FM edition) */";; esac; cat "$HERE/app/$f"; } > "$S/$f"
+    { echo "#define FL_VIBE 1      /* (vibe/build.sh: the VIBE FM edition) */"; cat "$HERE/app/$f"; } > "$S/$f"
 done
 cp "$HERE"/app/db_*.h "$S/"              # dicebox: the dice, the ear, harmony and form the player improvises with
 (cd "$SDK" && sh tools/build.sh fmloop)

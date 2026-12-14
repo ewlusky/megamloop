@@ -3,8 +3,8 @@
  *   CTL(mode, control, gesture, part, job, "label", "what it does")
  *
  * mode     PLAY (the main page), FX (while FX is held), FXKEY (while an effect key is held), STYLE (while ARP is
- *          held), SEQ (while SEQ is held), SETUP (the GLO page), DICE (GLO again), SPACE (GLO a third time),
- *          EDIT (the note editor, KEEP held)
+ *          held), SEQ (while SEQ is held), BAND (while PLAY is held), SETUP (the GLO page), DICE (GLO again), SPACE
+ *          (GLO a third time), EDIT (the note editor, KEEP held)
  * control  a button, an encoder, the pot or a key group, as printed on the FM-1
  * gesture  TAP, HOLD (held down: 0.6 s for REC, 0.8 s for a part or PLAY, 2 s for HOME), TURN, PRESS (keys),
  *          DTAP (two quick presses)
@@ -24,7 +24,7 @@ CTL(PLAY, ENV,    HOLD, ANY,    CLEAR_BASS,   "WIPE",     "wipe the bass loop")
 CTL(PLAY, LFO,    HOLD, ANY,    CLEAR_CHORDS, "WIPE",     "wipe the chords' loop")
 CTL(PLAY, EDIT,   HOLD, ANY,    CLEAR_LEAD,   "WIPE",     "wipe the lead's loop")
 CTL(PLAY, REC,    TAP,  ANY,    RECORD,       "REC",      "record on the chosen part, or stop recording; from a stop it counts one bar in first")
-CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part; again: bring it back; after a wipe: bring the loop back; after a NEW BAND: the band before it (one waiting for its bar line: it does not come)")
+CTL(PLAY, REC,    HOLD, ANY,    UNDO,         "TAKE BACK", "take back the last layer of the chosen part (with FADE on, the older layers come up a step again); again: bring it back; after a wipe: bring the loop back; after the erase head (FX and REC): what it took; after a NEW BAND: the band before it (one waiting for its bar line: it does not come)")
 CTL(PLAY, PLAY,   TAP,  ANY,    TRANSPORT,    "PLAY",     "start from the top (as PLAY goes down), or stop (as it comes up)")
 CTL(PLAY, PLAY,   HOLD, ANY,    NEW_BAND,     "NEW BAND", "a new band, all at once: a beat, a bass line and a way for the chords to play, with the progression and the kit that go with them (eighteen, each once before any comes again). A part with a loop of its own keeps playing it, and the band does not double it. Playing: at the next bar line, with a fill up to it when the drums play; stopped, it starts the song with the band it had, and the new one comes in at the bar line")
 CTL(PLAY, SAVE,   TAP,  ANY,    KEEP,         "KEEP",     "keep what you just played: the last pass becomes a layer of the chosen part")
@@ -65,6 +65,7 @@ CTL(FX,   K1,     TURN, ANY,    LEVEL_DRUMS,  "DRUMS",    "the drums' level")
 CTL(FX,   K2,     TURN, ANY,    LEVEL_BASS,   "BASS",     "the bass level")
 CTL(FX,   K3,     TURN, ANY,    LEVEL_CHORDS, "CHORDS",   "the chords' level")
 CTL(FX,   K4,     TURN, ANY,    LEVEL_LEAD,   "LEAD",     "the lead's level")
+CTL(FX,   REC,    PRESS, ANY,   ERASE,        "ERASE",    "the erase head (FM-1 2.3): for as long as REC is down, the chosen part's notes go as the playhead passes them (FX may be let go once REC is down). What REC records meanwhile stays (a looper's REPLACE): the head takes the old notes, not the new. REC held afterwards brings back what it took; again: takes back the layer played over it")
 CTL(FX,   HOME,   HOLD, ANY,    FX_FACTORY,   "ALL AS NEW", "held two seconds: all sixteen effect keys get back the effects and the values they came with (the loops are left alone)")
 CTL(FX,   MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
@@ -101,6 +102,9 @@ CTL(SEQ,  HOME,   HOLD, ANY,    SEC_ONLY,     "ONLY THIS", "held two seconds: on
 CTL(SEQ,  SELECT, TURN, ANY,    INTENSITY,    "INTENSITY", "the band from the kick alone up to all of it, a layer a click: KICK, + SNARE (clap, rim), + HATS (shaker), + BASS on the beat, + BASSLINE (all of it), + CHORDS, + LEAD, ALL (toms, open hat, crash, percussion, soft hits). It thins what the loops and the band play, never what you play, a fill or a roll. Not kept with the song: ALL at power-on. A pedal on MIDI CC 11 turns it too")
 CTL(SEQ,  MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
+/* ---- BAND: while PLAY is held (FM-1 2.3) ---------------------------------------------------------------- */
+CTL(BAND, SELECT, TURN, ANY,    PICK_BAND,    "PICK A BAND", "any of the eighteen bands by name, in their order (CASTLE, HOUSE, DISCO ... THUNDER, round again), from the one that waits or plays. It comes in as a NEW BAND does: at the next bar line, with a fill up to it when the drums play. Back on the band that plays: it stays. Letting PLAY go then does not stop the song, and no NEW BAND is dealt")
+
 /* ---- EDIT: the note editor (KEEP held; the loop plays on, the keys go on playing) ------------------------ */
 CTL(EDIT, K1,     TURN, ANY,    ED_NOTE,      "NOTE",     "which note: the next or the one before, round the loop; it sounds, and it is marked on its lane")
 CTL(EDIT, K2,     TURN, ANY,    ED_START,     "START",    "move it, a step of SNAP at a time (a sixteenth when SNAP is off)")
@@ -116,7 +120,7 @@ CTL(EDIT, MASTER, TURN, ANY,    VOLUME,       "VOLUME",   "the volume")
 
 /* ---- SETUP: the GLO page (the keys go on playing) ------------------------------------------------------- */
 CTL(SETUP, SELECT, TURN, ANY,   SETUP_ROW,    "ROW",      "which setting")
-CTL(SETUP, PRESET, TURN, ANY,   SETUP_VALUE,  "VALUE",    "change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves)")
+CTL(SETUP, PRESET, TURN, ANY,   SETUP_VALUE,  "VALUE",    "change it (LOOP: AUTO closes a first loop when REC is pressed; 1 to 16 BARS or PROGRESSION, the progression's length, close it by themselves. FADE: how far each new layer pushes the older ones back)")
 CTL(SETUP, K1,     TURN, ANY,   LEVEL_DRUMS,  "DRUMS",    "the drums' level (the MIX under the list)")
 CTL(SETUP, K2,     TURN, ANY,   LEVEL_BASS,   "BASS",     "the bass level")
 CTL(SETUP, K3,     TURN, ANY,   LEVEL_CHORDS, "CHORDS",   "the chords' level")

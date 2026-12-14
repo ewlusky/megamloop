@@ -134,9 +134,11 @@ static void fresh(void)
     run_ms(30);
 }
 /* the song's length before each kept arp had its own rows and figure: without them ("UR", 41 bytes a copy) at the end */
+static int pre23(const uint8_t *b, int n);
 static int pre22(const uint8_t *b, int n)
 {
     int c;
+    n = pre23(b, n);
     for (c = 0; c <= 2 * FL_NUSER; c++) {
         int j = n - (3 + 41 * c);
         if (j >= 0 && b[j] == 'U' && b[j + 1] == 'R' && b[j + 2] == c)
@@ -3381,6 +3383,363 @@ static void t_new_band(void)
     sorted("in order");
 }
 
+/* (FM-1 2.3) PICK A BAND: SELECT turned while PLAY is held */
+static void play_turn(int clicks, double hold_ms)        /* PLAY down, SELECT turned after hold_ms, PLAY up */
+{
+    add(world, 1, FL_B_PLAY, 1);
+    run_ms(hold_ms);
+    turn(FL_E_SELECT, clicks);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(60);
+}
+static void t_pick_band(void)
+{
+    char buf[32];
+    int tempo, r, d;
+    printf("2.3: PICK A BAND, SELECT turned while PLAY is held\n");
+    fresh();
+    turn(FL_E_SELECT, 100 - FL.tempo);
+    fl_seq_band_offer();
+    tap(FL_B_PLAY);                      /* CASTLE */
+    past_line();
+    tempo = FL.tempo;
+    play_turn(2, 100);                   /* CASTLE, HOUSE, DISCO */
+    ok(FL.run == 2 && FL.tempo == tempo, "PLAY let go: the song plays on, the tempo as it was", FL.run * 1000 + FL.tempo,
+       2000 + tempo);
+    is("the screen names it", fl_seq_msg_text(buf), "NEW BAND: DISCO");
+    ok(fl_seq_band_waits() && FL.fill, "it waits for the bar line, a fill up to it", fl_seq_band_waits() * 10 + FL.fill, 11);
+    past_line();
+    is("at the line: its beat", fl_seq_style_name(FL_DRUMS), "DISCO");
+    is("its progression", fl_prog_get(FL.prog)->name, "LUCKY");
+    is("its kit", fl_eng_patch_name(FL_DRUMS, fl_eng_patch_now(FL_DRUMS)), "SONIC KIT");
+    hold(FL_B_REC, 700);
+    is("REC held: the band before", fl_seq_msg_text(buf), "LAST BAND BACK");
+    is("CASTLE's beat again", fl_seq_style_name(FL_DRUMS), "CHIP RUN");
+    hold(FL_B_REC, 700);
+    is("again: DISCO", fl_seq_style_name(FL_DRUMS), "DISCO");
+
+    past_line();                         /* round from the first to the last */
+    play_turn(-3, 100);
+    is("DISCO, three back: round to THUNDER", fl_seq_msg_text(buf), "NEW BAND: THUNDER");
+    past_line();
+    is("THUNDER's beat", fl_seq_style_name(FL_DRUMS), "THUNDER");
+
+    past_line();                         /* one on, then back on the one that plays: it stays */
+    add(world, 1, FL_B_PLAY, 1);
+    run_ms(100);
+    turn(FL_E_SELECT, 1);
+    is("one on", fl_seq_msg_text(buf), "NEW BAND: CASTLE");
+    turn(FL_E_SELECT, -1);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(60);
+    is("back on THUNDER: it stays", fl_seq_msg_text(buf), "THE BAND STAYS");
+    ok(!fl_seq_band_waits() && FL.run == 2, "nothing waits, the song plays on", fl_seq_band_waits(), 0);
+    past_line();
+    is("THUNDER plays on", fl_seq_style_name(FL_DRUMS), "THUNDER");
+
+    past_line();                         /* held long enough for a NEW, then turned: on from the one dealt */
+    add(world, 1, FL_B_PLAY, 1);
+    run_ms(900);
+    ok(fl_seq_band_waits(), "PLAY held: a NEW dealt", fl_seq_band_waits(), 1);
+    r = FL.msg_fx;
+    d = r + 1 == 17 ? -1 : 1;            /* (not onto THUNDER, which plays: that would be "it stays") */
+    turn(FL_E_SELECT, d);
+    add(world, 1, FL_B_PLAY, 0);
+    run_ms(60);
+    ok(FL.run == 2 && fl_seq_band_waits() && FL.msg_fx == r + d, "SELECT: the band next to the one dealt", FL.msg_fx, r + d);
+
+    fresh();                             /* in a count: at once, and the count goes on */
+    tap(FL_B_REC);
+    ok(FL.run == 1, "counting in", FL.run, 1);
+    play_turn(4, 60);                    /* (no band yet: the first click is CASTLE, the fourth ROCK) */
+    ok(FL.run == 1 && !fl_seq_band_waits(), "the count goes on, nothing waits", FL.run, 1);
+    is("ROCK's beat at once", fl_seq_style_name(FL_DRUMS), "BACKBEAT");
+    is("its progression", fl_prog_get(FL.prog)->name, "ROCK STEPS");
+}
+
+/* (FM-1 2.3) FADE and the erase head */
+static double bar_ms(void) { return FL.bar * spt() * 1000.0 / FL_SR; }
+/* REC on before the next bar line, a key on beat `beat` of the pass after it, REC off before that pass ends: a layer */
+static void layer(int key, int beat)
+{
+    int32_t line = (FL.tick / FL.bar + 1) * FL.bar;
+    tap_at(line - 600, FL_B_REC);
+    key_at(line + beat * 960, key, 100);
+    tap_at(line + FL.bar - 600, FL_B_REC);
+    run_to(line + FL.bar + 300);
+    run_ms(20);
+}
+static int take_drum(int take)           /* the drum a layer of the drums' loop plays */
+{
+    const fl_track *T = &FL.tr[FL_DRUMS];
+    int i;
+    for (i = 0; i < T->n; i++)
+        if (T->ev[i].take == take && !(T->ev[i].flags & FL_EV_HIDE))
+            return T->ev[i].note & 15;
+    return -1;
+}
+/* one pass of the loop (a bar): the drums struck, a bit each, and how hard each was struck last (0: not at all) */
+static float hit[16];
+static unsigned pass_hits(void)
+{
+    unsigned n0[16], got = 0;
+    int d;
+    float v;
+    for (d = 0; d < 16; d++)
+        n0[d] = fl_eng_drum_hits(d, &v);
+    run_ms(bar_ms() + 30);
+    for (d = 0; d < 16; d++) {
+        hit[d] = 0.0f;
+        if (fl_eng_drum_hits(d, &v) != n0[d]) {
+            hit[d] = v;
+            got |= 1u << d;
+        }
+    }
+    return got;
+}
+static long pc(float v) { return lroundf(v * 100.0f); }
+/* the loudest voice of the part that sounds now, as MIDI out has it */
+static float voice_vel(int part)
+{
+    int i, p, nt;
+    uint32_t id;
+    float v, best = 0.0f;
+    for (i = 0; i < fl_eng_nvoice(); i++)
+        if (fl_eng_voice(i, &p, &nt, &id, &v) && p == part && v > best)
+            best = v;
+    return best;
+}
+static int pre23(const uint8_t *b, int n)        /* the song as 2.2 wrote it: without FADE ("FD") at the end */
+{
+    int c;
+    for (c = 0; c <= FL_NSEC * FL_NPART; c++) {
+        int j = n - (4 + 33 * c);
+        if (j >= 0 && b[j] == 'F' && b[j + 1] == 'D' && b[j + 3] == c)
+            return j;
+    }
+    return -1;
+}
+static void t_fade(void)
+{
+    static uint8_t song[FL_SONG_MAX];
+    uint8_t shade[256];
+    char buf[24];
+    int kick, snare, hat, clap, n, k;
+    float b1, b2;
+    printf("2.3: FADE, each new layer pushes the older ones back a step\n");
+    fresh();
+    is("a row of the setup page", fl_seq_set_name(FL_SET_FADE), "FADE");
+    is("OFF as it comes", fl_seq_set_value(FL_SET_FADE, buf), "OFF");
+    setup_row(FL_SET_FADE, 5);
+    is("turned to 5", fl_seq_set_value(FL_SET_FADE, buf), "5");
+    FL.countin = 0;
+    tap(FL_B_SEL);                       /* the drums: a kick on the one, a bar */
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    tap_at(FL_BAR - 600, FL_B_REC);
+    run_to(FL_BAR + 300);
+    kick = take_drum(1);
+    ok(FL.tr[FL_DRUMS].bars == 1 && kick >= 0, "a loop of a bar, a kick", FL.tr[FL_DRUMS].bars, 1);
+    pass_hits();
+    ok(pc(hit[kick]) == 100, "one layer: as played", pc(hit[kick]), 100);
+    layer(K_A3, 2);                      /* a snare: the kick a step back, half its level at FADE 5 */
+    snare = take_drum(2);
+    ok(snare >= 0 && snare != kick && FL.tr[FL_DRUMS].takes == 2, "a second layer, a snare", FL.tr[FL_DRUMS].takes, 2);
+    pass_hits();
+    ok(pc(hit[kick]) == 50 && pc(hit[snare]) == 100, "the kick at half, the snare as played", pc(hit[kick]), 50);
+    layer(K_C4, 1);                      /* a third: the kick two steps back, the snare one */
+    hat = take_drum(3);
+    ok(hat >= 0 && hat != kick && hat != snare, "a third layer, another drum", hat, 5);
+    pass_hits();
+    ok(pc(hit[kick]) == 25 && pc(hit[snare]) == 50 && pc(hit[hat]) == 100, "a quarter, a half, as played", pc(hit[kick]), 25);
+    ok(fl_seq_fade_shade(FL_DRUMS, shade) && shade[1] == 2 && shade[2] == 1 && shade[3] == 0,
+       "the lanes: far back, a step back, as played", shade[1] * 100 + shade[2] * 10 + shade[3], 210);
+    ok(fl_seq_notes(FL_DRUMS) == 3, "nothing written over: three notes", fl_seq_notes(FL_DRUMS), 3);
+    hold(FL_B_REC, 700);                 /* the newest taken back: the older ones come up again */
+    pass_hits();
+    ok(pc(hit[kick]) == 50 && pc(hit[snare]) == 100 && !hit[hat], "REC held: the third gone, the others up a step",
+       pc(hit[kick]), 50);
+    hold(FL_B_REC, 700);
+    pass_hits();
+    ok(pc(hit[kick]) == 25 && pc(hit[snare]) == 50 && pc(hit[hat]) == 100, "and brought back: down again", pc(hit[kick]), 25);
+    setup_row(FL_SET_FADE, -5);          /* OFF: all of them as played */
+    pass_hits();
+    ok(pc(hit[kick]) == 100 && pc(hit[snare]) == 100, "FADE OFF: every layer as played", pc(hit[kick]), 100);
+    ok(!fl_seq_fade_shade(FL_DRUMS, shade), "and none shaded", 1, 0);
+    layer(K_G3, 3);                      /* a layer made while FADE is OFF pushes nothing */
+    clap = take_drum(4);
+    ok(clap >= 0, "a fourth layer", clap, 3);
+    setup_row(FL_SET_FADE, 5);
+    pass_hits();
+    ok(pc(hit[kick]) == 25 && pc(hit[snare]) == 50 && pc(hit[hat]) == 100 && pc(hit[clap]) == 100,
+       "FADE on again: the fourth, made with it OFF, pushes nothing", pc(hit[hat]), 100);
+
+    /* kept with the song, and a song from before has it OFF */
+    n = fl_seq_save(song, sizeof song);
+    fresh();
+    ok(fl_seq_load(song, n) == n && FL.fade == 5, "loaded: FADE 5", FL.fade, 5);
+    tap(FL_B_PLAY);
+    run_ms(100);
+    pass_hits();
+    ok(pc(hit[kick]) == 25 && pc(hit[snare]) == 50 && pc(hit[hat]) == 100 && pc(hit[clap]) == 100,
+       "and the layers as far back as they were", pc(hit[kick]), 25);
+    k = pre23(song, n);
+    ok(k > 0, "the song without its FADE", k, 1);
+    fresh();
+    ok(fl_seq_load(song, k) == k && FL.fade == 0, "the song as 2.2 wrote it: FADE OFF", FL.fade, 0);
+    tap(FL_B_PLAY);
+    run_ms(100);
+    pass_hits();
+    ok(pc(hit[kick]) == 100 && pc(hit[snare]) == 100, "every layer as played", pc(hit[kick]), 100);
+    setup_row(FL_SET_FADE, 5);
+    pass_hits();
+    ok(pc(hit[kick]) == 100, "and FADE turned on then: the old layers pushed nothing", pc(hit[kick]), 100);
+
+    /* FADE 10: a new layer takes the old ones' place; one still gone with the newest taken back goes for good */
+    fresh();
+    setup_row(FL_SET_FADE, 10);
+    is("ten", fl_seq_set_value(FL_SET_FADE, buf), "10");
+    FL.countin = 0;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    tap_at(FL_BAR - 600, FL_B_REC);
+    run_to(FL_BAR + 300);
+    layer(K_A3, 2);
+    ok(!(pass_hits() >> kick & 1u) && hit[snare] > 0.99f, "the kick not heard, the snare as played", pc(hit[kick]), 0);
+    ok(fl_seq_fade_shade(FL_DRUMS, shade) && shade[1] == 3, "its lane: gone", shade[1], 3);
+    ok(fl_seq_notes(FL_DRUMS) == 2, "but kept: REC held would bring it back", fl_seq_notes(FL_DRUMS), 2);
+    hold(FL_B_REC, 700);
+    pass_hits();
+    ok(pc(hit[kick]) == 100 && !hit[snare], "REC held: the kick back", pc(hit[kick]), 100);
+    hold(FL_B_REC, 700);
+    layer(K_C4, 1);                      /* the kick is gone with the snare there: it goes as the next layer begins */
+    ok(fl_seq_notes(FL_DRUMS) == 2 && take_drum(1) < 0, "a third layer: the kick let go for good", fl_seq_notes(FL_DRUMS), 2);
+    hold(FL_B_REC, 700);
+    pass_hits();
+    ok(pc(hit[snare]) == 100 && !hit[kick], "REC held: the snare back, the kick not", pc(hit[snare]), 100);
+
+    /* the layers' numbers run out: numbered again, each as far back as it was */
+    fresh();
+    setup_row(FL_SET_FADE, 5);
+    FL.countin = 0;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    key_at(0, K_F3, 100);
+    tap_at(FL_BAR - 600, FL_B_REC);
+    run_to(FL_BAR + 300);
+    layer(K_A3, 2);
+    FL.tr[FL_DRUMS].take = 249;          /* (as after 247 more layers taken back) */
+    layer(K_C4, 1);
+    ok(FL.tr[FL_DRUMS].take == 250, "a layer numbered 250", FL.tr[FL_DRUMS].take, 250);
+    layer(K_G3, 3);
+    ok(FL.tr[FL_DRUMS].take == 4 && FL.tr[FL_DRUMS].takes == 4, "the next: numbered again, 1 to 4", FL.tr[FL_DRUMS].take, 4);
+    pass_hits();
+    ok(pc(hit[kick]) == 13 && pc(hit[snare]) == 25 && pc(hit[hat]) == 50 && pc(hit[clap]) == 100, "each as far back as before",
+       pc(hit[kick]), 13);
+
+    /* a synth's notes too, and MIDI out sends them as soft as they sound */
+    fresh();
+    setup_row(FL_SET_FADE, 5);
+    FL.countin = 0;
+    tap(FL_B_ENV);                       /* the bass */
+    tap(FL_B_REC);
+    key_at(0, K_C4, 1500);
+    tap_at(FL_BAR - 600, FL_B_REC);
+    run_to(FL_BAR + 300);
+    run_to(2 * FL_BAR + 500);
+    b1 = voice_vel(FL_BASS);
+    layer(K_E4, 2);
+    run_to((FL.tick / FL.bar + 1) * FL.bar + 500);
+    b2 = voice_vel(FL_BASS);
+    ok(b1 > 0.5f && pc(b2 / b1) == 50, "the bass's first layer at half (MIDI out: x100)", pc(b2 / b1), 50);
+    sorted("in order");
+}
+static void t_erase(void)
+{
+    char buf[24];
+    int i, kick, snare;
+    double w;
+    printf("2.3: the erase head: FX held, REC down, the chosen part's notes go as the playhead passes them\n");
+    fresh();
+    FL.countin = 0;
+    tap(FL_B_SEL);
+    tap(FL_B_REC);
+    for (i = 0; i < 4; i++)              /* a kick on every beat */
+        key_at(i * 960, K_F3, 100);
+    tap_at(FL_BAR - 600, FL_B_REC);
+    run_to(FL_BAR + 300);
+    kick = take_drum(1);
+    ok(fl_seq_notes(FL_DRUMS) == 4, "four kicks", fl_seq_notes(FL_DRUMS), 4);
+    w = when(2 * FL_BAR + 1440);         /* down on beat 2 and a half, FX let go, REC up a little before the line */
+    add(w - 0.1 * FL_SR, 1, FL_B_FX, 1);
+    add(w, 1, FL_B_REC, 1);
+    add(w + 0.05 * FL_SR, 1, FL_B_FX, 0);
+    add(when(3 * FL_BAR - 300), 1, FL_B_REC, 0);
+    run_to(2 * FL_BAR + 1700);
+    ok(FL.erase == FL_DRUMS + 1, "the head is down on the drums", FL.erase, FL_DRUMS + 1);
+    is("the screen", fl_seq_msg_text(buf), "ERASING");
+    run_to(3 * FL_BAR + 200);
+    ok(!FL.erase && !FL.rec, "REC up: the head lifts, nothing recorded", FL.erase * 10 + FL.rec, 0);
+    is("the screen", fl_seq_msg_text(buf), "ERASED");
+    ok(fl_seq_notes(FL_DRUMS) == 2, "the two kicks it passed are gone (REC down a second: no TAKE BACK)",
+       fl_seq_notes(FL_DRUMS), 2);
+    ok(ev(FL_DRUMS, 0)->at < 100 && ev(FL_DRUMS, 1)->at > 900 && ev(FL_DRUMS, 1)->at < 1100, "the first two stay",
+       ev(FL_DRUMS, 1)->at, 960);
+    {
+        float v;
+        unsigned n0 = fl_eng_drum_hits(kick, &v);
+        run_ms(bar_ms());
+        ok(fl_eng_drum_hits(kick, &v) - n0 == 2, "two kicks a bar now", (long)(fl_eng_drum_hits(kick, &v) - n0), 2);
+    }
+    hold(FL_B_REC, 700);                 /* REC held: what it took comes back */
+    is("REC held", fl_seq_msg_text(buf), "ERASED NOTES BACK");
+    ok(fl_seq_notes(FL_DRUMS) == 4, "the four kicks", fl_seq_notes(FL_DRUMS), 4);
+
+    /* recording a layer with the head down: what is played stays, the old goes (a looper's REPLACE) */
+    tap_at((FL.tick / FL.bar + 1) * FL.bar - 600, FL_B_REC);
+    run_to((FL.tick / FL.bar + 1) * FL.bar + 100);
+    ok(FL.rec == 1, "recording a layer", FL.rec, 1);
+    {
+        int32_t line = (FL.tick / FL.bar + 1) * FL.bar;
+        add(when(line) - 0.2 * FL_SR, 1, FL_B_FX, 1);
+        add(when(line) - 0.1 * FL_SR, 1, FL_B_REC, 1);
+        add(when(line), 1, FL_B_FX, 0);
+        key_at(line + 1920, K_A3, 100);  /* a snare on beat 3, played while the head is down */
+        add(when(line + FL.bar - 300), 1, FL_B_REC, 0);
+        run_to(line + FL.bar + 200);
+    }
+    snare = take_drum(FL.tr[FL_DRUMS].take);
+    ok(snare >= 0 && snare != kick, "the snare played meanwhile is there", snare, 2);
+    ok(fl_seq_notes(FL_DRUMS) == 1, "the four kicks went under the head", fl_seq_notes(FL_DRUMS), 1);
+    ok(FL.rec == 1, "and the recording goes on", FL.rec, 1);
+    tap(FL_B_REC);
+    ok(!FL.rec, "REC: the recording stops", FL.rec, 1);
+    hold(FL_B_REC, 700);
+    ok(fl_seq_notes(FL_DRUMS) == 5, "REC held: the kicks back, with the snare", fl_seq_notes(FL_DRUMS), 5);
+    hold(FL_B_REC, 700);
+    ok(fl_seq_notes(FL_DRUMS) == 4 && take_drum(FL.tr[FL_DRUMS].take) < 0, "again: the snare's layer taken back",
+       fl_seq_notes(FL_DRUMS), 4);
+    hold(FL_B_REC, 700);
+    ok(fl_seq_notes(FL_DRUMS) == 5, "and brought back", fl_seq_notes(FL_DRUMS), 5);
+
+    /* a wiped loop comes back without what the head took */
+    {
+        int32_t line = (FL.tick / FL.bar + 1) * FL.bar;
+        add(when(line) - 0.2 * FL_SR, 1, FL_B_FX, 1);
+        add(when(line) - 0.1 * FL_SR, 1, FL_B_REC, 1);
+        add(when(line), 1, FL_B_FX, 0);
+        add(when(line + 600), 1, FL_B_REC, 0);       /* over the first kick only */
+        run_to(line + 1500);
+    }
+    ok(fl_seq_notes(FL_DRUMS) == 4, "one kick erased", fl_seq_notes(FL_DRUMS), 4);
+    hold(FL_B_SEL, 900);
+    ok(!FL.tr[FL_DRUMS].bars, "wiped", FL.tr[FL_DRUMS].bars, 0);
+    hold(FL_B_REC, 700);
+    ok(FL.tr[FL_DRUMS].bars == 1 && fl_seq_notes(FL_DRUMS) == 4, "the loop back, the erased kick not", fl_seq_notes(FL_DRUMS), 4);
+    sorted("in order");
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -3410,6 +3769,9 @@ int main(void)
     t_styles();
     t_band_offer();
     t_new_band();
+    t_pick_band();
+    t_fade();
+    t_erase();
     t_daw_params();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */

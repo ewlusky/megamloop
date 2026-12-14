@@ -72,6 +72,11 @@ void fl_eng_note_off(int part, int note, int src);
  * console's arpeggio. 0 when it holds no such note */
 int fl_eng_note_move(int part, int from, int to, int src);
 void fl_eng_drum(int drum, float vel);
+#ifndef FL_VIBE
+/* (FM-1 2.3) FADE: the next note or drum that starts (fl_eng_note_on, fl_eng_drum) sounds at this level, 0..1, on top
+ * of its velocity, down to nothing (a velocity has a floor); one note only, then 1 again */
+void fl_eng_lv(float lv);
+#endif
 int fl_eng_nvoice(void);                 /* (VIBE 2.5.0, MIDI out) the synth voices */
 int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1: voice i is held (id: each note's own) */
 unsigned fl_eng_drum_hits(int drum, float *vel); /* how many times the drum was struck (counting on), the last one's vel */
