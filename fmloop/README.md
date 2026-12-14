@@ -1185,14 +1185,14 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
-Version 2.3, the release before 2.4: loop layers that fade like tape, an erase head, PICK A BAND ("Changes in
-2.3"). With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step until they
+Version 2.3, not released on its own (its three things came out with 2.4): loop layers that fade like tape, an
+erase head, PICK A BAND ("Changes in 2.3"). With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step until they
 are gone, and REC held brings them up again; FX held and REC down erases the chosen part's notes as the playhead
 passes them, while what you record meanwhile stays; PLAY held and SELECT turned picks any of the eighteen bands by
 name. It passes its checks here (the player's 1,353, the adversarial player's 2,031, the app's 145, the simulator's
 eleven scripts).
 
-Version 2.2.1, the release before 2.3: 2.2 in less of the FM-1's time ("Changes in 2.2.1"). The speaker's voice
+Version 2.2.1, the release before 2.4: 2.2 in less of the FM-1's time ("Changes in 2.2.1"). The speaker's voice
 keeps its state in registers and runs in one pass, in a unit of its own built for speed: on a real FM-1 (13 December
 2026) the band's blocks took 186 µs less on average and its worst block 58.5 to 59.6 % of the time a block has, where
 2.2's took 60.9 to 63.3 %. The same sound, to -99 dB.
