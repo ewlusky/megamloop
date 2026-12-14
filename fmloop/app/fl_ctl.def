@@ -74,7 +74,7 @@ CTL(FXKEY, K1,    TURN, ANY,    FX_VALUE1,    "FIRST",    "the effect's first va
 CTL(FXKEY, K2,    TURN, ANY,    FX_VALUE2,    "SECOND",   "its second value")
 CTL(FXKEY, K3,    TURN, ANY,    FX_VALUE3,    "THIRD",    "its third value")
 CTL(FXKEY, K4,    TURN, ANY,    FX_LOCK,      "LOCK",     "to the right: the effect stays on when the key is let go; to the left: it is free again (HOME lets every lock go)")
-CTL(FXKEY, SELECT, TURN, ANY,   FX_SWAP,      "EFFECT",   "another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once")
+CTL(FXKEY, SELECT, TURN, ANY,   FX_SWAP,      "EFFECT",   "another effect for this key, round the pool of twenty-four (twenty-six on the FM-1, from 2.4); it comes with its own first values and sounds at once")
 CTL(FXKEY, HOME,  TAP,  ANY,    FX_ASNEW,     "AS NEW",   "this key gets back the effect and the values it came with")
 CTL(FXKEY, MASTER, TURN, ANY,   VOLUME,       "VOLUME",   "the volume")
 

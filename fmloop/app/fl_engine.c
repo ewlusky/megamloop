@@ -601,6 +601,24 @@ static const char *const L_BUILD[] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS"};
 static const float B_BUILD[] = {4.0f, 8.0f, 16.0f, 32.0f};
 static const char *const L_SOLO[] = {"DRUMS", "BASS", "CHORDS", "LEAD", "DRUM+BASS", "CHRD+LEAD"};
 static const uint8_t M_SOLO[] = {1, 2, 4, 8, 3, 12};
+#ifndef FL_VIBE
+/* (FM-1 2.4) SSG-EG: the YM2612's eight envelope shapes, in the chip's order (its register's 8 to 15): \\\\ again
+ * and again, \___ once, \/\/ swaying, \ then back up and held, //// rising, / and held, /\/\, / then gone. Its
+ * RATE: CHIP, each sound's own decay rates four times quicker (as the chip runs them in this mode), or in time */
+static const char *const L_SSG[] = {"REPEAT", "ONCE", "SWAY", "ONCE BACK", "RISE", "SWELL", "SWAY UP", "RISE CUT"};
+static const char *const L_SSGRATE[] = {"CHIP", "2 BARS", "BAR", "1/2", "1/4", "1/8", "1/16", "1/32"};
+static const float B_SSGRATE[] = {0.0f, -2.0f, -1.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f};  /* beats; under 0: bars */
+static const char *const L_SSGWHERE[] = {"LEVEL", "TONE", "BOTH"};
+/* BAND LFO: the chip's eight LFO speeds, its eight vibrato depths (PMS, cents either way) and its four tremolo depths
+ * (AMS: 0, 1.4, 5.9, 11.8 dB), on the carriers (the level) or on the operators that bend them (the tone) */
+static const char *const L_CLFO[] = {"3.98 HZ", "5.56 HZ", "6.02 HZ", "6.37 HZ", "6.88 HZ", "9.63 HZ", "48.1 HZ",
+                                     "72.2 HZ"};
+static const char *const L_PMS[] = {"OFF", "3.4 CENT", "6.7 CENT", "10 CENT", "14 CENT", "20 CENT", "40 CENT",
+                                    "80 CENT"};
+static const float S_PMS[] = {0.0f, 0.034f, 0.067f, 0.10f, 0.14f, 0.20f, 0.40f, 0.80f};    /* half steps */
+static const char *const L_AMS[] = {"OFF", "TONE 1.4", "TONE 5.9", "TONE 11.8", "LVL 1.4", "LVL 5.9", "LVL 11.8"};
+static const float U_AMS[] = {0.0f, 15.0f, 63.0f, 126.0f, 15.0f, 63.0f, 126.0f};  /* the chip's 1024ths of 96 dB */
+#endif
 
 static const fl_fxdef FXDEF[FL_NFXT] = {
     {"REPEAT",    {{"LENGTH", 9, 3, L_LEN},     {"FADE", 33, 0, 0},            {"PITCH", 13, 6, L_STEP}}},
@@ -627,6 +645,10 @@ static const fl_fxdef FXDEF[FL_NFXT] = {
     {"BUILD",     {{"LENGTH", 4, 1, L_BUILD},   {"NOISE", 33, 16, 0},          {"CUT", 33, 20, 0}}},
     {"SOLO",      {{"PART", 6, 0, L_SOLO},      {"REST", 33, 0, 0},            {"FADE", 33, 2, 0}}},
     {"HARMONY",   {{"INTERVAL", 9, 7, L_HARM},  {"MIX", 33, 16, 0},            {"DETUNE", 33, 4, 0}}},
+#ifndef FL_VIBE
+    {"SSG-EG",    {{"SHAPE", 8, 0, L_SSG},      {"RATE", 8, 5, L_SSGRATE},     {"WHERE", 3, 0, L_SSGWHERE}}},
+    {"BAND LFO",  {{"SPEED", 8, 2, L_CLFO},     {"VIBRATO", 8, 5, L_PMS},      {"TREMOLO", 7, 0, L_AMS}}},
+#endif
 };
 
 /* ----------------------------------------------------------------- state --- */
@@ -667,6 +689,9 @@ typedef struct {
     uint8_t xs;                          /* 2: stolen, its first sample not out yet; 1: its step still fading */
 #ifndef FL_VIBE
     float dim;                           /* (FM-1 2.3) FADE: how much quieter its layer has become, 0 as played */
+    /* (FM-1 2.4) SSG-EG at the chip's own pace, an operator a bit: the ones it has taken, which way each is turned
+     * (the chip's "direction"), and the shape it last ran */
+    uint8_t ssge, ssgd, ssgm;
 #endif
 } fl_voice;
 
@@ -808,6 +833,19 @@ static int16_t line[LINE_N];             /* what has just sounded, after the tap
 #define FLG_N 1024u
 static float flg_buf[FLG_N];             /* FLANGE's own line: it feeds itself */
 static int beat_no;                      /* the beat of the bar, 0..3 */
+#ifndef FL_VIBE
+static uint32_t beat_abs;                /* (FM-1 2.4) the whole beats since two bars began, as the player says */
+static float bar_beats = 4.0f;           /* (FM-1 2.4) a bar's length in beats (3.5 in 7/8) */
+/* (FM-1 2.4) SSG-EG and BAND LFO, the two effects inside the voices, as they are this chunk */
+static struct {
+    uint8_t on, mode, where;             /* SSG-EG on; the chip's shape (8..15); LEVEL 0, TONE 1, BOTH 2 */
+    float cyc;                           /* its RATE in beats, a bar's made in the meter (0: CHIP, each sound's own) */
+    float sh;                            /* a shape that repeats, in time: where it is now (attenuation, 0..512) */
+    uint32_t t0;                         /* the chunk it came on */
+    uint8_t lfo, amw;                    /* BAND LFO on; its tremolo on the tone (1) or the level (0) */
+    float ph, pm, am;                    /* its phase; its vibrato now (half steps); its tremolo now (attenuation) */
+} chip;
+#endif
 static struct {
     uint32_t mask;
     uint8_t par[FL_NFXT][FL_NFXP];
@@ -1287,12 +1325,30 @@ void fl_eng_sync(float beat)
         b--;
     beat_pos = beat - (float)b;
     beat_no = (int)(b & 3);
+#ifndef FL_VIBE
+    beat_abs = (uint32_t)b;
+#endif
 }
+#ifndef FL_VIBE
+void fl_eng_sync_bars(float beat, float bar)
+{
+    int32_t b = (int32_t)beat;
+    if ((float)b > beat)
+        b--;
+    beat_abs = b < 0 ? 0u : (uint32_t)b;
+    bar_beats = bar < 1.0f ? 1.0f : bar;
+}
+#endif
 void fl_eng_click_level(float v) { click_lvl = fl_clamp(v, 0.0f, 1.0f); }
 
 void fl_eng_init(void)
 {
     int i;
+#ifndef FL_VIBE
+    memset(&chip, 0, sizeof chip);       /* (FM-1 2.4) SSG-EG and BAND LFO from the start: the LFO's phase too */
+    beat_abs = 0;
+    bar_beats = 4.0f;
+#endif
     /* a sine table from the odd series on a quarter wave (no libm) */
     for (i = 0; i <= 256; i++) {
         float x = (float)i * (1.5707963f / 256.0f), x2 = x * x;
@@ -2103,11 +2159,61 @@ static void opn_key_on(fl_voice *v, const uint8_t *opn)
         v->oamp[k] = 0.0f;
     }
     v->ofb1 = v->ofb2 = 0.0f;
+#ifndef FL_VIBE
+    v->ssge = v->ssgd = 0;
+#endif
 }
 /* the carriers of each algorithm (bit k: operator k + 1 is heard) */
 static const uint8_t OPN_CAR[8] = {0x8, 0x8, 0x8, 0x8, 0xA, 0xE, 0xE, 0xF};
 /* WOBBLE: the YM2612's LFO speeds (Hz) and its pitch depths (PMS, cents either way), as the chip has them */
 static const float LFO_HZ[8] = {3.98f, 5.56f, 6.02f, 6.37f, 6.88f, 9.63f, 48.1f, 72.2f};
+#ifndef FL_VIBE
+/* (FM-1 2.4) SSG-EG in time. Where a shape that lasts cyc beats is now, 0..1, counted from the start of the player's
+ * two bars (so a round of a bar or two starts on a bar line in every meter, and one that does not fit two bars evenly,
+ * a half note in 7/8, starts again there) */
+static float chip_phase(float cyc)
+{
+    float t = ((float)(beat_abs & 0xFFFFu) + beat_pos) / cyc;
+    t -= (float)(int32_t)t;
+    return t < 0.0f ? 0.0f : t > 0.9999f ? 0.9999f : t;
+}
+/* a shape at t (0..1 of its RATE) as what it takes off the level, in the chip's 1024ths of 96 dB (512: 48 dB down,
+ * as far as the chip's SSG-EG goes; 1023: gone). The four that repeat: t is how far through one round, a SWAY being
+ * down and up again in one; the four that run once: past 1 it has ended, as it stays */
+static float ssg_att(int mode, float t)
+{
+    switch (mode & 7) {
+    case 0: return 512.0f * t;                                                   /* REPEAT */
+    case 2: return t < 0.5f ? 1024.0f * t : 1024.0f * (1.0f - t);               /* SWAY */
+    case 4: return 512.0f * (1.0f - t);                                          /* RISE */
+    case 6: return t < 0.5f ? 512.0f - 1024.0f * t : 1024.0f * t - 512.0f;      /* SWAY UP */
+    case 1: return t < 1.0f ? 512.0f * t : 1023.0f;                              /* ONCE */
+    case 3: return t < 1.0f ? 512.0f * t : 0.0f;                                 /* ONCE BACK */
+    case 5: return t < 1.0f ? 512.0f * (1.0f - t) : 0.0f;                        /* SWELL */
+    default: return t < 1.0f ? 512.0f * (1.0f - t) : 1023.0f;                    /* RISE CUT */
+    }
+}
+/* the shape on voice v now. One that repeats in time is the song's, the same on every note; one that runs once
+ * counts from the note's start, or from when the effect came on if that was later. At the CHIP pace a sound that is
+ * not the chip's takes the pace of its own decay */
+static float ssg_voice(const fl_voice *v, const fl_part *pp)
+{
+    uint32_t from = now_chunk - v->age;
+    float t, cyc_ch;
+    if (chip.cyc > 0.0f) {
+        if (!(chip.mode & 1))
+            return chip.sh;
+        cyc_ch = chip.cyc / (CHF * beat_inc);
+    } else
+        cyc_ch = fl_clamp(0.35f * v->p->dec * pp->len, 0.02f, 2.0f) * CTL_RATE;
+    if ((int32_t)(chip.t0 - from) > 0)
+        from = chip.t0;
+    t = (float)(now_chunk - from) / cyc_ch;
+    if (!(chip.mode & 1))
+        t -= (float)(int32_t)t;
+    return ssg_att(chip.mode, t);
+}
+#endif
 /* one chunk of a W_OPN voice into a[]: returns 0 once every carrier has died away */
 static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 {
@@ -2119,6 +2225,10 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
     float fb = pp->fb, m1 = v->ofb1, m2 = v->ofb2;
     float ph0 = v->oph[0], ph1 = v->oph[1], ph2 = v->oph[2], ph3 = v->oph[3];
     float pl = pp->pluck, fat = pp->fat;
+#ifndef FL_VIBE
+    float ssh = chip.on && chip.cyc > 0.0f ? ssg_voice(v, pp) : 0.0f;   /* SSG-EG in time: the shape on this voice */
+    int rst = 0;                         /* SSG-EG's REPEAT and RISE at the chip's pace: the phases begun again */
+#endif
     static const int8_t FAT_DT[4] = {3, -3, 2, -2};
     static const float FAT_C[4] = {0.0f, 11.0f, -8.0f, 15.0f};      /* FAT's cents a side, at its top */
     for (k = 0; k < 4; k++) {            /* each operator's envelope, a chunk on */
@@ -2138,6 +2248,33 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
                 sl *= q;
             }
         }
+#ifndef FL_VIBE
+        int sg = chip.on && (chip.where == 2 || (chip.where == 1) == modr) ? chip.mode : 0;
+        int scyc = sg && chip.cyc <= 0.0f;  /* SSG-EG at the chip's pace: this envelope runs the chip's way */
+        float uo;
+        if ((v->ssge >> k & 1) && !scyc) {  /* (let go: the envelope goes on from where it is heard) */
+            if ((v->ssgd >> k & 1) ^ (v->ssgm >> 2 & 1)) {
+                u = 512.0f - u;
+                if (u < 0.0f)
+                    u += 1024.0f;
+            }
+            if (v->ost[k] == 4)
+                v->ost[k] = 2;
+            v->ssge &= (uint8_t)~(1u << k);
+        } else if (scyc && !(v->ssge >> k & 1)) {
+            v->ssge |= (uint8_t)(1u << k);
+            v->ssgd &= (uint8_t)~(1u << k);
+        }
+        if (scyc) {
+            if (v->stage == 2 && v->ost[k] != 3 && ((v->ssgd >> k & 1) ^ (sg >> 2 & 1))) {
+                u = 512.0f - u;          /* a key let go: the release starts where the level is heard, as the
+                                            chip's (and runs four times quicker, to 48 dB down) */
+                if (u < 0.0f)
+                    u += 1024.0f;
+            }
+            v->ssgm = (uint8_t)sg;
+        }
+#endif
         if (v->stage == 2 && v->ost[k] != 3)
             v->ost[k] = 3;
         switch (v->ost[k]) {
@@ -2153,33 +2290,99 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             break;
         }
         case 1:
+#ifndef FL_VIBE
+            u += opn_dec[opn_rate(d1r, ks)] * ilen * hold * (scyc ? 4.0f : 1.0f);
+#else
             u += opn_dec[opn_rate(d1r, ks)] * ilen * hold;
+#endif
             if (u >= sl) {
                 u = sl;
                 v->ost[k] = 2;
             }
             break;
         case 2:
+#ifndef FL_VIBE
+            u += opn_dec[opn_rate(d2r, ks)] * ilen * hold * (scyc ? 4.0f : 1.0f);
+#else
             u += opn_dec[opn_rate(d2r, ks)] * ilen * hold;
+#endif
             break;
+#ifndef FL_VIBE
+        case 4:                          /* SSG-EG's ONCE BACK and SWELL: held at the top until let go */
+            break;
+#endif
         default: {                       /* (a release no slower than rate 28: about two seconds, not the ten some
                                             of the games' tones ring for, which a loop would pile up) */
             int r = opn_rate(o[O_RR] * 2 + 1, ks);
+#ifndef FL_VIBE
+            u += opn_dec[r < 28 ? 28 : r] * ilen * (scyc ? 4.0f : 1.0f);
+            if (scyc && u >= 512.0f)
+                u = 1023.0f;
+#else
             u += opn_dec[r < 28 ? 28 : r] * ilen;
+#endif
             break;
         }
         }
+#ifndef FL_VIBE
+        /* SSG-EG at the chip's pace (Nuked-OPN2's): 48 dB down, the shape acts. Its second bit turns the envelope
+         * round each time (SWAY), both low bits turn it once (ONCE BACK, RISE CUT); with the first bit clear it begins
+         * again with a new attack (and with both clear, the operator's phase from the start: REPEAT, RISE); with it
+         * set it is held at the top (ONCE BACK, SWELL) or gone (ONCE, RISE CUT) */
+        if (scyc && v->stage != 2 && (v->ost[k] == 1 || v->ost[k] == 2) && u >= 512.0f) {
+            int m3 = sg & 3;
+            if (m3 == 2)
+                v->ssgd ^= (uint8_t)(1u << k);
+            else if (m3 == 3)
+                v->ssgd |= (uint8_t)(1u << k);
+            if (!(sg & 1)) {
+                u = 512.0f;
+                v->ost[k] = 0;
+                if (!m3)
+                    rst |= 1 << k;
+            } else if ((sg & 7) == 3 || (sg & 7) == 5) {
+                u = 512.0f;
+                v->ost[k] = 4;
+            } else {
+                u = 1023.0f;
+                v->ost[k] = 3;
+            }
+        }
+#endif
         if (u > 1023.0f)
             u = 1023.0f;
         v->oatt[k] = u;
+#ifndef FL_VIBE
+        uo = u;                          /* the envelope as heard: turned round while the key is down */
+        if (scyc && v->stage != 2 && ((v->ssgd >> k & 1) ^ (sg >> 2 & 1))) {
+            uo = 512.0f - u;
+            if (uo < 0.0f)
+                uo += 1024.0f;
+        }
+        {
+            float sa = sg && !scyc ? ssh : 0.0f;      /* SSG-EG in time, and BAND LFO's tremolo, on top */
+            if (chip.am > 0.0f && (chip.amw ? modr : !modr))
+                sa += chip.am;
+            lvl = opn_lvl(uo + (float)o[O_TL] * 8.0f + sa);
+            if (car >> k & 1) {
+                float le = sa > 0.0f ? opn_lvl(uo + (float)o[O_TL] * 8.0f) : lvl;
+                if (v->ost[k] == 0 || (le > 0.0002f && le * v->p->level > fl) ||
+                    (scyc && v->stage != 2 && v->ost[k] != 3))
+                    alive = 1;           /* (an effect's dip is not the note's end) */
+            }
+        }
+#else
         lvl = opn_lvl(u + (float)o[O_TL] * 8.0f);
+#endif
         if (car >> k & 1) {
             cn += lvl;                   /* (how far down its envelope the tone is: what WEIGHT, BREATH and GRIT
                                             follow, so they die with it) */
             cd += opn_lvl((float)o[O_TL] * 8.0f);
+#ifdef FL_VIBE
             if (v->ost[k] == 0 || (lvl > 0.0002f && lvl * v->p->level > fl))
                 alive = 1;               /* (gone under -74 dB as made, or -66 dB as heard, or with many voices
                                             sounding -48 dB as heard once let go: it is done) */
+#endif
             lvl *= 1.0f - 0.5f * pp->wam;  /* (and half as much on the carriers: a tremolo, at the top a growl) */
         } else                           /* a modulator's full level bends its carrier four whole cycles; WOBBLE's
                                             level swing works here, on the tone (the chip's AMS on a modulator) */
@@ -2201,6 +2404,18 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
             d[k] = fl_clamp((da * (1.0f + cents * 0.00057779f) + opn_dt_hz(kc, dt) * (1.0f / SRF)) * mul, 0.0f, 0.45f);
         }
     }
+#ifndef FL_VIBE
+    if (rst) {                           /* (SSG-EG's REPEAT and RISE begin each round from the operator's start) */
+        if (rst & 1)
+            ph0 = 0.0f;
+        if (rst & 2)
+            ph1 = 0.0f;
+        if (rst & 4)
+            ph2 = 0.0f;
+        if (rst & 8)
+            ph3 = 0.0f;
+    }
+#endif
     v->ce0 = v->ce1;
     v->ce1 = cd > 0.0f ? cn / cd : 0.0f;
     /* the first operator hears the mean of its last two outputs, FEEDBACK cycles at full level (its outputs are kept
@@ -2341,6 +2556,9 @@ static void voice_run(fl_voice *v)
         v->pk *= coef(0.006f + 0.026f * pp->punch, CTL_RATE);
     }
     pitch += pp->wpm + v->vp;            /* CHIP LFO's vibrato (the part's: one for all its notes, as the chip's), VARY's roll */
+#ifndef FL_VIBE
+    pitch += chip.pm;                    /* (FM-1 2.4) the BAND LFO effect: the chip's one LFO, on every note */
+#endif
     {
         float depth = pp->vib;
         if (depth > 0.001f || pp->trem > 0.001f) {
@@ -2561,6 +2779,14 @@ static void voice_run(fl_voice *v)
             tg = 1.0f - pp->trem * v->vibg * (0.5f + 0.5f * sin01(v->vibph + 0.25f));
         if (p->wa != W_OPN)              /* WOBBLE's level swing (an FM sound has it on its tone instead) */
             tg *= 1.0f - pp->wam;
+#ifndef FL_VIBE
+        if (p->wa != W_OPN && (chip.on || chip.am > 0.0f)) {   /* (FM-1 2.4) SSG-EG and BAND LFO on a sound that is
+                                            not the chip's: on its level (half as deep when they are on the tone) */
+            float a = chip.on ? ssg_voice(v, pp) * (chip.where == 1 ? 0.5f : 1.0f) : 0.0f;
+            a += chip.am * (chip.amw ? 0.5f : 1.0f);
+            tg *= opn_lvl(a);
+        }
+#endif
         e0 *= g * v->tg;
         e1 *= g * tg;
         v->tg = tg;
@@ -3382,6 +3608,9 @@ static void fx_chain(float *l, float *r)
             if (bp >= 1.0f) {
                 bp -= 1.0f;
                 bn = (bn + 1) & 3;
+#ifndef FL_VIBE
+                beat_abs++;
+#endif
             }
             if (gate_on) {
                 int st;
@@ -3706,11 +3935,46 @@ void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void))
     cpu2_join = kick && join ? join : 0;
 }
 
+#ifndef FL_VIBE
+static void chip_prep(void)              /* (FM-1 2.4) SSG-EG and BAND LFO for this chunk */
+{
+    uint32_t m = fx.mask;
+    int ssg = (int)(m >> FL_FX_SSG & 1u), lfo = (int)(m >> FL_FX_CHIPLFO & 1u);
+    if (ssg && !chip.on)
+        chip.t0 = now_chunk;
+    chip.on = (uint8_t)ssg;
+    if (ssg) {
+        const uint8_t *q = fx.par[FL_FX_SSG];
+        chip.mode = (uint8_t)(8 + (q[0] & 7));
+        chip.cyc = B_SSGRATE[q[1] & 7];
+        if (chip.cyc < 0.0f)             /* (BAR, 2 BARS: the meter's bar) */
+            chip.cyc *= -bar_beats;
+        chip.where = q[2] > 2 ? 2 : q[2];
+        chip.sh = chip.cyc > 0.0f && !(chip.mode & 1) ? ssg_att(chip.mode, chip_phase(chip.cyc)) : 0.0f;
+    }
+    chip.lfo = (uint8_t)lfo;
+    if (lfo) {                           /* the chip's one LFO: a sine for the pitch, a triangle for the level */
+        const uint8_t *q = fx.par[FL_FX_CHIPLFO];
+        float tri;
+        chip.ph += LFO_HZ[q[0] & 7] * (1.0f / CTL_RATE);
+        if (chip.ph >= 1.0f)
+            chip.ph -= 1.0f;
+        tri = chip.ph < 0.5f ? 2.0f * chip.ph : 2.0f - 2.0f * chip.ph;
+        chip.pm = S_PMS[q[1] & 7] * sin01(chip.ph);
+        chip.am = U_AMS[q[2] % 7u] * tri;
+        chip.amw = (uint8_t)(q[2] >= 1 && q[2] <= 3);
+    } else
+        chip.pm = chip.am = 0.0f;
+}
+#endif
 static void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
     int i, p, on2c;
     now_chunk++;
+#ifndef FL_VIBE
+    chip_prep();
+#endif
     if (st_wnow != st_width) {           /* (headphones in or out: the places glide there in about 18 ms) */
         float d = st_width - st_wnow;
         st_wnow = d > 0.04f ? st_wnow + 0.04f : d < -0.04f ? st_wnow - 0.04f : st_width;
