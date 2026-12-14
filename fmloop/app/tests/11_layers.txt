@@ -1,0 +1,100 @@
+# FMLOOP in the host simulator: the layers of FM-1 2.3. FADE on the setup page: each new layer pushes the older ones
+# back a step, and REC held brings them up again. The erase head: FX held and REC pressed, the chosen part's notes go
+# as the playhead passes them, and REC held brings them back. PICK A BAND: SELECT turned while PLAY is held.
+wait 700
+master 4096
+expect fade 0
+# FADE 5, the setup page's eighth row
+tap GLO
+turn SELECT -20
+turn SELECT 7
+turn PRESET 5
+expect fade 5
+shot 01-fade-row.png
+tap HOME
+# the drums: a bar of kicks, counted in; REC a little before the line
+tap SEL
+tap REC
+wait 2000
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 410
+tapkey w0
+wait 300
+tap REC
+wait 700
+expect bars0 1
+expect notes0 4
+expect takes0 1
+wait 2000
+expect kickvel 100
+# a layer of two snares, well inside the bar: the kicks a step back, at half
+tap REC
+expect rec 1
+tapkey w2
+wait 410
+tapkey w2
+wait 100
+tap REC
+expect rec 0
+expect takes0 2
+expect notes0 6
+wait 2100
+expect kickvel 50
+shot 02-kicks-a-step-back.png
+# REC held: the snares taken back, the kicks up again; again: down again
+press REC
+wait 700
+release REC
+expect takes0 1
+wait 2100
+expect kickvel 100
+press REC
+wait 700
+release REC
+expect takes0 2
+wait 2100
+expect kickvel 50
+# the erase head: FX held, REC down for more than a bar, FX let go: every note goes as the playhead passes it
+press FX
+press REC
+wait 100
+release FX
+wait 600
+expect erase 1
+shot 03-erasing.png
+wait 1600
+release REC
+wait 50
+expect erase 0
+expect rec 0
+expect notes0 0
+# REC held: what it took comes back
+press REC
+wait 700
+release REC
+expect notes0 6
+wait 2100
+expect kickvel 50
+# PICK A BAND: PLAY held, SELECT two on (no band played yet: CASTLE, then HOUSE); the song plays on
+press PLAY
+wait 100
+turn SELECT 2
+release PLAY
+expect run 2
+expect bandwait 1
+expect fill 1
+shot 04-pick-a-band.png
+wait 2100
+expect bandwait 0
+expect run 2
+expect style1 >0
+expect prog >0
+expect bars0 1
+expect notes0 6
+shot 05-the-band-in.png
+tap PLAY
+expect run 0

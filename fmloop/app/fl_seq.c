@@ -19,6 +19,17 @@ static fl_track sec_tr[FL_NSEC][FL_NPART];      /* the loops: four for each sect
 fl_seq_t FL = {.tr = sec_tr[0], .bar = FL_BAR};
 
 #define CH 32
+/* (FM-1 2.3) FADE: a faded layer's level goes with each note to the engine (fl_eng_lv), from what plays it: the loop's
+ * note itself, the chord player, the lead's, a move's job, an echo waiting. Each keeps how much quieter it is (dim, 0
+ * as played: a player nothing set is at full level). The VIBE edition is as released: none of it is there */
+#ifndef FL_VIBE
+#define LV(dim) fl_eng_lv(1.0f - (dim))
+#define LVARG(x) , x
+static float cur_dim;                    /* the loop's note being fired: how much quieter its layer is */
+#else
+#define LV(dim) ((void)0)
+#define LVARG(x)
+#endif
 /* The engine sounds a note above 120 as 120 and finds it again by that number when it is let go: a note the keys
  * hold (no gate: only a note_off ends it) is sent as the engine keeps it, so that the key let go stops it. The top
  * keys three octaves up in a key far from C (or a chord's ninth up there) went past 120 and hung on. Such a note is
@@ -340,7 +351,100 @@ static void recount(fl_track *T)
             n++;
         }
     T->takes = (uint8_t)n;
+#ifndef FL_VIBE
+    memcpy(T->vis, seen, sizeof seen);
+#endif
 }
+#ifndef FL_VIBE
+/* ---- fading layers (FM-1 2.3) ----
+ * FADE (the setup page, kept with the song): each layer begun while FADE is on (REC going round again, KEEP) pushes
+ * every older layer of its loop back a step, as a tape loop's older passes sink under each new one. FADE says how
+ * far: 1 a tenth of their level each time, 10 all of it (a new layer takes the old ones' place). Nothing is written
+ * over: a layer's level is worked out each time it plays, (1 - FADE / 10) to the power of the newer layers that
+ * sound and pushed. So REC held, taking the newest back, brings the older ones up again, bringing it back pushes them
+ * down, and FADE OFF brings them all back. A layer added while FADE was OFF pushes nothing. Under -40 dB a layer is
+ * gone: it is not played, and one that would still be gone with the newest taken back is let go for good as the
+ * next layer begins (the loop's room is for what can be heard) */
+#define FADE_GONE 0.01f
+static int fade_steps(const fl_track *T, int take)  /* the newer layers that sound and push */
+{
+    int i = (take + 1) >> 3, n = 0;
+    unsigned m = (0xFFu << ((take + 1) & 7)) & 0xFFu;
+    for (; i < 32; i++, m = 0xFFu) {
+        unsigned x = (unsigned)(T->vis[i] & T->fb[i]) & m;
+        while (x) {
+            x &= x - 1u;
+            n++;
+        }
+    }
+    return n;
+}
+static float fade_keep(void) { return (float)(FL_FADE_MAX - FL.fade) * (1.0f / FL_FADE_MAX); }
+static float fade_level(const fl_track *T, int take)
+{
+    float f = fade_keep(), l = 1.0f;
+    int s = FL.fade ? fade_steps(T, take) : 0;
+    while (s-- > 0 && l >= FADE_GONE)
+        l *= f;
+    return l;
+}
+/* a new layer begins: the layers that are gone, and would be with it taken back, are let go */
+static void fade_let_go(fl_track *T)
+{
+    uint8_t gone[32];
+    float f = fade_keep(), l = 1.0f;
+    int t, i, k = 0, any = 0;
+    if (!FL.fade)
+        return;
+    memset(gone, 0, sizeof gone);
+    for (t = 255; t >= 1; t--) {         /* the newest first: each that sounds and pushed takes the older a step down */
+        if (l < FADE_GONE) {
+            gone[t >> 3] |= (uint8_t)(1u << (t & 7));
+            any = 1;
+        }
+        if ((T->vis[t >> 3] & T->fb[t >> 3]) >> (t & 7) & 1u)
+            l *= f;
+    }
+    if (!any)
+        return;
+    any = 0;
+    for (i = 0; i < T->n; i++) {
+        const fl_ev *e = &T->ev[i];
+        if (!(e->flags & FL_EV_HIDE) && (gone[e->take >> 3] >> (e->take & 7) & 1u)) {
+            any = 1;
+            continue;
+        }
+        T->ev[k++] = *e;
+    }
+    if (!any)
+        return;
+    T->n = (uint16_t)k;
+    T->full = 0;
+    if (T->done >= 0)                    /* (the playhead finds its place again: what it passed stays passed) */
+        seek(T, T->done);
+    recount(T);
+}
+/* for the picture: each take of a part's loop, 0 as played, 1 a step or more back, 2 far back (a quarter of its
+ * level or less), 3 gone. 0 when nothing is back */
+int fl_seq_fade_shade(int part, uint8_t *shade)
+{
+    const fl_track *T = &FL.tr[part & 3];
+    float f = fade_keep(), l = 1.0f;
+    int t, any = 0;
+    memset(shade, 0, 256);
+    if (!FL.fade)
+        return 0;
+    for (t = 255; t >= 0; t--) {
+        if (l < 1.0f) {
+            shade[t] = (uint8_t)(l < FADE_GONE ? 3 : l <= 0.25f ? 2 : 1);
+            any = 1;
+        }
+        if ((T->vis[t >> 3] & T->fb[t >> 3]) >> (t & 7) & 1u)
+            l *= f;
+    }
+    return any;
+}
+#endif
 /* what was taken back is let go for good */
 static void purge(fl_track *T)
 {
@@ -352,19 +456,72 @@ static void purge(fl_track *T)
     T->full = 0;
     T->done = -1;
 }
+#ifndef FL_VIBE
+/* (FM-1 2.3) the numbers run out: the layers numbered again from 1, in their order, each keeping whether it pushes.
+ * 0 when that frees nothing (as many layers as numbers): then they become one, as before */
+static int take_renumber(fl_track *T)
+{
+    static uint8_t map[256], fb[32];     /* (static: off the stack of whatever plays the note that begins a layer) */
+    int i, t, k = 0;
+    memset(map, 0, sizeof map);
+    for (i = 0; i < T->n; i++)
+        map[T->ev[i].take] = 1;
+    memset(fb, 0, sizeof fb);
+    for (t = 0; t < 256; t++)
+        if (map[t]) {
+            map[t] = (uint8_t)++k;
+            if (T->fb[t >> 3] >> (t & 7) & 1u)
+                fb[k >> 3] |= (uint8_t)(1u << (k & 7));
+        }
+    if (k >= 240)
+        return 0;
+    for (i = 0; i < T->n; i++)
+        T->ev[i].take = map[T->ev[i].take];
+    memcpy(T->fb, fb, sizeof fb);
+    T->take = (uint8_t)k;
+    recount(T);
+    return 1;
+}
+#endif
 static void take_begin(fl_track *T)
 {
     int i;
+#ifndef FL_VIBE
+    int head = T->undo == 4 && FL.erase && T == &FL.tr[FL.erase - 1];  /* (2.3: played while the erase head is down, a
+                                            looper's REPLACE: what the head took can still come back after it lifts) */
+    if (T->undo >= 2 && !head)
+        purge(T);
+#else
     if (T->undo >= 2)
         purge(T);
+#endif
+#ifndef FL_VIBE
+    fade_let_go(T);                      /* (the stack as it is, which REC held would come back to) */
+    if (T->take >= 250 && take_renumber(T))
+        ;
+    else
+#endif
     if (T->take >= 250) {                /* the numbers run out: the old layers become one */
         for (i = 0; i < T->n; i++)
             T->ev[i].take = 1;
         T->take = 1;
+#ifndef FL_VIBE
+        memset(T->fb, 0, sizeof T->fb);
+#endif
     }
     T->take++;
+#ifndef FL_VIBE
+    if (FL.fade)                         /* FADE on: this layer pushes the older ones back */
+        T->fb[T->take >> 3] |= (uint8_t)(1u << (T->take & 7));
+    else
+        T->fb[T->take >> 3] &= (uint8_t)~(1u << (T->take & 7));
+#endif
     T->fresh = 0;
     T->undo = 1;
+#ifndef FL_VIBE
+    if (head)                            /* (REC held: what the head took first, then this layer) */
+        T->undo = 4;
+#endif
     band_back = 0;                       /* (REC held takes this layer back now, not a band) */
 }
 /* a first take becomes a loop: its length is the nearest whole number of bars to what was played, and its notes are
@@ -486,6 +643,9 @@ typedef struct {
     float sk_vel;
     int16_t chip;                       /* CHIP: the note its one voice holds, -1 none */
     float chip_acc;                     /* samples since it last changed */
+#ifndef FL_VIBE
+    float dim;                          /* (FM-1 2.3) FADE: the loop's chord or notes it plays, how much quieter */
+#endif
 } fl_cplay;
 static fl_cplay cp[3];                  /* the chords: the keys, the loop, the progression */
 static fl_cplay lp;                     /* the lead (the engine's player 3) */
@@ -496,6 +656,9 @@ static uint32_t lk_keys;                /* the keys down that are in it, a bit e
 static struct {
     uint8_t note, vel;
     int32_t end;
+#ifndef FL_VIBE
+    float dim;
+#endif
 } ll[SET_MAX];                          /* the lead loop's notes that sound now, while its style plays them */
 static uint8_t ll_n;
 
@@ -620,6 +783,7 @@ static void sk_run(fl_cplay *c, int32_t g1)             /* the strings of the st
 {
     while (c->sk_i < c->sk_n && c->sk_at + (int32_t)c->sk_i * c->sk_gap < g1) {
         int i = c->sk_str[c->sk_i++];
+        LV(c->dim);
         if (c->sk_kind == 'x')           /* muted: a short dull tick */
             fl_eng_note_on(c->part, c->notes[i], c->sk_vel, c->src, FL_SR * 3 / 100);
         else {
@@ -772,14 +936,24 @@ static struct {
     int32_t due, gate;
     float vel;
     uint8_t part, src, note;
+#ifndef FL_VIBE
+    float dim;
+#endif
 } eq[EQ_N];
 static uint8_t eq_n;
 static int32_t ft0;                     /* the never-stopping clock at the start of the block the players play */
 static int32_t pl_g0;                   /* where the player that plays now was at the start of it */
-static void eq_add(int32_t due, int32_t gt, float vel, int part, int src, int note)
+static void eq_add(int32_t due, int32_t gt, float vel, int part, int src, int note
+#ifndef FL_VIBE
+                   , float dim
+#endif
+                   )
 {
     if (eq_n == EQ_N)
         return;
+#ifndef FL_VIBE
+    eq[eq_n].dim = dim;
+#endif
     eq[eq_n].due = due;
     eq[eq_n].gate = gt;
     eq[eq_n].vel = vel;
@@ -805,7 +979,7 @@ static void echo_push(const fl_cplay *c, int note, int next, float vel, int32_t 
         if (vel < 0.03f || eq_n == EQ_N)
             break;
         eq_add((ft0 + (at - pl_g0) + (int32_t)(d * (float)r * (float)k)) & 0x3FFFFFFF, gate(len), vel, c->part,
-               c->part == FL_LEAD ? 2 : c->src, note);    /* (the lead's own glide stays its own) */
+               c->part == FL_LEAD ? 2 : c->src, note LVARG(c->dim));    /* (the lead's own glide stays its own) */
     }
 }
 static void echo_run(int32_t now)
@@ -813,8 +987,10 @@ static void echo_run(int32_t now)
     int i;
     for (i = 0; i < eq_n; i++)
         if (((now - eq[i].due) & 0x3FFFFFFF) < 0x20000000) {   /* (due: at or before now, on a clock that wraps) */
-            if (!FL.tr[eq[i].part].mute)
+            if (!FL.tr[eq[i].part].mute) {
+                LV(eq[i].dim);
                 fl_eng_note_on(eq[i].part, eq[i].note, eq[i].vel, eq[i].src, eq[i].gate);
+            }
             eq[i--] = eq[--eq_n];
         }
 }
@@ -833,6 +1009,9 @@ typedef struct {
     float vel;
     uint8_t on, part, src, hsrc, key;   /* key: the key that holds it + 1, 0 a loop's note */
     uint8_t frame, p, cur, alt, harm, touch, fig, stage, k;
+#ifndef FL_VIBE
+    float dim;                          /* (FM-1 2.3) a loop's note of a faded layer: how much quieter */
+#endif
 } mv_job;
 static mv_job mv[MV_N];
 static int16_t last_note[FL_NPART];     /* each part's last note (SLIDE comes from it), -1 none */
@@ -904,6 +1083,9 @@ static int mv_start(int part, int frame, unsigned fl, int vel8, int src, int key
     j->t0 = free_tick;
     j->end = len;
     j->vel = v;
+#ifndef FL_VIBE
+    j->dim = key ? 0.0f : cur_dim;       /* (a key's note: as played) */
+#endif
     j->frame = (uint8_t)frame;
     j->p = (uint8_t)p;
     j->touch = (uint8_t)(fl >> 2 & 3u);
@@ -917,15 +1099,17 @@ static int mv_start(int part, int frame, unsigned fl, int vel8, int src, int key
         start = clampi(last_note[part], p - 12, p + 12);
     start = clampi(start, 0, NOTE_TOP);
     j->cur = (uint8_t)start;
+    LV(j->dim);
     fl_eng_note_on(part, start, v, src, 0);
     if (hm) {
         j->harm = (uint8_t)harm_note(frame, hm);
+        LV(j->dim);
         fl_eng_note_on(part, j->harm, v * 0.7f, j->hsrc, 0);
     }
     if (vel8 & 0x80)                     /* ECHO */
         for (i = 1; i <= 3; i++)
             eq_add((free_tick + 720 * i) & 0x3FFFFFFF, gate(len && len < 360 ? len : 360), v * (i == 1 ? 0.64f : i == 2 ? 0.41f : 0.26f),
-                   part, part == FL_BASS ? 3 : 2, p);
+                   part, part == FL_BASS ? 3 : 2, p LVARG(j->dim));
     last_note[part] = (int16_t)p;
     if (start != p)
         j->nx = ms_t(j->touch == 1 ? 35 : 15);
@@ -983,6 +1167,7 @@ static void mv_run(int32_t now)
                     fl_eng_note_move(j->part, j->cur, to, j->src);
                 else {
                     fl_eng_note_off(j->part, j->cur, j->src);
+                    LV(j->dim);
                     fl_eng_note_on(j->part, to, j->vel * (to == j->p ? 1.0f : 0.8f), j->src, 0);
                 }
                 j->cur = (uint8_t)to;
@@ -1278,8 +1463,10 @@ static void arp_play(fl_cplay *c, int32_t at, int32_t r)        /* the note of t
     while (note < 24)
         note += 12;
     if (r < 0) {                         /* CHIP: the one voice goes to it */
-        if (c->chip < 0 || !fl_eng_note_move(c->part, c->chip, note, c->src))
+        if (c->chip < 0 || !fl_eng_note_move(c->part, c->chip, note, c->src)) {
+            LV(c->dim);
             fl_eng_note_on(c->part, note, vel * 0.9f, c->src, 0);
+        }
         c->chip = (int16_t)note;
         return;
     }
@@ -1293,6 +1480,7 @@ static void arp_play(fl_cplay *c, int32_t at, int32_t r)        /* the note of t
     len = (int32_t)((float)(c->eng == FL_SE_ARP && v[0] == FL_OR_TRAVIS ? r * 4 : r) * glen * (rat || twice ? 0.5f : 1.0f));
     if (len < 24)
         len = 24;
+    LV(c->dim);
     fl_eng_note_on(c->part, note, vel, c->src, gate(len));
     if (rat || twice) {
         c->rt_at = at + r / 2;
@@ -1362,6 +1550,7 @@ static void arp_run(fl_cplay *c, int32_t g0, int32_t g1, int jumped)
     }
     c->lr = r;
     if (c->rt_at >= 0 && c->rt_at < g1) {
+        LV(c->dim);
         fl_eng_note_on(c->part, c->rt_note, (float)c->vel * (0.7f / 127.0f), c->src, gate(c->rt_len));
         c->rt_at = -1;
     }
@@ -1388,8 +1577,10 @@ static void sp_start(fl_cplay *c)
         rhythm_start(c);
         break;
     case FL_SE_NONE:                     /* BLOCK: the chord, held */
-        for (i = 0; i < c->n; i++)
+        for (i = 0; i < c->n; i++) {
+            LV(c->dim);
             fl_eng_note_on(c->part, c->notes[i], (float)c->vel * (1.0f / 127.0f), c->src, 0);
+        }
         c->down = (uint16_t)((1u << c->n) - 1u);
         break;
     default:                             /* the arpeggio and its kin */
@@ -1458,6 +1649,9 @@ static void chord_begin(int src, int deg, int reg, unsigned mods, int32_t len, i
     c->style = FL.tr[FL_CHORDS].style;
     c->left = len;
     c->vel = (uint8_t)vel;
+#ifndef FL_VIBE
+    c->dim = src == 1 ? cur_dim : 0.0f;  /* (the loop's chord: as far back as its layer) */
+#endif
     sp_start(c);
 }
 static void chord_run(int src, int32_t dt) { sp_run(&cp[src], dt); }
@@ -1513,6 +1707,9 @@ static void lead_run(int32_t dt)
         }
         return;
     }
+#ifndef FL_VIBE
+    lp.dim = 0.0f;
+#endif
     if (lk_n) {
         n = lead_from(lk, lk_n, set);
         vel = 102;
@@ -1521,6 +1718,9 @@ static void lead_run(int32_t dt)
             in[i] = ll[i].note;
         n = lead_from(in, ll_n, set);
         vel = ll[ll_n - 1].vel;
+#ifndef FL_VIBE
+        lp.dim = ll[ll_n - 1].dim;       /* (as its loudness: the note that came last) */
+#endif
     } else if (FL.run == 2 && !T->bars && !MUTED(*T, FL_LEAD, -1)) {
         fl_chord tonic;
         const fl_chord *c = &FL.chord;
@@ -1619,11 +1819,15 @@ static void ll_add(int note, int vel, int32_t len)
     ll[i].note = (uint8_t)note;
     ll[i].vel = (uint8_t)vel;
     ll[i].end = FL.tick + (len > 60 ? len : 60);
+#ifndef FL_VIBE
+    ll[i].dim = cur_dim;
+#endif
 }
 
 /* ----------------------------------------------------- playing and keeping --- */
 static void drum_hit(int d, float vel)
 {
+    LV(cur_dim);                         /* (FM-1 2.3: a loop's hit of a faded layer, quieter; else as played) */
     fl_eng_drum(d, vel);
     FL.drum_lit |= (uint16_t)(1u << d);
     drum_t[d] = 14;
@@ -1736,6 +1940,28 @@ static void note_end(fl_ref *r, int32_t heard)
         ring[r->part][r->ring % RING_N].dur = (uint16_t)dur;
     r->kind = 0;
 }
+#ifndef FL_VIBE
+static void fire_now(int part, fl_ev *e);
+static void fire(int part, fl_ev *e)
+{
+    float lv;
+    if (e->flags & FL_EV_HIDE)
+        return;
+    if (e->flags & FL_EV_SKIP) {
+        e->flags &= (uint8_t)~FL_EV_SKIP;
+        return;
+    }
+    lv = fade_level(&FL.tr[part], e->take);
+    if (lv < FADE_GONE)                  /* (FADE: a layer that is gone) */
+        return;
+    cur_dim = 1.0f - lv;
+    fire_now(part, e);
+    cur_dim = 0.0f;
+}
+static void fire_now(int part, fl_ev *e)
+{
+    fl_track *T = &FL.tr[part];
+#else
 static void fire(int part, fl_ev *e)
 {
     fl_track *T = &FL.tr[part];
@@ -1745,6 +1971,7 @@ static void fire(int part, fl_ev *e)
         e->flags &= (uint8_t)~FL_EV_SKIP;
         return;
     }
+#endif
     switch (part) {
     case FL_DRUMS:
         if (!T->mute && !FL.fill)        /* (a fill takes the kit for itself) */
@@ -1769,6 +1996,7 @@ static void fire(int part, fl_ev *e)
         else {
             int n = top_fold(map_key(e->note));
             mv_cut(part, 1);
+            LV(cur_dim);
             fl_eng_note_on(part, n, (float)e->vel * (1.0f / 127.0f), 1, gate(len));
             last_note[part] = (int16_t)n;
         }
@@ -1921,10 +2149,58 @@ static void fire_imp(int part, int i, int32_t pass)
     ear_hear(&imp_h[part], x.note);
 }
 
+#ifndef FL_VIBE
+/* ---- the erase head (FM-1 2.3) ----
+ * REC pressed while FX is held, and held: the chosen part's notes go as the playhead passes them, as a tape loop's
+ * erase head takes what runs under it, until REC comes up (FX may be let go once REC is down). What is played meanwhile
+ * while REC records stays: the head takes the old, not the new (a looper's REPLACE). REC held then brings back what
+ * it took; the next layer begun lets it go for good. A note that has begun sounds on to its end */
+static int erase_takes(fl_track *T, fl_ev *e)
+{
+    if ((e->flags & FL_EV_HIDE) || !(FL.sec_own >> FL.sec & 1u) || T->undo == 2)
+        return 0;                        /* (a section that shares this loop with another, or one whose newest layer
+                                            was taken back: the head waits) */
+    if (T->rec == 3 && !T->fresh && e->take == T->take)
+        return 0;                        /* (what is being played now) */
+    e->flags |= FL_EV_HIDE;
+    if (T->undo != 4) {                  /* the first it takes: REC held brings them back (and not a layer) */
+        T->undo = 4;
+        band_back = 0;
+    }
+    return 1;
+}
+static void erase_down(void)
+{
+    fl_track *T;
+    own();
+    T = &FL.tr[FL.part];
+    if (T->undo == 2) {                  /* a layer taken back: gone for good now */
+        purge(T);
+        T->undo = 0;
+    } else if (T->undo == 4) {           /* what a head took before: the same */
+        purge(T);
+        T->undo = T->takes ? 1 : 0;
+    }
+    FL.erase = (uint8_t)(FL.part + 1);
+    say(FL_MSG_ERASE);
+}
+static void erase_up(void)
+{
+    int p = FL.erase - 1;
+    FL.erase = 0;
+    if (p >= 0 && FL.tr[p].undo == 4) {
+        say(FL_MSG_ERASED);
+        FL.msg_part = (uint8_t)p;
+    }
+}
+#endif
 static void track_run(int part, int32_t t0, int32_t dt)
 {
     fl_track *T = &FL.tr[part];
     int32_t len, p0, p1, pass;
+#ifndef FL_VIBE
+    int erased = 0;
+#endif
     if (!T->bars) {
         int want = loop_want();
         if (T->rec == 2 && (t0 + dt - T->origin >= maxbars() * FL.bar ||     /* as long as a loop can be */
@@ -1948,6 +2224,13 @@ static void track_run(int part, int32_t t0, int32_t dt)
     for (;;) {
         int32_t end = p1 < len ? p1 : len;
         while (T->next < T->n && (int32_t)T->ev[T->next].at < end) {
+#ifndef FL_VIBE
+            if (FL.erase == part + 1 && erase_takes(T, &T->ev[T->next])) {
+                T->next++;
+                erased = 1;
+                continue;
+            }
+#endif
             fire_imp(part, T->next, pass);
             T->next++;
         }
@@ -1956,6 +2239,12 @@ static void track_run(int part, int32_t t0, int32_t dt)
         p1 -= len;
         pass++;
         T->next = 0;
+#ifndef FL_VIBE
+        if (erased) {                    /* (the layers that still sound, before the next pass's notes are weighed) */
+            recount(T);
+            erased = 0;
+        }
+#endif
         if (T->rec == 3) {               /* round again: what is played now is a new layer */
             T->fresh = 1;
             if (FL.closing && part == FL.part) {
@@ -1966,6 +2255,10 @@ static void track_run(int part, int32_t t0, int32_t dt)
         }
     }
     T->done = p1;
+#ifndef FL_VIBE
+    if (erased)
+        recount(T);
+#endif
 }
 
 /* --------------------------------------------------------------- the band --- */
@@ -2887,6 +3180,32 @@ static void band_new(uint32_t now)      /* PLAY held */
     FL.msg_fx = (uint8_t)r;
     say(FL_MSG_NEWBAND);
 }
+#ifndef FL_VIBE
+/* (FM-1 2.3) PICK A BAND: SELECT turned while PLAY is held goes through the eighteen in their order, from the one that
+ * waits (or plays), round from the last to the first. The one picked comes in as a NEW one does: at the next bar line
+ * with a fill up to it when the drums play, at once when the song is stopped. Back on the one that plays: nothing
+ * waits, the band stays. The deck NEW deals from is left as it is */
+static void band_choose(int d)
+{
+    int r = band_wait >= 0 ? band_wait : band_is >= 0 ? band_is : d > 0 ? -1 : 0;
+    r = ((r + d) % NRCP + NRCP) % NRCP;
+    if (FL.run != 2) {
+        band_apply(r);
+        return;
+    }
+    if (r == band_is) {
+        band_wait = -1;
+        FL.msg_fx = 1;
+        say(FL_MSG_BANDBACK);
+        return;
+    }
+    if (drums_play(FL.tr))
+        fill_ask();
+    band_wait = (int8_t)r;
+    FL.msg_fx = (uint8_t)r;
+    say(FL_MSG_NEWBAND);
+}
+#endif
 static int band_undo(void)              /* REC held: 1 when it was about a band */
 {
     band_snap now;
@@ -3163,6 +3482,14 @@ static void undo(int32_t heard)
         T->done = -1;
         say(FL_MSG_BACK);
         break;
+#ifndef FL_VIBE
+    case 4:                              /* (FM-1 2.3) what the erase head took */
+        for (i = 0; i < T->n; i++)
+            T->ev[i].flags &= (uint8_t)~FL_EV_HIDE;
+        T->undo = 1;
+        say(FL_MSG_ERASEBACK);
+        break;
+#endif
     default:
         say(FL_MSG_NOUNDO);
         break;
@@ -3183,6 +3510,10 @@ static void wipe(int p, int quiet)
     band_back = 0;                       /* (REC held brings the loop back now, not a band) */
     if (T->undo == 2)
         purge(T);
+#ifndef FL_VIBE
+    else if (T->undo == 4)               /* (FM-1 2.3: what the erase head took, the same: the loop comes back without it) */
+        purge(T);
+#endif
     for (i = 0; i < T->n; i++)
         T->ev[i].flags |= FL_EV_HIDE;
     T->bars_was = T->bars;
@@ -3654,6 +3985,14 @@ static void btn_down(int b, uint32_t ms, int32_t heard)
     case FL_B_FX:
         FL.fx_layer = 1;
         break;
+#ifndef FL_VIBE
+    case FL_B_REC:                       /* (FM-1 2.3) with FX held: the erase head, while REC is down */
+        if (FL.fx_layer && !FL.edit) {
+            bfired |= 1u << FL_B_REC;    /* (not a tap when it comes up, not TAKE BACK held) */
+            erase_down();
+        }
+        break;
+#endif
     case FL_B_SEL:
     case FL_B_ENV:
     case FL_B_LFO:
@@ -3784,6 +4123,12 @@ static void btn_up(int b, uint32_t ms, int32_t heard)
             mute_flip(b - FL_B_SEL);
         break;
     case FL_B_REC:
+#ifndef FL_VIBE
+        if (FL.erase) {
+            erase_up();
+            break;
+        }
+#endif
         if (!fired) {
             if (FL.edit)
                 edit_delete();
@@ -3950,6 +4295,9 @@ static void set_change(int row, int d)
     case FL_SET_QUANT: FL.quant = (uint8_t)clampi(FL.quant + d, 0, 3); break;
     case FL_SET_COUNT: FL.countin = (uint8_t)clampi(FL.countin + d, 0, 2); break;
     case FL_SET_LOOP: FL.loop_len = (uint8_t)clampi(FL.loop_len + d, 0, FL_NLOOP - 1); break;
+#ifndef FL_VIBE
+    case FL_SET_FADE: FL.fade = (uint8_t)clampi(FL.fade + d, 0, FL_FADE_MAX); break;
+#endif
     case FL_SET_CLICK: FL.click = (uint8_t)clampi(FL.click + d, 0, FL_CLICK_ON); break;
     case FL_SET_CLICKLVL:
         FL.click_lvl = (uint8_t)clampi(FL.click_lvl + d, 0, 10);
@@ -4291,6 +4639,11 @@ static void turn(int e, int d)
         say(FL_MSG_INTEN);
         return;
     }
+    if ((bdown >> FL_B_PLAY & 1u) && e == FL_E_SELECT) {  /* (FM-1 2.3) PLAY held: SELECT picks the band */
+        bfired |= 1u << FL_B_PLAY;       /* (letting PLAY go is not a tap, and no NEW is dealt) */
+        band_choose(d);
+        return;
+    }
 #endif
     switch (e) {
     case FL_E_SELECT:
@@ -4404,6 +4757,10 @@ static void lights(void)
     }
     if (FL.rec && (FL.run != 1 || (FL.now_ms >> 7 & 1u)) && (!FL.closing || (FL.now_ms >> 6 & 1u)))
         bb |= 1u << FL_B_REC;
+#ifndef FL_VIBE
+    else if (FL.erase && (FL.now_ms >> 6 & 1u))  /* (FM-1 2.3) the erase head: REC flickers while it takes */
+        bb |= 1u << FL_B_REC;
+#endif
     if (FL.fx_latch || FL.fx_held || FL.fx_layer)
         bb |= 1u << FL_B_FX;
     else
@@ -4608,7 +4965,11 @@ static char *putn(char *d, int v)
 const char *fl_seq_set_name(int row)
 {
     static const char *const N[FL_NSET + FL_NDICE + FL_NSPV] = {
-        "KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP", "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
+        "KEY", "SCALE", "METER", "KEYS", "SNAP", "COUNT IN", "LOOP",
+#ifndef FL_VIBE
+        "FADE",
+#endif
+        "CLICK", "CLICK LEVEL", "LATENCY", "HAT PARTY",
         "ROLL", "HOLD", "RETURN",
         "ECHO TIME", "REPEATS", "ROOM SIZE", "SHIMMER", "ECHO TONE", "WOBBLE", "DUCK", "ROOM TONE",
         "DRUMS ECHO", "BASS ECHO", "CHORDS ECHO", "LEAD ECHO", "DRUMS ROOM", "BASS ROOM", "CHORDS ROOM", "LEAD ROOM"};
@@ -4650,6 +5011,13 @@ const char *fl_seq_set_value(int row, char *buf)
     }
     case FL_SET_CLICK: return K[FL.click > FL_CLICK_ON ? FL_CLICK_AUTO : FL.click];
     case FL_SET_CLICKLVL: putn(buf, FL.click_lvl); return buf;
+#ifndef FL_VIBE
+    case FL_SET_FADE:
+        if (!FL.fade)
+            return "OFF";
+        putn(buf, FL.fade);
+        return buf;
+#endif
     case FL_SET_LAT: put(putn(buf, FL.lat_ms), " MS"); return buf;
     default: return FL.party ? "ON" : "OFF";
     }
@@ -4685,6 +5053,11 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_NEWBAND: put(put(buf, "NEW BAND: "), fl_seq_band_name(FL.msg_fx)); return buf;
     case FL_MSG_BANDBACK: return FL.msg_fx ? "THE BAND STAYS" : "LAST BAND BACK";
     case FL_MSG_FROMPC: return FL.msg_fx ? "ARPS FROM COMPUTER" : "SONG FROM COMPUTER";   /* (2.2, the app's) */
+#ifndef FL_VIBE
+    case FL_MSG_ERASE: return "ERASING";
+    case FL_MSG_ERASED: return "ERASED";
+    case FL_MSG_ERASEBACK: return "ERASED NOTES BACK";
+#endif
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
         int e = fl_seq_style_engine(p), k = FL.msg_fx & 3, row = FL.msg_fx >> 2 & 3;
@@ -4954,6 +5327,27 @@ int fl_seq_save(uint8_t *b, int max)
             }
         b[at] = (uint8_t)cnt;
     }
+#ifndef FL_VIBE
+    {                                    /* FADE and the layers that push ("FD", from FM-1 2.3): each loop that has any,
+                                            its section and part (a byte) and its 32 */
+        int at = n + 3, cnt = 0;
+        b[n++] = 'F'; b[n++] = 'D'; b[n++] = FL.fade; b[n++] = 0;
+        for (s = 0; s < FL_NSEC; s++)
+            for (p = 0; p < FL_NPART; p++) {
+                const fl_track *T = &sec_tr[s][p];
+                int any = 0;
+                for (k = 0; k < 32; k++)
+                    any |= T->fb[k];
+                if (!any || !T->n || (s != first && !(FL.sec_own >> s & 1u)))
+                    continue;
+                b[n++] = (uint8_t)(s << 2 | p);
+                memcpy(b + n, T->fb, 32);
+                n += 32;
+                cnt++;
+            }
+        b[at] = (uint8_t)cnt;
+    }
+#endif
     return n;
 }
 /* a style's values as a song has them (any that does not fit: as it comes) */
@@ -5025,6 +5419,19 @@ static int style_ok(int p, int st)      /* a track's style a song may have: the 
 {
     return st < nstyle(p) || ((p == FL_CHORDS || p == FL_LEAD) && st >= FL_USTYLE && st < FL_USTYLE + FL_NUSER);
 }
+#ifndef FL_VIBE
+static int fade_load(const uint8_t *b)   /* "FD": the bytes read (the loops are in already) */
+{
+    int i, cnt = b[3], n = 4;
+    FL.fade = b[2] <= FL_FADE_MAX ? b[2] : 0;
+    for (i = 0; i < cnt; i++, n += 33)
+        if ((b[n] >> 2) < FL_NSEC) {
+            fl_track *T = &sec_tr[b[n] >> 2][b[n] & 3];
+            memcpy(T->fb, b + n + 1, 32);
+        }
+    return n;
+}
+#endif
 int fl_seq_load(const uint8_t *b, int len)
 {
     int p, i, k, n = 0, s, got, styles = 0;
@@ -5049,6 +5456,9 @@ int fl_seq_load(const uint8_t *b, int len)
     fl_eng_knob_forget();                /* (the sounds' own knobs: the song's, or as made) */
     FL.chain_n = 0;
     FL.party = 1;
+#ifndef FL_VIBE
+    FL.fade = 0;                         /* (a song from before 2.3: FADE OFF) */
+#endif
     dice_home();                         /* (a song from before 1.7: its loops as played) */
     sval_home();
     memcpy(FL.space, SPPRE[0].v, FL_NSPACE);     /* (one from before SPACE: the echo and room it was made with) */
@@ -5206,6 +5616,10 @@ int fl_seq_load(const uint8_t *b, int len)
                                     for (i = 0; i < nu; i++, n += 41)
                                         if (b[n] < 2 * FL_NUSER)
                                             urow_load(&FL.ust[b[n] >> 3][b[n] & 7], b + n + 1);
+#ifndef FL_VIBE
+                                    if (n + 4 <= len && b[n] == 'F' && b[n + 1] == 'D' && n + 4 + b[n + 3] * 33 <= len)
+                                        n += fade_load(b + n);
+#endif
                                 }
                             }
                         }

@@ -665,6 +665,9 @@ typedef struct {
     float ce0, ce1;                      /* W_OPN: its carriers' level against their loudest, a chunk ago and now */
     float ylast, xd;                     /* its last sample out; a stolen voice: what is left of the step it took */
     uint8_t xs;                          /* 2: stolen, its first sample not out yet; 1: its step still fading */
+#ifndef FL_VIBE
+    float dim;                           /* (FM-1 2.3) FADE: how much quieter its layer has become, 0 as played */
+#endif
 } fl_voice;
 
 typedef struct {
@@ -1460,14 +1463,24 @@ void (*fl_eng_heard)(int what, int a, int b);    /* a test's ear: 0 a note (part
 #else
 #define HEARD(w, a, b) do { } while (0)
 #endif
+#ifndef FL_VIBE
+static float lv_next = 1.0f;            /* (FM-1 2.3) the level of the next note or drum, 1 as played (fl_eng_lv) */
+void fl_eng_lv(float lv) { lv_next = lv; }
+#endif
 void fl_eng_note_on(int part, int note, float vel, int src, int gate)
 {
+#ifndef FL_VIBE
+    float lv = lv_next;                  /* (taken at once: a note that does not start does not pass it on) */
+#endif
     fl_part *pp = &P[part];
     fl_voice *v = 0;
     const fl_patch *p = pp->p;
     float from = (float)note;
     int i, best = -1;
     uint32_t oldest = 0xFFFFFFFFu;
+#ifndef FL_VIBE
+    lv_next = 1.0f;
+#endif
     HEARD(0, part, note);
     if (part == FL_DRUMS || !p)
         return;
@@ -1566,6 +1579,10 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
         v->vp = 0.0f;
         v->vb = v->vg = v->vl = 1.0f;
     }
+#ifndef FL_VIBE
+    v->vg *= lv;                         /* FADE: a layer further back, quieter */
+    v->dim = 1.0f - lv;
+#endif
     if (p->wa == W_OPN)
         opn_key_on(v, p->opn);
     pp->mono[src] = (int8_t)best;
@@ -1632,7 +1649,11 @@ int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel)
     *part = v->part;
     *note = v->note;
     *id = v->serial;
+#ifndef FL_VIBE
+    *vel = v->vel * (1.0f - v->dim);     /* (MIDI out: a faded layer's notes as soft as they sound) */
+#else
     *vel = v->vel;
+#endif
     return 1;
 }
 unsigned fl_eng_drum_hits(int drum, float *vel)
@@ -1646,10 +1667,18 @@ void fl_eng_drum(int drum, float vel)
     fl_dvoice *v = 0;
     int i, best = 0;
     uint32_t oldest = 0xFFFFFFFFu;
+#ifndef FL_VIBE
+    float lv = lv_next;
+    lv_next = 1.0f;
+#endif
     HEARD(1, drum, 0);
     drum &= 15;
     dhits[drum]++;
+#ifndef FL_VIBE
+    dhvel[drum] = vel * lv;
+#else
     dhvel[drum] = vel;
+#endif
     d = &KITS[P[FL_DRUMS].patch].d[drum];
     for (i = 0; i < ND; i++) {
         if (DV[i].on && d->choke && DV[i].choke == d->choke)
@@ -1683,6 +1712,9 @@ void fl_eng_drum(int drum, float vel)
     v->choke = d->choke;
     v->d = d;
     v->vel = fl_clamp(vel, 0.05f, 1.0f);
+#ifndef FL_VIBE
+    v->vel *= lv;                        /* FADE: a layer further back, quieter (below the floor a hit has) */
+#endif
     v->fe = 1.0f;
     v->nfe = 1.0f;
     v->te = d->tlev > 0.0f ? 1.0f : 0.0f;
