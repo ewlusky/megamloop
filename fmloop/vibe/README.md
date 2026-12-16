@@ -14,8 +14,9 @@ firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down t
 
 **Status: version 2.9.0.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
-the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and runs in the
-[VIBE FM Playground](https://play.thefirmwarehub.com/). There is no VIBE Box to try it on yet.
+the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
+Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
+There is no VIBE Box to try it on yet.
 
 **New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line (eighteen of them); REC held
 brings the band before back. What changed in every version is in [Version history](#version-history) at the end.
