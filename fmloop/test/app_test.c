@@ -17,6 +17,34 @@ static void ok(int cond, const char *what, long got, long want)
         printf("  FAIL %s: got %ld, wanted %ld\n", what, got, want);
     }
 }
+/* (SYNC) a clock message from a port (BLE-DEV's on cable 1), landing now */
+static void sy_midi(int port, int cable, uint32_t st)
+{
+    st_midi_port[st_midi_n] = port;
+    st_midi[st_midi_n] = 0x0Fu | (uint32_t)cable << 4 | st << 8;
+    st_midi_t[st_midi_n] = st_ms * 24000u;
+    st_midi_n++;
+}
+/* a clock at 125 BPM from there, stopped for a beat, then its START: how far into its song it was taken to be when
+ * this song began from its top, microseconds (0: it did not begin so); then its STOP, and the clock gone */
+static uint32_t sy_gap(int port, int cable)
+{
+    uint32_t tops = fa_sy.tops, gap;
+    int i;
+    for (i = 0; i < 24; i++) {
+        sy_midi(port, cable, 0xF8u);
+        run(20);
+    }
+    sy_midi(port, cable, 0xFAu);
+    for (i = 0; i < 48; i++) {
+        sy_midi(port, cable, 0xF8u);
+        run(20);
+    }
+    gap = fa_sy.tops == tops + 1u && FL.run == 2 && fa_fol ? fa_sy.gap_us : 0u;
+    sy_midi(port, cable, 0xFCu);
+    run(1500);
+    return gap;
+}
 static char bn_lines[16][64];            /* the bench's lines, as the development readout would send them */
 static int bn_n, bn_long;
 static void bn_line(const char *t)
@@ -817,6 +845,25 @@ int main(void)
     st_ble_conn = 0;
     run(100);
     ok(fa_link_to == 0, "no link: none", (long)fa_link_to, 0);
+
+    printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
+    {
+        uint32_t gu, gh, gd;
+        if (FL.run)
+            tap(B_PLAY);
+        run(1500);
+        gu = sy_gap(PORT_USB, 0);
+        gh = sy_gap(PORT_BLE, 0);
+        gd = sy_gap(PORT_BLE, 1);
+        ok(gu > 0 && gu < 15000u && !FL.run, "USB: the song starts from its top with the clock's START", gu, 0);
+        /* (the same ticks: the leader is taken to be the lag further in, give or take the block the START was read
+         * in, 2.9 ms, and a song tick, 0.5 ms; with no lag taken off the three would be within a block of each other) */
+        ok(gh > gu && gh - gu + 3500u >= FA_SY_LAG_HOST_US && gh - gu <= FA_SY_LAG_HOST_US + 3500u,
+           "from the FM-1 that connected to this one: the lag further in", (long)gh - (long)gu, FA_SY_LAG_HOST_US);
+        ok(gd > gu && gd - gu + 3500u >= FA_SY_LAG_DEV_US && gd - gu <= FA_SY_LAG_DEV_US + 3500u,
+           "from the FM-1 this one connected to: the same", (long)gd - (long)gu, FA_SY_LAG_DEV_US);
+        ok(fa_ck.jumps == 0, "and no new tempo at any START", fa_ck.jumps, 0);
+    }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);
     if (fails)

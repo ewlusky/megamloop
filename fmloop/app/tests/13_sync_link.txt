@@ -25,10 +25,40 @@ wait 200
 expect run 0
 expect_out BLE FC 00 00
 # 4. The other one leads over the link (125 BPM, 20 ms a tick): its START starts the song at its tempo, and while
-#    following nothing goes back.
+#    following nothing goes back. A Bluetooth tick's stamp is late by the link's least delay (7.66 ms between two
+#    FM-1s, fa_sync.h), which is taken off: the leader is that much further into its song than the stamps say
+#    (test/app_test.c measures it against the same clock over USB). The song starts from its own top (the kick on the
+#    first beat is played) and closes the gap.
+#    Stopped, the other one's ticks give its tempo (as this one's did in 2), so the song can start with its START.
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect run 0
+expect sync_bpm >120
+expect sync_bpm <130
 out
 midi BLE FA 00 00
-wait 18
 midi BLE F8 00 00
 wait 18
 midi BLE F8 00 00
@@ -39,6 +69,12 @@ midi BLE F8 00 00
 wait 18
 midi BLE F8 00 00
 wait 18
+expect run 2
+expect_out USB 99 24 7F
+expect sync_tops 1
+expect sync_gap_us >7660
+expect sync_gap_us <25000
+expect sync_new 0
 midi BLE F8 00 00
 wait 18
 midi BLE F8 00 00

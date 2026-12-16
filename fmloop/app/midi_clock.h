@@ -11,12 +11,16 @@
  * jitter is averaged away: 0.05 ms stamps (USB and the TRS jack with fm1.toml midi_stamp) give the tempo to a few
  * thousandths of a BPM within a beat, and Bluetooth's bunching (ticks arriving a connection interval at a time, ~11 ms,
  * when the sender's own times are not used) still gives it to a few hundredths. A tick far off the line is held back
- * as an outlier; three in a row on the same side are a new tempo, and the line starts again from them. The place is
+ * as an outlier; three in a row on the same side are a step when they are spaced at the line's own tempo (the line
+ * moves to them, its tempo kept), else a new tempo, and the line starts again from them. The first tick after START or
+ * CONTINUE moves the line at once: most leaders begin their ticks again with the song. How fine the stamps are is
+ * told with mck_in_jitter (Bluetooth MIDI's are whole milliseconds: MCK_JIT_BLE_US). The place is
  * the song position: START puts it at 0, CONTINUE at the last SONG POSITION (or where STOP left it), and each tick
  * moves it one 24th of a beat. The line says where the leader is at any time, so the render can ask for the place at
  * the moment its sound will be heard, between ticks, and play there.
  *
  *     static mck_in clk;                     mck_in_init(&clk);
+ *     mck_in_jitter(&clk, MCK_JIT_BLE_US);              (only when the clock comes over Bluetooth MIDI)
  *   where plat_midi_in is read (the main loop, or the render), a packet pkt that landed at plat_midi_in_t24() (t):
  *     if (mck_in_midi(&clk, pkt, t)) continue;          (1: a clock message, taken)
  *   once a pass or a block:
@@ -59,6 +63,9 @@
 #define MCK_SLOW_US 150000u               /* a gap longer than this between ticks (16.7 BPM): the clock began again */
 #define MCK_FAST_US 4000u                 /* a first tempo faster than this a tick (625 BPM): bunched ticks, no tempo */
 #define MCK_JIT_US 60.0f                  /* the least jitter a stamp is taken to have (the 10 kHz look: 0.05 ms) */
+#define MCK_JIT_BLE_US 500.0f             /* the same for Bluetooth MIDI's stamps, the sender's whole milliseconds */
+#define MCK_STEP_KEEP 8u                  /* ticks kept when the line moves to a step (enough for the tempo; few enough
+                                           * that a glide's start, which looks like a step, is followed as fast) */
 
 /* the leader's transport, as followed */
 enum { MCK_STOPPED, MCK_ARMED, MCK_RUNNING };
@@ -89,11 +96,13 @@ typedef struct {
     uint32_t last;                        /* the newest tick's stamp */
     float per, off, var;                  /* the line: timer ticks a clock; where it puts the newest tick, from its stamp;
                                            * the stamps' variance about it (timer ticks squared) */
+    float j2;                             /* the least variance a stamp is taken to have (mck_in_jitter) */
     int32_t pos, spp;                     /* the place at the newest tick (clocks); where a CONTINUE starts */
     uint32_t ev;
     uint8_t run, live, have, bad;         /* transport; ticks come; a tempo is given; outliers in a row (bit 7: late) */
     uint8_t gen, rsv[3];
-    uint32_t ticks, jumps, outl;          /* (diagnostics: ticks since the clock came, new tempos, outliers) */
+    uint32_t ticks, jumps, outl, steps;   /* (diagnostics: ticks since the clock came, new tempos, outliers, and the
+                                           * times the line moved with its tempo kept) */
     mck_view pub[2];
     volatile uint8_t cur;
 } mck_in;
@@ -117,6 +126,17 @@ static inline void mck_in_init(mck_in *c)
     uint32_t i;
     for (i = 0; i < sizeof *c; i++)
         p[i] = 0;
+    c->j2 = MCK_JIT_US * MCK_JIT_US * (float)(MCK_TPU * MCK_TPU);
+}
+
+/* How fine this clock's stamps are, after mck_in_init: the least jitter one is taken to have, microseconds. As it
+ * starts, MCK_JIT_US (USB's and the jack's stamps on the FM-1). Bluetooth MIDI's are the sender's whole milliseconds
+ * (MCK_JIT_BLE_US): left at USB's, a steady Bluetooth clock looked like one whose tempo jumped several times a second
+ * (the stamps' rounding flips by a whole millisecond now and then, far outside a 0.06 ms jitter) */
+static inline void mck_in_jitter(mck_in *c, float us)
+{
+    float j = us * (float)MCK_TPU;
+    c->j2 = j * j;
 }
 
 /* The curve through the ring's ticks, oldest first (k = 0 .. n-1): each stamp less k times a first guess of the
@@ -153,7 +173,7 @@ static inline void mck_fit(mck_in *c)
     q2 = 0.0f;
     if (n >= 8u) {
         float q = sqe / sqq, sse2 = sse - q * sqe, v2 = sse2 > 0.0f ? sse2 / (fn - 3.0f) : 0.0f;
-        float j2 = MCK_JIT_US * MCK_JIT_US * (float)(MCK_TPU * MCK_TPU);
+        float j2 = c->j2;
         if (q * q * sqq > 9.0f * (v2 > j2 ? v2 : j2)) {   /* (the bend is real: three times its noise) */
             q2 = q;
             sse = sse2;
@@ -184,6 +204,14 @@ static inline void mck_in_raw(mck_in *c, uint32_t t)
     c->raw[c->nraw++] = t;
 }
 
+/* the line moves by d (timer ticks) with its tempo kept: every tick it is fitted through moves with it */
+static inline void mck_in_shift(mck_in *c, float d)
+{
+    uint32_t i, u = (uint32_t)(int32_t)(d >= 0.0f ? d + 0.5f : d - 0.5f);
+    for (i = 0; i < MCK_N; i++)
+        c->ring[i] += u;
+}
+
 /* a clock tick (F8) that landed at t */
 static inline void mck_in_tick(mck_in *c, uint32_t t)
 {
@@ -205,16 +233,55 @@ static inline void mck_in_tick(mck_in *c, uint32_t t)
     if (c->n >= MCK_MIN_FIT && c->per > 0.0f) {
         /* where the line said this tick would land, and how far off it is */
         float want = (float)(int32_t)(c->last - t) + c->off + c->per;   /* (the line's place, from t) */
-        float j2 = MCK_JIT_US * MCK_JIT_US * (float)(MCK_TPU * MCK_TPU);
+        float j2 = c->j2;
         /* (three sigma off: an outlier. No allowance for a glide: the square term follows a bend, and a glide's sudden
          * start or end is caught soonest as three outliers in a row, a new line) */
-        if (want * want > 9.0f * (c->var > j2 ? c->var : j2)) {
+        float s2 = c->var > j2 ? c->var : j2;
+        if (c->run == MCK_ARMED && want * want > s2) {
+            /* the first tick after START / CONTINUE, more than a stamp's own jitter off the line: the leader began its
+             * ticks again with the song (most do: a drum machine, a DAW, an FM-1 whose stopped ticks ran on a grid of
+             * their own), up to half a tick from where they were. The tempo is the same one, so the line goes through
+             * this tick and keeps its slope: the place is right from the song's first tick. (Left to the three-in-a-row
+             * rule, the song ran two ticks on the old grid and then on a tempo made from three stamps: on two FM-1s
+             * over Bluetooth, 14 Dec 2026, the follower was up to 14 ms off for the first two seconds after PLAY.) */
+            mck_in_shift(c, -want);
+            c->bad = 0;
+            c->steps++;
+            mck_in_push(c, t);
+            c->last = t;
+            mck_fit(c);
+            return;
+        }
+        if (want * want > 9.0f * s2) {
             uint8_t side = want < 0.0f ? 0x80u : 0u;                     /* (late) */
             c->outl++;
             if ((c->bad & 0x80u) != side)
                 c->bad = 0;
             c->bad = (uint8_t)(side | ((c->bad & 0x7Fu) + 1u));
-            if ((c->bad & 0x7Fu) >= 3u) { /* three in a row, the same side: a new tempo, from the three */
+            if ((c->bad & 0x7Fu) >= 3u && c->nraw == 3u && c->n >= 3u) {
+                /* three in a row, the same side. Evenly spaced at the line's own tempo (their spacing within three
+                 * sigma of it: a difference of two stamps has twice a stamp's variance): the ticks stepped, the tempo
+                 * did not (the leader moved its grid, or a Bluetooth sender's time base stepped). The line moves to
+                 * them, by the mean of how far off the three were, and they go in the ring as they came */
+                float d1 = (float)(int32_t)(c->raw[1] - c->raw[0]) - c->per;
+                float d2 = (float)(int32_t)(c->raw[2] - c->raw[0]) - 2.0f * c->per;
+                if (d1 * d1 <= 18.0f * s2 && d2 * d2 <= 18.0f * s2) {
+                    uint32_t i1 = (c->w - 2u) & (MCK_N - 1u), i2 = (c->w - 1u) & (MCK_N - 1u);
+                    float w1 = (float)(int32_t)(c->ring[i1] - c->raw[0]), w2 = (float)(int32_t)(c->ring[i2] - c->raw[1]);
+                    mck_in_shift(c, -(w1 + w2 + want) * (1.0f / 3.0f));
+                    c->ring[i1] = c->raw[0];
+                    c->ring[i2] = c->raw[1];
+                    if (c->n > MCK_STEP_KEEP - 1u)
+                        c->n = MCK_STEP_KEEP - 1u;
+                    c->bad = 0;
+                    c->steps++;
+                    mck_in_push(c, t);
+                    c->last = t;
+                    mck_fit(c);
+                    return;
+                }
+            }
+            if ((c->bad & 0x7Fu) >= 3u) { /* three in a row, the same side, at another spacing: a new tempo, from the three */
                 uint32_t i;
                 c->n = 0;
                 c->w = 0;

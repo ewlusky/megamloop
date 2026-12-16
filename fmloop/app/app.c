@@ -1385,6 +1385,14 @@ int app_expect(const char *what, int *got)
         fa_sy.sent = 0;
     } else if (!strcmp(what, "sync_tries"))          /* connections tried to another FM-1 */
         *got = (int)fa_sy.tries;
+    else if (!strcmp(what, "sync_tops"))             /* follows that began from the song's top with the leader's START */
+        *got = (int)fa_sy.tops;
+    else if (!strcmp(what, "sync_gap_us"))           /* how far in the leader was at the last of those, microseconds */
+        *got = (int)fa_sy.gap_us;
+    else if (!strcmp(what, "sync_new"))              /* the clock's tempo began again (a jump) */
+        *got = (int)fa_ck.jumps;
+    else if (!strcmp(what, "sync_moves"))            /* its line moved, the tempo kept (START on a new grid, a step) */
+        *got = (int)fa_ck.steps;
     else if (!strcmp(what, "held")) {                 /* the synth's voices a note holds (not those ringing out) */
         int k, pp, nn;
         uint32_t id;
