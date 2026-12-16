@@ -6,13 +6,14 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.3: loop layers that fade, an erase head, and PICK A BAND (listed at the end, "Changes in
-2.3").** With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step, as a tape
-loop's older passes sink under each new one, until they are gone; REC held brings them up again. Hold FX and press
-REC: for as long as REC is down, the chosen part's notes go as the playhead passes them, while what you record
-meanwhile stays; REC held brings them back. And hold PLAY and turn SELECT to pick any of the eighteen bands by name.
-Everything of 2.2 is here as it was: a new band on PLAY held, MIDI out over USB, a voice for the FM-1's own speaker
-(2.2.1: in less of the FM-1's time), the song and the arps as files on the computer. Built on fm1-base a62027d.
+**Status: version 2.4: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two new effects (listed at the
+end, "Changes in 2.4").** Put one on an effect key with SELECT, as any effect. SSG-EG runs the YM2612's eight
+envelope shapes, that repeat, sway, rise and hold, inside every note of the bass, the chords and the lead: at each
+sound's own pace, as the chip runs them, or in time with the song, from two bars to a thirty-second. BAND LFO is the
+chip's one LFO on all of them at once: its eight speeds, its vibrato and its tremolo depths. No control has moved.
+Everything of 2.3 is here as it was: loop layers that fade like tape (FADE, on the setup page), an erase head (FX
+held, REC down) and PICK A BAND (PLAY held, SELECT turned), with 2.2's new band on PLAY held, MIDI out over USB, a
+voice for the FM-1's own speaker, the song and the arps as files on the computer. Built on fm1-base a62027d.
 
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
@@ -643,8 +644,8 @@ key is down. Once a key is down you can let FX go.
 - **KNOB 1, 2 and 3** are its three values. The screen names them and shows where each stands.
 - **KNOB 4 is the lock.** A twist to the right, and the effect stays on when you let the key go: it is listed in
   red on the screen and its key glows. Press the key again and twist to the left, and it is free.
-- **SELECT** puts another effect on the key, round a pool of twenty-four. You hear it at once, so you can choose by
-  ear.
+- **SELECT** puts another effect on the key, round a pool of twenty-four (on the FM-1, from 2.4, twenty-six: SSG-EG
+  and BAND LFO join it). You hear it at once, so you can choose by ear.
 - **HOME** gives the key back the effect and the values it came with.
 
 With no key down, **HOME** lets every lock go at once, and with FX held the four knobs are the four parts' levels.
@@ -655,7 +656,8 @@ Which effect a key holds and how you set it is kept with the song. Locks are not
 The keys as they come, from the left: REPEAT 4, REPEAT 8, REPEAT 16, BOUNCE, HALF, SCRATCH, REVERSE, TAPE STOP,
 LOW PASS, HIGH PASS, CRUSH, GATE, PUMP, ECHO, BUILD, SOLO. The three REPEAT keys are one effect set three ways, and
 two keys may hold the same effect with different settings: the key pressed last gives it its values. DOUBLE, SHUFFLE,
-FREEZE, SWEEP, DRIVE, WASH, ROBOT, WOBBLE, FLANGE and HARMONY wait in the pool.
+FREEZE, SWEEP, DRIVE, WASH, ROBOT, WOBBLE, FLANGE and HARMONY wait in the pool, and on the FM-1 SSG-EG and BAND LFO,
+two effects that work inside the voices as the Mega Drive's own chip does.
 
 **Each effect does something of its own to the picture:** REPEAT shows the chosen creature four times, BOUNCE
 bounces them all on the beat, HALF draws a slow tape's lines, DOUBLE sends lines rushing past, REVERSE turns the
@@ -664,13 +666,15 @@ every beat, FREEZE ices it (icicles, and the creatures stand still), LOW PASS si
 it out, SWEEP runs a light over it, CRUSH makes big pixels, DRIVE heats it red and turns every eye red, GATE opens
 and shuts blinds in sixteenths, PUMP darkens it on the beat, ECHO leaves a copy behind, WASH fogs it, ROBOT goes
 green in lines, WOBBLE waves it, FLANGE turns the colours round, BUILD sends lines up as the light grows, SOLO
-leaves only the parts it keeps in the light, and HARMONY spreads a rainbow and sends notes up from all four.
+leaves only the parts it keeps in the light, and HARMONY spreads a rainbow and sends notes up from all four. On the
+FM-1, SSG-EG dims and lights the stage in its own shape and pace, and BAND LFO sways the whole picture (and dims it
+in time with its tremolo).
 
 ### The pool
 
 The first nine play the tape. FMLOOP writes the band onto a tape of three quarters of a second all the time, and a
 tape effect reads it back its own way in place of the music. One of them runs at a time, the newest. The other
-fifteen can all be on together, and with a tape effect.
+fifteen (seventeen on the FM-1) can all be on together, and with a tape effect.
 
 | Effect | What it does |
 | --- | --- |
@@ -698,6 +702,8 @@ fifteen can all be on together, and with a tape effect.
 | BUILD | over LENGTH the lows are taken away (CUT) and a noise climbs (NOISE). Let go on the one, and everything is back at once |
 | SOLO | only PART is heard. REST: how much of the others stays. FADE: how fast they go and come back |
 | HARMONY | the same music a few notes higher or lower beside it: INTERVAL, MIX, DETUNE |
+| SSG-EG | (the FM-1's, from 2.4) the Mega Drive chip's own envelopes that repeat, sway and hold, inside every note of the bass, chords and lead. SHAPE: the chip's eight (REPEAT falls again and again, ONCE falls and is gone, SWAY falls and rises, ONCE BACK falls and comes back to hold, RISE rises again and again, SWELL rises and holds, SWAY UP rises and falls, RISE CUT rises and is gone). RATE: CHIP, each sound's own decay four times quicker, as the chip runs it in this mode (so each Mega Drive sound has a pace of its own, quicker on high notes), or in time with the song, 2 BARS to 1/32 (BAR is the meter's bar). WHERE: LEVEL (the operators you hear), TONE (the operators that bend them: the brightness moves), BOTH. A sound that is not the chip's takes the shape on its level |
+| BAND LFO | (the FM-1's, from 2.4) the Mega Drive chip's one LFO, on every note of the bass, chords and lead at once, as the chip has one for all six of its voices. SPEED: the chip's eight, 3.98 to 72.2 Hz (the last two growl). VIBRATO: its eight pitch depths (PMS), 3.4 to 80 cents either way. TREMOLO: its three level depths (AMS), 1.4, 5.9 or 11.8 dB, on the TONE (the bending operators) or the LVL (the ones you hear) |
 
 Each effect's three knobs, with the value it comes with in bold. A length is a part of a bar (1/8 is an eighth
 note). A piece longer than the tape is halved until it fits. This table is printed by the sound engine itself
@@ -729,6 +735,8 @@ note). A piece longer than the tape is halved until it fits. This table is print
 | BUILD | LENGTH: 1 BAR, **2 BARS**, 4 BARS, 8 BARS | NOISE: 0 to 32, **16** | CUT: 0 to 32, **20** |
 | SOLO | PART: **DRUMS**, BASS, CHORDS, LEAD, DRUM+BASS, CHRD+LEAD | REST: 0 to 32, **0** | FADE: 0 to 32, **2** |
 | HARMONY | INTERVAL: -12, -7, -5, 0, +3, +4, +5, **+7**, +12 | MIX: 0 to 32, **16** | DETUNE: 0 to 32, **4** |
+| SSG-EG | SHAPE: **REPEAT**, ONCE, SWAY, ONCE BACK, RISE, SWELL, SWAY UP, RISE CUT | RATE: CHIP, 2 BARS, BAR, 1/2, 1/4, **1/8**, 1/16, 1/32 | WHERE: **LEVEL**, TONE, BOTH |
+| BAND LFO | SPEED: 3.98 HZ, 5.56 HZ, **6.02 HZ**, 6.37 HZ, 6.88 HZ, 9.63 HZ, 48.1 HZ, 72.2 HZ | VIBRATO: OFF, 3.4 CENT, 6.7 CENT, 10 CENT, 14 CENT, **20 CENT**, 40 CENT, 80 CENT | TREMOLO: **OFF**, TONE 1.4, TONE 5.9, TONE 11.8, LVL 1.4, LVL 5.9, LVL 11.8 |
 
 The pool is drawn from the punch-in effects of the pocket operators (the repeats and the bouncing ball, half rate,
 reverse, scratch, the filters and their sweeps, bit crush, distortion, the trance gate, the solos, the build-up, the
@@ -808,7 +816,7 @@ Made from the control map, `app/fl_ctl.def`. One control, one gesture, one job; 
 | KNOB 2 |  | SECOND | its second value |
 | KNOB 3 |  | THIRD | its third value |
 | KNOB 4 |  | LOCK | to the right: the effect stays on when the key is let go; to the left: it is free again (HOME lets every lock go) |
-| SELECT |  | EFFECT | another effect for this key, round the pool of twenty-four; it comes with its own first values and sounds at once |
+| SELECT |  | EFFECT | another effect for this key, round the pool of twenty-four (twenty-six on the FM-1, from 2.4); it comes with its own first values and sounds at once |
 | HOME |  | AS NEW | this key gets back the effect and the values it came with |
 | MASTER |  | VOLUME | the volume |
 
@@ -1139,7 +1147,7 @@ The numbers in this example are made up to show the form; the measured ones are 
 | --- | --- |
 | `tools/controls.py check` | the control map: one job a control, no job on two controls, every control has a job |
 | `tools/device_calls.py` | the firmware's sources call nothing of the C library but memset and memcpy, which is all the FM-1 has |
-| `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the twenty-four effects over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
+| `test/eng_test.c` | the sound engine: every sound makes sound, stays inside its level, falls silent when let go; each of the effects (twenty-four; the FM-1's twenty-six) over a tune, at every extreme of its values, while its knobs turn, and all that can be on at once |
 | `test/tail_check.c` | every sound ends cleanly with every knob anywhere: nothing held up after the sound's own release and then cut off, no voice cut dead, none that hangs on; a voice taken while it still sounds starts without a click |
 | `test/knob_check.c` | every sound's four knobs, each turned end to end: the check fails on a knob that changes its sound's spectrum by under 3 dB (2 dB for a vibrato, a slide and the like), or on one that starts mid-turn and does nothing one way |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
@@ -1177,7 +1185,14 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
-Version 2.2.1, the release before 2.3: 2.2 in less of the FM-1's time ("Changes in 2.2.1"). The speaker's voice
+Version 2.3, not released on its own (its three things came out with 2.4): loop layers that fade like tape, an
+erase head, PICK A BAND ("Changes in 2.3"). With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step until they
+are gone, and REC held brings them up again; FX held and REC down erases the chosen part's notes as the playhead
+passes them, while what you record meanwhile stays; PLAY held and SELECT turned picks any of the eighteen bands by
+name. It passes its checks here (the player's 1,353, the adversarial player's 2,031, the app's 145, the simulator's
+eleven scripts).
+
+Version 2.2.1, the release before 2.4: 2.2 in less of the FM-1's time ("Changes in 2.2.1"). The speaker's voice
 keeps its state in registers and runs in one pass, in a unit of its own built for speed: on a real FM-1 (13 December
 2026) the band's blocks took 186 µs less on average and its worst block 58.5 to 59.6 % of the time a block has, where
 2.2's took 60.9 to 63.3 %. The same sound, to -99 dB.
@@ -1256,6 +1271,44 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.4 (the chip's SSG-EG and its LFO)
+
+The second of the improvements kept for after the contest (14 December 2026): two effects that work inside the
+voices, as the Mega Drive's YM2612 does, in the pool on the FM-1 (twenty-six effects now). No control moves and no
+key's effect changes: they are on SELECT, round the pool, as any effect is. The VIBE FM edition is as released (built
+from this tree it makes the same code and data, section for section).
+
+- **SSG-EG**: the chip's SSG-EG envelopes, which none of the games' sounds FMLOOP takes its Mega Drive patches from
+  switch on, so it is new to every one of them. SHAPE is the chip's eight, in its order (its register's 8 to 15):
+  REPEAT, ONCE, SWAY, ONCE BACK, RISE, SWELL, SWAY UP, RISE CUT. RATE **CHIP** runs it as the chip does (the shapes'
+  rules are Nuked-OPN2's, the cycle-exact model of the YM2612): with it on, an operator's decay and release run four
+  times quicker, and when its level is 48 dB down the shape acts: it begins again with a new attack (REPEAT and RISE
+  also from the operator's own start), turns round (SWAY, SWAY UP), holds at the top until the key is let go (ONCE
+  BACK, SWELL) or is gone (ONCE, RISE CUT); the four rising shapes are the same envelopes turned upside down, and a
+  key let go releases from the level that is heard. So each Mega Drive sound has a pace of its own, quicker on high
+  notes. **2 BARS** to **1/32** run it in time instead: the four that repeat keep to the song's bars and beats, the
+  same on every note (BAR and 2 BARS are the meter's bar, so three beats in 3/4); the four that run once count from
+  the note's start, or from when the effect came on if that was later. WHERE: **LEVEL** (the operators you hear),
+  **TONE** (the operators that bend them: the brightness moves, not the level), **BOTH**. A sound that is not the
+  chip's takes the shape on its level (half as deep for TONE). The drums are left as they are.
+- **BAND LFO**: the chip's one LFO, on every note of the bass, the chords and the lead at once, as the chip has one
+  for all six of its voices. SPEED: its eight, 3.98 to 72.2 Hz (the last two growl). VIBRATO: its eight pitch depths
+  (PMS), 3.4 to 80 cents either way, a sine. TREMOLO: its three level depths (AMS), 1.4, 5.9 or 11.8 dB, a
+  triangle, on the TONE (the bending operators) or the LVL (the ones you hear); a sound that is not the chip's takes
+  it on its level (half as deep for TONE). It is the band's, all at once and on a key; the CHIP LFO knob that
+  thirteen sounds have stays each part's own, and the two add up.
+- **Songs**: a key's SSG-EG or BAND LFO is kept with the song, as any effect is. A version before 2.4 loads such a
+  song with that key's effect as it came.
+- **Their pictures**: SSG-EG dims and lights the stage in its own shape and pace, and BAND LFO sways the whole
+  picture, row by row (and dims it with its tremolo).
+- **Checks**: new checks of the engine, measured: at 80 CENT a note swings 81 cents; at LVL 11.8 its level swings
+  10.1 dB; REPEAT at 1/4 falls 44 dB through each beat (CASINO ORGAN held) and starts each beat as loud as the last;
+  ONCE is silent after its beat while the key is still down; 2 BARS in 3/4, synced a block at a time as the player
+  does, falls 44 dB over its six beats and is back up on the bar line after them; at the chip's pace VANIA HARP held
+  starts again 9 times in two seconds; let go, everything is silent and no voice is left. Both effects at every
+  corner of their values and while their knobs turn, with the others, as every effect is checked. Two new pictures
+  from `view_shot` (40 and 41). Everything else passes as it did.
 
 ## Changes in 2.3 (layers that fade, an erase head, PICK A BAND)
 
