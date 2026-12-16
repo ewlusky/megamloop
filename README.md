@@ -22,9 +22,10 @@ GitHub Actions.
 
 *Built with the VIBE FM SDK.* The sounds are made by the firmware, except six drum kits played from 8-bit samples.
 
-**Try it:** download `fmloop.wasm` from the [newest release](https://github.com/ewlusky/megamloop/releases/latest) and
-open it in the [VIBE FM Playground](https://play.thefirmwarehub.com/) with "Load your own .wasm", or put `fmloop.zip`
-in the VIBE FM plugin. **On one page:** every control and page is in
+**Try it:** [play FMLOOP in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge. The
+link opens the VIBE FM Playground with FMLOOP loaded, and PLAY starts the band. For the VIBE FM plugin, put
+`fmloop.zip` from the [newest release](https://github.com/ewlusky/megamloop/releases/latest) in it; the `fmloop.wasm`
+beside it loads in the Playground too, with "Load your own .wasm". **On one page:** every control and page is in
 [fmloop/vibe/cheatsheet.md](fmloop/vibe/cheatsheet.md).
 
 **LOOPTRON**, FMLOOP's forerunner on the VIBE FM, a loop station that records audio on four tape tracks, still lives
