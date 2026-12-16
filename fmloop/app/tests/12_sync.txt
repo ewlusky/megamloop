@@ -1,0 +1,63 @@
+# SYNC (test build): FMLOOP follows a MIDI clock that comes in, here over USB (from another FM-1 over Bluetooth the
+# same way: fa_sync.h). It starts with the clock's START, takes its tempo and its bar lines, and stops with its STOP;
+# playing on its own it goes on leading when a START comes; PLAY while the clock plays joins it; PLAY again lets it go.
+# 1. A clock that does not play (125 BPM: 20 ms a tick): FMLOOP stays stopped at its own tempo; the clock's is known.
+wait 300
+clock 48 20
+expect run 0
+expect sync_fol 0
+expect sync_bpm 125
+# 2. START, and the ticks: the song starts with it, at its tempo, and keeps to its place (here the ticks land when the
+#    render reads them, up to a block late: on the FM-1 USB's are stamped within 0.05 ms, Bluetooth's by the sender).
+#    The START is read a few milliseconds after the clock's song began: the song starts from its own top all the same,
+#    so the kick on its first beat is played (going straight to the clock's place skipped it), and closes that gap
+#    over the next half second. The clock's tempo is the one it had while stopped: no new tempo is made.
+out
+midi FA 00 00
+clock 8 20
+expect run 2
+expect_out USB 99 24 7F
+expect sync_tops 1
+expect sync_gap_us <20000
+clock 88 20
+expect run 2
+expect sync_fol 1
+expect sync_run 2
+expect tempo 125
+expect sync_new 0
+clock 192 20
+expect sync_err_us <3000
+# 3. STOP: the song stops too; the tempo stays the clock's.
+midi FC 00 00
+clock 24 20
+expect run 0
+expect sync_fol 0
+expect tempo 125
+# 4. PLAY while the clock does not play: FMLOOP plays on its own and leads; a START then does not take it.
+tap PLAY
+clock 24 20
+expect run 2
+expect sync_fol 0
+midi FA 00 00
+clock 48 20
+expect run 2
+expect sync_fol 0
+tap PLAY
+clock 24 20
+expect run 0
+# 5. The clock plays (from that START): PLAY joins it.
+tap PLAY
+clock 48 20
+expect run 2
+expect sync_fol 1
+expect sync_joins 1
+# 6. PLAY again: this one alone stops; the clock plays on.
+tap PLAY
+clock 24 20
+expect run 0
+expect sync_fol 0
+expect sync_run 2
+# 7. The clock goes: a second later there is none.
+wait 1300
+expect sync_bpm 0
+expect sync_run 0

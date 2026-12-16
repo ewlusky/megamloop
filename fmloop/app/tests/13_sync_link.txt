@@ -1,0 +1,127 @@
+# SYNC (test build) over a Bluetooth link: whenever FMLOOP does not follow, it sends its clock on the link (stopped:
+# the ticks at its tempo, so the other knows it; playing: START, the ticks, STOP); while it follows a clock from the
+# link, nothing goes back. Between two FM-1s the one with the lower ID connects to the other (fa_sync.h); here the
+# script links a central to this one.
+# 1. No link: nothing goes out on it.
+wait 1500
+expect sync_link 0
+expect sync_sent 0
+# 2. Linked, stopped: its tempo's ticks, 24 a beat (120 BPM: 48 a second).
+ble connect
+wait 1000
+expect sync_link 2
+expect sync_sent >40
+wait 1000
+expect sync_sent <56
+# 3. PLAY: START from the top, then the ticks on the song's grid; PLAY again: STOP.
+out
+tap PLAY
+wait 1000
+expect run 2
+expect_out BLE FA 00 00
+expect sync_sent >40
+tap PLAY
+wait 200
+expect run 0
+expect_out BLE FC 00 00
+# 4. The other one leads over the link (125 BPM, 20 ms a tick): its START starts the song at its tempo, and while
+#    following nothing goes back. A Bluetooth tick's stamp is late by the link's least delay (7.66 ms between two
+#    FM-1s, fa_sync.h), which is taken off: the leader is that much further into its song than the stamps say
+#    (test/app_test.c measures it against the same clock over USB). The song starts from its own top (the kick on the
+#    first beat is played) and closes the gap.
+#    Stopped, the other one's ticks give its tempo (as this one's did in 2), so the song can start with its START.
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect run 0
+expect sync_bpm >120
+expect sync_bpm <130
+out
+midi BLE FA 00 00
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect run 2
+expect_out USB 99 24 7F
+expect sync_tops 1
+expect sync_gap_us >7660
+expect sync_gap_us <25000
+expect sync_new 0
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect sync_fol 1
+expect run 2
+expect tempo 125
+expect sync_sent >-1
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+midi BLE F8 00 00
+wait 18
+expect sync_sent 0
+expect_no_out BLE FA 00 00
+# 5. Its STOP: the song stops, and FMLOOP leads again at that tempo (125 BPM: 50 ticks a second).
+midi BLE FC 00 00
+wait 300
+expect run 0
+expect sync_fol 0
+wait 1000
+expect sync_sent >40
+# 6. The link ends: nothing more goes out.
+ble disconnect
+wait 100
+expect sync_link 0
+expect sync_sent >-1
+wait 500
+expect sync_sent 0

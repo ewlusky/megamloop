@@ -1,6 +1,6 @@
 /* Runs one of app/tests' scripts (written for fm1-base's host simulator) against the stand-in platform of
  * test/stub, so a script can be tried, and its pictures looked at, without fm1-base: script_run SCRIPT OUTDIR.
- * It knows the commands those scripts use: wait, tap, press, release, key, tapkey, turn, midi, master, expect (the
+ * It knows the commands those scripts use: wait, tap, press, release, key, tapkey, turn, midi, clock, ble (connect, disconnect), master, expect (the
  * app's own names, peak_db_min, peak_db_max, midi_out, clocks_out), peakreset, shot (written as .ppm), wav, wavstop,
  * leds, reboot, MIDI out's out, expect_out and expect_no_out, and the screen reader's listen, where, said, unsaid.
  * The real run is fm1-base's simulator on GitHub; this one is for writing the scripts. SPDX-License-Identifier: MIT */
@@ -139,8 +139,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "midi")) {         /* midi [PORT] ss dd dd (hex), as fm1-base's simulator takes it */
             char *w[3] = { a, b, c }, *t;
             unsigned v[3] = { 0, 0, 0 };
-            int o = (a[0] >= 'G' && a[0] <= 'Z') ? 1 : 0, j;   /* (USB, BLE, TRS: a port's name first) */
+            int o = !strcmp(a, "USB") || !strcmp(a, "BLE") || !strcmp(a, "BLE-DEV") || !strcmp(a, "TRS"), j;   /* (a port's
+                                                      name first) */
             int port = !o || !strcmp(a, "USB") ? PORT_USB : !strcmp(a, "TRS") ? PORT_TRS : PORT_BLE;
+            uint32_t cable = o && !strcmp(a, "BLE-DEV") ? 0x10u : 0u;   /* (the device this FM-1 connected to: cable 1) */
             if (o) {
                 char d[64] = {0};
                 sscanf(line, "%*s %*s %*s %*s %63s", d);
@@ -150,24 +152,48 @@ int main(int argc, char **argv)
                 v[j] = (unsigned)strtoul(w[j], &t, 16);
             if (st_midi_n < 32) {
                 st_midi_port[st_midi_n] = port;
-                st_midi[st_midi_n++] = (v[0] >> 4) | v[0] << 8 | (v[1] & 0x7Fu) << 16 | (v[2] & 0x7Fu) << 24;
+                st_midi_t[st_midi_n] = st_ms * 24000u;
+                st_midi[st_midi_n++] = cable | (v[0] >> 4) | v[0] << 8 | (v[1] & 0x7Fu) << 16 | (v[2] & 0x7Fu) << 24;
             }
             run(2);
+        } else if (!strcmp(cmd, "ble")) {          /* (SYNC) ble connect: a central linked and listening; ble disconnect */
+            if (!strcmp(a, "connect"))
+                st_ble_conn = 1;
+            else if (!strcmp(a, "disconnect"))
+                st_ble_conn = 0;
+            else {
+                printf("line %d: ble %s?\n", lineno, a);
+                return 2;
+            }
+            run(2);
+        } else if (!strcmp(cmd, "clock")) {        /* clock N [MS]: N MIDI clocks (F8) over USB, MS apart (default 21),
+                                                      as fm1-base's simulator takes it */
+            int n = atoi(a), ms = b[0] ? atoi(b) : 21, j;
+            for (j = 0; j < n; j++) {
+                if (st_midi_n < 32) {
+                    st_midi_port[st_midi_n] = PORT_USB;
+                    st_midi_t[st_midi_n] = st_ms * 24000u;
+                    st_midi[st_midi_n++] = 0x0Fu | 0xF8u << 8;
+                }
+                run((uint32_t)ms);
+            }
         } else if (!strcmp(cmd, "out")) {          /* the MIDI sent since the last "out", the clock's not shown; then
                                                       forgotten */
             for (i = 0; i < st_mout_n; i++)
                 if ((st_mout[i] >> 8 & 0xFFu) != 0xF8u)
-                    printf("  out %02X %02X %02X\n", st_mout[i] >> 8 & 0xFFu, st_mout[i] >> 16 & 0xFFu, st_mout[i] >> 24);
+                    printf("  out %02X %02X %02X%s%s\n", st_mout[i] >> 8 & 0xFFu, st_mout[i] >> 16 & 0xFFu, st_mout[i] >> 24,
+                           st_mout_to[i] & TO_BLE_HOST ? " -> BLE" : "", st_mout_to[i] & TO_BLE_DEV ? " -> BLE-DEV" : "");
             st_mout_n = 0;
         } else if (!strcmp(cmd, "expect_out") || !strcmp(cmd, "expect_no_out")) {   /* PORT ss dd dd: sent since the
-                                                      last "out" (USB: the only port out here), or not */
+                                                      last "out" to USB, BLE or BLE-DEV, or not */
             char d[64] = {0};
             uint32_t want, sent = 0;
             int j, no = cmd[7] == 'n';
             sscanf(line, "%*s %*s %*s %*s %63s", d);
             want = (uint32_t)strtoul(b, 0, 16) << 8 | (uint32_t)strtoul(c, 0, 16) << 16 | (uint32_t)strtoul(d, 0, 16) << 24;
-            for (j = 0; j < st_mout_n && strcmp(a, "USB") == 0; j++)
-                if (((st_mout[j] ^ want) & 0xFFFFFF00u) == 0)
+            uint32_t to = !strcmp(a, "USB") ? TO_USB : !strcmp(a, "BLE") ? TO_BLE_HOST : !strcmp(a, "BLE-DEV") ? TO_BLE_DEV : 0u;
+            for (j = 0; j < st_mout_n; j++)
+                if (((st_mout[j] ^ want) & 0xFFFFFF00u) == 0 && (st_mout_to[j] & to))
                     sent = 1;
             if ((int)sent == no) {
                 printf("FAIL line %d: %s %s %s %s %s: %s\n", lineno, cmd, a, b, c, d, sent ? "sent" : "not sent");

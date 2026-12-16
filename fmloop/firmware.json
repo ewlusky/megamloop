@@ -14,7 +14,7 @@
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
-    "features": ["usb-audio-in", "second-core", "screen-reader", "companion"]
+    "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-audio-in", "second-core", "screen-reader", "companion"]
   },
-  "credits": "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita (MPL-2.0)."
+  "credits": "Built on fm1-base by Charles Vestal and felucca-bsp by Leo Kuroshita (MPL-2.0), with Henri David's Bluetooth stack."
 }

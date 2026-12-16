@@ -17,13 +17,41 @@ static void ok(int cond, const char *what, long got, long want)
         printf("  FAIL %s: got %ld, wanted %ld\n", what, got, want);
     }
 }
-static char bn_lines[8][64];             /* the bench's lines, as the development readout would send them */
+/* (SYNC) a clock message from a port (BLE-DEV's on cable 1), landing now */
+static void sy_midi(int port, int cable, uint32_t st)
+{
+    st_midi_port[st_midi_n] = port;
+    st_midi[st_midi_n] = 0x0Fu | (uint32_t)cable << 4 | st << 8;
+    st_midi_t[st_midi_n] = st_ms * 24000u;
+    st_midi_n++;
+}
+/* a clock at 125 BPM from there, stopped for a beat, then its START: how far into its song it was taken to be when
+ * this song began from its top, microseconds (0: it did not begin so); then its STOP, and the clock gone */
+static uint32_t sy_gap(int port, int cable)
+{
+    uint32_t tops = fa_sy.tops, gap;
+    int i;
+    for (i = 0; i < 24; i++) {
+        sy_midi(port, cable, 0xF8u);
+        run(20);
+    }
+    sy_midi(port, cable, 0xFAu);
+    for (i = 0; i < 48; i++) {
+        sy_midi(port, cable, 0xF8u);
+        run(20);
+    }
+    gap = fa_sy.tops == tops + 1u && FL.run == 2 && fa_fol ? fa_sy.gap_us : 0u;
+    sy_midi(port, cable, 0xFCu);
+    run(1500);
+    return gap;
+}
+static char bn_lines[16][64];            /* the bench's lines, as the development readout would send them */
 static int bn_n, bn_long;
 static void bn_line(const char *t)
 {
     if (strlen(t) > 40u)
         bn_long++;
-    if (bn_n < 8)
+    if (bn_n < 16)
         snprintf(bn_lines[bn_n++], sizeof bn_lines[0], "%s", t);
 }
 static void restart(void)
@@ -265,10 +293,12 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
-    ok(bn_n == 6 && !bn_long, "six lines, none over 40 characters", bn_n, 6);
+    ok(bn_n == 11 && !bn_long, "eleven lines (six, and SYNC's five), none over 40 characters", bn_n, 11);
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
-    ok(!strcmp(bn_lines[2], "gap us min 1400 max 1400"), "from block to block", 0, 0);
+    ok(!strcmp(bn_lines[2], "gap us min 5000 max 6000"), "from block to block (whole milliseconds here)", 0, 0);
+    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0"),
+       "SYNC's lines", 0, 0);
     ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
     ok(!strcmp(bn_lines[4], "cores 2 cap 19 off 0 bad 0 stack 1024"), "the second core", 0, 0);
     ok(strstr(bn_lines[5], "song saves ") == bn_lines[5] && strstr(bn_lines[5], " run 0 lat 14") != 0, "the song's writes", 0, 0);
@@ -784,6 +814,55 @@ int main(void)
            "and read back", fi.size, na);
         ok(FL.msg == FL_MSG_FROMPC && FL.msg_fx == 1, "the screen says so", FL.msg_fx, 1);
         ok(app_file_delete(0) == -1, "nothing deleted", 0, 0);
+    }
+
+    printf("(SYNC) finding the other FM-1 over Bluetooth: the lower ID connects, either after 10 s alone, never a pad\n");
+    st_ble_conn = 0;
+    st_ble_dev = BLE_DEV_OFF;
+    fa_sy.tries = 0;
+    strcpy(st_ble_peer, "Lightpad BLOCK 3F4A");         /* (four hex digits too, but not an FM-1) */
+    run(12000);
+    ok(fa_sy.tries == 0 && fa_link_to == 0, "a Lightpad is never taken for an FM-1", fa_sy.tries, 0);
+    strcpy(st_ble_peer, "FM-1 0FFF");                   /* an FM-1 with a lower ID than this one's 1234 */
+    st_ble_dev = BLE_DEV_OFF;
+    fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
+    run(6000);
+    ok(fa_sy.tries == 0, "a lower ID: this one waits for it to connect", fa_sy.tries, 0);
+    run(10000);
+    ok(fa_sy.tries == 1 && st_ble_dev == BLE_DEV_READY && fa_link_to == TO_BLE_DEV,
+       "after 10 s alone it connects anyway", fa_sy.tries, 1);
+    st_ble_dev = BLE_DEV_OFF;                           /* (the link ends) */
+    strcpy(st_ble_peer, "FM-1 5678");                   /* a higher ID: connected to at once */
+    run(6000);
+    ok(fa_sy.tries == 2 && fa_link_to == TO_BLE_DEV, "a higher ID: this one connects to it", fa_sy.tries, 2);
+    st_ble_conn = 1;                                    /* a computer linked too: the device link still the one used */
+    run(100);
+    ok(fa_link_to == TO_BLE_DEV, "the device link first", (long)fa_link_to, TO_BLE_DEV);
+    st_ble_dev = BLE_DEV_OFF;
+    st_ble_peer[0] = 0;
+    run(100);
+    ok(fa_link_to == TO_BLE_HOST, "then the computer's", (long)fa_link_to, TO_BLE_HOST);
+    st_ble_conn = 0;
+    run(100);
+    ok(fa_link_to == 0, "no link: none", (long)fa_link_to, 0);
+
+    printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
+    {
+        uint32_t gu, gh, gd;
+        if (FL.run)
+            tap(B_PLAY);
+        run(1500);
+        gu = sy_gap(PORT_USB, 0);
+        gh = sy_gap(PORT_BLE, 0);
+        gd = sy_gap(PORT_BLE, 1);
+        ok(gu > 0 && gu < 15000u && !FL.run, "USB: the song starts from its top with the clock's START", gu, 0);
+        /* (the same ticks: the leader is taken to be the lag further in, give or take the block the START was read
+         * in, 2.9 ms, and a song tick, 0.5 ms; with no lag taken off the three would be within a block of each other) */
+        ok(gh > gu && gh - gu + 3500u >= FA_SY_LAG_HOST_US && gh - gu <= FA_SY_LAG_HOST_US + 3500u,
+           "from the FM-1 that connected to this one: the lag further in", (long)gh - (long)gu, FA_SY_LAG_HOST_US);
+        ok(gd > gu && gd - gu + 3500u >= FA_SY_LAG_DEV_US && gd - gu <= FA_SY_LAG_DEV_US + 3500u,
+           "from the FM-1 this one connected to: the same", (long)gd - (long)gu, FA_SY_LAG_DEV_US);
+        ok(fa_ck.jumps == 0, "and no new tempo at any START", fa_ck.jumps, 0);
     }
 
     printf("the screen: %ld frames, %.0f rows sent a frame of 240\n", frames, (double)st_rows / (double)frames);

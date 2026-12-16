@@ -23,7 +23,11 @@ int st_usb_rec;
 uint32_t st_midi[32];
 int st_midi_port[32];
 int st_midi_n;
-uint32_t st_mroom = 64u, st_mlink = 1u, st_mout[4096], st_mout_ms[4096];
+uint32_t st_midi_from, st_midi_t[32], st_midi_t_last;
+uint32_t st_mroom = 64u, st_mlink = 1u, st_mout[4096], st_mout_ms[4096], st_mout_to[4096];
+int st_ble_conn, st_ble_dev, st_dev_id = 0x1234;
+uint32_t st_ble_t;
+char st_ble_peer[24];
 int st_mout_n;
 long st_mout_all, st_mclocks;
 
