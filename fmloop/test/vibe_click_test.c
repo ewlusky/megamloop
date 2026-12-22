@@ -148,8 +148,15 @@ static int own_again(void) { tap(VB_PLAY); run(0.5); return band() && FL.tr[FL_D
 static int big_play(void)                /* the big PLAY, on the screen or the stage */
 {
     int lit, ok;
-    float lo = 9.0f, hi = -1.0f;
-    for (lit = 0; lit < 40; lit++) {     /* PLAY's light, two seconds long */
+    float lo = 9.0f, hi = -1.0f, lo0 = 9.0f, hi0 = -1.0f;
+    for (lit = 0; lit < 70; lit++) {     /* PLAY's light in pictures alone: a browser before the first click has no sound */
+        float v;
+        vibe_wasm_draw();
+        v = ((const lights *)vibe_wasm_leds())->btn_lvl[VB_PLAY];
+        lo0 = v < lo0 ? v : lo0;
+        hi0 = v > hi0 ? v : hi0;
+    }
+    for (lit = 0; lit < 40; lit++) {     /* and two seconds of it with the sound running */
         float v;
         run(0.05);
         v = ((const lights *)vibe_wasm_leds())->btn_lvl[VB_PLAY];
@@ -158,9 +165,9 @@ static int big_play(void)                /* the big PLAY, on the screen or the s
     }
     if (stage) click(360, 130); else click(120, 42);
     run(0.3);
-    ok = band() && hi > 0.9f && lo < 0.4f;
+    ok = band() && hi > 0.9f && lo < 0.4f && hi0 > 0.9f && lo0 < 0.4f;
     if (!ok)
-        printf("     (light %g to %g, run %d)\n", (double)lo, (double)hi, FL.run);
+        printf("     (light %g to %g, with no sound yet %g to %g, run %d)\n", (double)lo, (double)hi, (double)lo0, (double)hi0, FL.run);
     tap(VB_STOP);
     run(0.3);
     if (stage) click(360, 130); else click(120, 42);     /* gone: the sky over a creature is its pad now */

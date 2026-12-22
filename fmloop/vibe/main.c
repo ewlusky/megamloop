@@ -1119,9 +1119,19 @@ static int offer(void)
 {
     return first_play() && !FL.setup && !FL.chord_on && !(FL.msg && FL.now_ms - FL.msg_ms < 1200u);
 }
+static uint32_t br_ms;                   /* the breathing's clock: the sound's own, and while that waits (a browser holds the
+                                            sound back until the first click) the pictures' */
+static void breath_tick(uint32_t ms)     /* once a picture */
+{
+    static uint32_t seen;
+    static int still;
+    still = ms == seen ? still + 1 : 0;
+    br_ms += still > 6 ? 33u : ms - seen;
+    seen = ms;
+}
 static float breath(void)                /* 0 to 1 and back, in 1.6 seconds */
 {
-    uint32_t t = FL.now_ms % 1600u;
+    uint32_t t = br_ms % 1600u;
     return (float)(t < 800u ? t : 1600u - t) * (1.0f / 800.0f);
 }
 
@@ -1958,6 +1968,7 @@ void vibe_on_draw(uint16_t *fb)
     }
     if (FL.run)
         played = 1;
+    breath_tick(ms);
     params_out();
     if (fl_seq_intensity() != inten_seen) {     /* INTENSITY moved (a knob, the pedal, the stage, the DAW): shown */
         inten_seen = fl_seq_intensity();
