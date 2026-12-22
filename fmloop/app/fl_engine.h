@@ -133,3 +133,7 @@ int fl_eng_voice_cap_now(void);
 /* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the
  * loudest of the last block, let go over a few (the app writes the flash only when it has been under 0.001) */
 float fl_eng_loud(void);
+#ifndef FL_VIBE
+int fl_eng_limit(void);                 /* (FM-1 2.5) the lowest the master's limiter has turned the music since last
+                                           asked, in thousandths (1000: not at all) */
+#endif
