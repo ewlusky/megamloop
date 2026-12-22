@@ -6,14 +6,16 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.4: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two new effects (listed at the
-end, "Changes in 2.4").** Put one on an effect key with SELECT, as any effect. SSG-EG runs the YM2612's eight
-envelope shapes, that repeat, sway, rise and hold, inside every note of the bass, the chords and the lead: at each
-sound's own pace, as the chip runs them, or in time with the song, from two bars to a thirty-second. BAND LFO is the
-chip's one LFO on all of them at once: its eight speeds, its vibrato and its tremolo depths. No control has moved.
-Everything of 2.3 is here as it was: loop layers that fade like tape (FADE, on the setup page), an erase head (FX
-held, REC down) and PICK A BAND (PLAY held, SELECT turned), with 2.2's new band on PLAY held, MIDI out over USB, a
-voice for the FM-1's own speaker, the song and the arps as files on the computer. Built on fm1-base a62027d.
+**Status: version 2.5: a new room, a master that no longer lets the kick bend the band, and every sound, kit and
+drum set to its level again (listed at the end, "Changes in 2.5").** The room is eight delay lines where there were
+four: it answers every key alike, where the old one rang on a handful of notes. The music now ends in a limiter that
+looks ahead, with the bass and the drums each saturated on their own, so a loud kick turns a held chord down for a
+moment and no longer distorts it. Measured through both, the chord and lead sounds are within 0.1 dB of each other
+over the twelve keys, the thirteen kits within 0.3 LU, and twelve drums that had been set too quiet (the tabla's
+GONG by 8 dB) are where they were meant to be. No control has moved. Everything of 2.4 is here as it was: the Mega
+Drive chip's SSG-EG envelopes and its LFO as two effects, with 2.3's loop layers that fade like tape, erase head and
+PICK A BAND, and 2.2's new band on PLAY held, MIDI out over USB, a voice for the FM-1's own speaker, the song and the
+arps as files on the computer. Built on fm1-base a62027d.
 
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
@@ -1024,7 +1026,10 @@ the space it came from. PRESETS leaves the sends as they are. **HOME held two se
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
 after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
-How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
+How it is made: on the FM-1 from 2.5 the room is eight delay lines, 30 to 58 ms long, that feed each other through
+a Householder matrix (each takes the others' sum, less its own share), behind two all-passes; it runs at half the
+rate and keeps its lines as 16-bit numbers scaled chunk by chunk, so it takes less memory than the four lines it
+replaces and its quietest tail is not cut short. (The VIBE FM edition keeps the room of four lines.) SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
 Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
 times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
 so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the
@@ -1126,7 +1131,8 @@ FMLOOP keeps its own measurements, and gives them to a computer that asks over U
 come last:
 
 ```
-fmloop 1.3 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
+fmloop 2.5 load 28 peak 31 lim 912       the load in percent of a block's time, now and the most since the last readout;
+                                         (2.5) the lowest the master's limiter went since then, in thousandths (1000: idle)
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
@@ -1184,6 +1190,11 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 ## Versions in brief
 
 Newest first; the sections after this one list each version's changes in full.
+
+Version 2.4, the release before 2.5: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two effects in the
+FM-1's pool ("Changes in 2.4"). SSG-EG runs the YM2612's eight envelope shapes inside every note of the bass, the
+chords and the lead, at each sound's own pace or in time with the song; BAND LFO is the chip's one LFO on all of
+them at once. On a real FM-1 (16 December 2026) it passed a silent check of nineteen points with no late block.
 
 Version 2.3, not released on its own (its three things came out with 2.4): loop layers that fade like tape, an
 erase head, PICK A BAND ("Changes in 2.3"). With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step until they
@@ -1271,6 +1282,53 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.5 (a new room, a master that keeps the kick off the band, levels set again)
+
+The third of the improvements kept for after the contest (22 December 2026). All of it is in the FM-1 edition's
+sound; no control moves, no song changes, and the VIBE FM edition is as released (built from this tree it makes the
+same code and data, byte for byte).
+
+- **The room**: FINGERPAINT's, eight delay lines through a Householder matrix where FMLOOP had four. The old room
+  rang on a few notes (A, C sharp, E, G sharp and C stood 8 to 12 dB over the rest), so how much room a band had
+  depended on its key: its share of the music swung 5 dB from one key to the next. The new one's swings 1.6 dB. It
+  is as loud as the old one where that can be said: its share of a whole band (chords, lead, bass and drums through
+  four chords) is the old room's within 0.1 dB as the mean of the twelve keys, and its answer to a click or to noise
+  within 0.6 dB in every octave from 125 Hz to 4 kHz, at every SIZE and TONE. Its tails are as long (0.9, 1.3 and
+  3.3 s to 30 dB down at SIZE 0, 5 and 10). It runs at half the rate on 16-bit lines scaled chunk by chunk: less
+  memory than before, and a quiet tail keeps all its length. SHIMMER, WASH and the eight spaces are as they were.
+- **The master**: until 2.4 the whole music went through one soft limit, so each kick bent the bass and the chord
+  under it. Now the bass and the drums are each saturated on their own, the chords and the lead are left clean, and
+  the sum ends in a limiter that sees 0.7 ms ahead: it turns the music down just before a peak and lets it back up
+  over 80 ms, with no clipping at all. Measured with a bass note and a chord held and a kick every half second, in
+  the tenth of a second after each kick: what the kick adds that is not the kick or the notes fell from 3.8 to
+  5.2 % of the held notes to 0.1 to 0.8 % (2.1 % under the loudest sampled kick); the price is that the notes dip
+  0.4 to 2.8 dB for that moment, as a pumping compressor would have them. The eighteen bands at full INTENSITY are
+  0.3 LU quieter than 2.4 (-11.1 LUFS for -10.9); the limiter takes at most 4 dB off the loudest of them and nothing
+  off two. Sound reaches the output 0.7 ms later than before (a key to its sound: 12.7 to 14.6 ms in the player's
+  model, for 12.0 to 13.9).
+- **The sounds' levels**: each chord and lead sound had been set to its part's loudness by one chord, A minor, or
+  one note, A: the very notes the old room rang on. A sound with much room in it read louder than it is anywhere
+  else, and a dry one a little quieter. Each is now set by the mean of the twelve keys, through the new room, and
+  the nineteen chord sounds and twenty-five leads are within 0.1 dB of their part's level (they were up to 1.5 dB
+  out: STRINGS, SPARK PAD, PULSE PAD and GLASS come up 0.9 to 1.5 dB, PLUCKS down 1.0).
+- **The kits**: matched again through the new room and the drums' own saturation: all thirteen within 0.3 LU of
+  CHIP KIT (DUST KIT had drifted 1.3 LU over).
+- **Twelve drums at the level they were meant to have**: the check that sets a drum's level played a kit's sixteen
+  drums one after another, and read each with the last one still ringing under it. Heard alone, twelve were out by
+  more than the check allows. The tabla's GONG, after its long TUN, was 8 dB too quiet; the cowbells of CHIP, SYNTH
+  and SEGA KIT and METAL KIT's BELL and SWEEP 3 to 4 dB; the tabla's SHAKER, GE BEND and CHIME 2 to 3 dB; CHIP
+  KIT's RIM and SEGA KIT's ZAP 2 dB; and SYNTH KIT's RISER was 1.6 dB too loud. Each is at its place now, and the
+  check plays every drum alone.
+- **BLEND** (the lead): its pulse is a fifth narrower, so the BLEND knob has further to go from the triangle (3.6 dB
+  end to end, where it did 3.0, the least that is heard). As made, nine parts triangle, it sounds as it did.
+- **The readout** (a computer asking over USB) ends its first line with `lim`, the lowest the limiter went since it
+  was last asked, in thousandths.
+- **Checks**: the sound's checks measure what they name. A sound's level is also read as the mean of the twelve
+  keys; the lead's vibrato and slides are read without the echo and the room (a room turns a vibrato into a swing of
+  level, and its tail pulls at the count of a note's pitch); each drum is played alone; and FAT, which pulls a Mega
+  Drive sound's four operators a few cents apart, is held to the floor of the jobs that move pitch (2 dB), as DETUNE
+  is: it had read over 3 dB on the plucked sounds only while the old room rang on the test's own chords.
 
 ## Changes in 2.4 (the chip's SSG-EG and its LFO)
 

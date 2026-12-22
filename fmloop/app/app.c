@@ -1162,6 +1162,8 @@ void app_log(void (*line)(const char *t))
     fa_ti(&t, (int)plat_cpu_pct());
     fa_ts(&t, " peak ");
     fa_ti(&t, (int)pmax);
+    fa_ts(&t, " lim ");                              /* (2.5) the lowest the master's limiter went, in thousandths */
+    fa_ti(&t, fl_eng_limit());
     line(t.t);
     t.n = 0;
     fa_ts(&t, "block us avg ");                      /* (a 32nd of a tick is 4/3 of a microsecond) */
