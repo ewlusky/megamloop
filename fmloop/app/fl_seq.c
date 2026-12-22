@@ -3627,6 +3627,10 @@ static void space_turn(int e, int d)    /* SPACE: SELECT the row of four, the kn
 {
     if (e == FL_E_SELECT)
         FL.space_row = (uint8_t)clampi(FL.space_row + d, 0, FL_NSPV / 4 - 1);
+#ifdef FL_VIBE
+    else if (e == FL_E_PRESET && d <= -FL_NSPPRE)    /* (a click on the last one, on the screen: the first) */
+        space_set(0);
+#endif
     else if (e == FL_E_PRESET)           /* (from OWN, the first click either way: the preset it was made from) */
         space_set(FL.space_pre >= FL_NSPPRE ? sp_base : clampi(FL.space_pre + (d > 0 ? 1 : -1), 0, FL_NSPPRE - 1));
     else if (e >= FL_E_K1) {

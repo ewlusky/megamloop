@@ -12,16 +12,18 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
 (DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
 
-**Status: version 2.9.3.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
+**Status: version 2.9.4.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
-**New in 2.9.3:** push an encoder (on the web player: click the knob) and its value goes back to how the sound was
-made; push it again and yours is back. **New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line
-(eighteen of them); REC held brings the band before back. What changed in every version is in
-[Version history](#version-history) at the end.
+**New in 2.9.4:** what you see answers a click: a big PLAY THE BAND on the first screen, the picture's tempo, key,
+progression, sounds and values, and the sections beside the pads on the stage; and whoever comes back to a song nobody
+has played gets the band again. **New in 2.9.3:** push an encoder (on the web player: click the knob) and its value
+goes back to how the sound was made; push it again and yours is back. **New in 2.9.0:** hold PLAY and a whole new band
+comes in at the next bar line (eighteen of them); REC held brings the band before back. What changed in every version
+is in [Version history](#version-history) at the end.
 
 **On one page:** every control and page is in [cheatsheet.md](cheatsheet.md).
 
@@ -58,8 +60,8 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | Sixteen pads | pads 1 to 4 choose the four parts (again: mute); pads 5 to 16 throw effects at the whole band, several at once, lit while held and when locked |
 | Seven encoders: 1 to 4, A, B and DATA | the sound's four values, the part, its sound and the chord progression; SHIFT + B is INTENSITY |
 | The audio input (IN 1) | the TAPE: a fifth part that loops a guitar or a voice in whole bars, through the band's echo, room and effects |
-| The 480 × 320 touch screen | FMLOOP's own picture beside the VIBE's: the creatures, the loop lanes, the chords to come; tap a creature to choose it, drag a value |
-| The stage (Playground, plugin) | the picture three times as large, the transport, the TAPE, the pads, INTENSITY's eight steps and two octaves of keys |
+| The 480 × 320 touch screen | FMLOOP's own picture beside the VIBE's: the creatures, the loop lanes, the chords to come; all of it answers a tap or a drag |
+| The stage (Playground, plugin) | the picture three times as large, the transport, the TAPE, the pads, the sections, INTENSITY's eight steps and two octaves of keys |
 | A pedal | switch: REC (tap to loop, hold to take back); expression: INTENSITY |
 | MIDI in | notes play the chosen part |
 | MIDI out | the band as it is heard: drums on channel 10, bass on 2, chords on 3, the lead on 4; the clock, START and STOP |
@@ -113,8 +115,8 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **MIDI out** | the band as it is heard: drums on channel 10 (General MIDI notes), bass on 2, chords on 3, the lead on 4; the clock, START and STOP while FMLOOP keeps the time |
 | **CV OUT** · **GATE OUT** | the bass on a modular (or the lead, or the kicks: the `cv_out` parameter): 1 V an octave, 0 V at C1; the gate is up while a note is held |
 | **CLK IN** | a modular's clock (sixteenths) or taps (quarter notes) lead the tempo; PLAY then starts on the next pulse, STOP before it lets go |
-| **Touch** | tap a pad tile or a creature to choose it (hold for effects); drag a value up or down |
-| **Stage** | the picture three times as large; PLAY, REC and STOP; the TAPE (K3); the sixteen pads; INTENSITY's eight steps under them (tap one, or drag along them); two octaves of keys to play (slide along them); the computer's keys written under them |
+| **Touch** (or a click on the screen) | the picture: the play mark is PLAY, the tempo follows a drag, the letter is the next section, the key opens SETUP (again: DICE, SPACE, back), the progression and the sound's name are the next one (a drag: either way), the style's name the next style, a creature its part's pad, a lane its part; on a page, a row and its value. The four values follow a drag, right or up for more. The pads' tiles, the small keys, the TAPE's box (K3) and the captions over F1 to F6 are what they show |
+| **Stage** | the picture three times as large, answering as on the screen; PLAY, REC and STOP; the TAPE (K3); the sixteen pads, with A, B, C and FILL beside them; INTENSITY's eight steps under them (tap one, or drag along them); two octaves of keys to play (slide along them); the computer's keys written under them |
 
 ## INTENSITY
 
@@ -305,6 +307,16 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.9.4: what you see answers a click.** Until something has played, a big **PLAY THE BAND** stands on the
+screen and on the stage, and PLAY's light breathes, also before the first click, when a browser still holds the sound
+back. A double click on it is one: for 0.6 s the first PLAY counts once (the second press stopped the band again). The
+picture works what it shows, on the screen and on the stage: PLAY, the tempo, the next section, the setup pages and
+their rows, the progression, the parts, the sounds, the styles and the four values. The stage has A, B, C and FILL
+beside the pads. Mended: FMLOOP keeps the song by itself, also one nobody had touched, and whoever came back to it (or
+changed to another Vibe and back) got the metronome alone on the first PLAY; now it is the band, as on a first open,
+and a song you have emptied yourself (RETURN held) stays empty. A click on a row of the setup page no longer puts a
+part to sleep behind it. BASSLINE fits its step on the stage. What FMLOOP plays is 2.9.0's, sample for sample.
 
 **New in 2.9.3: a push on encoders 1 to 4** puts the value back to how it was made, and a second push brings yours
 again. The web player sends a push for a click on a knob since December 2026, the iPad page for a tap, and the VIBE's
