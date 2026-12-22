@@ -9,9 +9,10 @@ expect sync_fol 0
 expect sync_bpm 125
 # 2. START, and the ticks: the song starts with it, at its tempo, and keeps to its place (here the ticks land when the
 #    render reads them, up to a block late: on the FM-1 USB's are stamped within 0.05 ms, Bluetooth's by the sender).
-#    The START is read a few milliseconds after the clock's song began: the song starts from its own top all the same,
-#    so the kick on its first beat is played (going straight to the clock's place skipped it), and closes that gap
-#    over the next half second. The clock's tempo is the one it had while stopped: no new tempo is made.
+#    The START is read a few milliseconds after the clock's song began: what stands between the song's top and the
+#    clock's place is played at once, so the kick on its first beat is heard (going straight to the clock's place
+#    skipped it), and the song goes on from the clock's place. The clock's tempo is the one it had while stopped: no
+#    new tempo is made.
 out
 midi FA 00 00
 clock 8 20

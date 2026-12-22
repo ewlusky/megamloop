@@ -1451,6 +1451,92 @@ static void t_follow(void)
     ok(FL.tempo == 120, "the host gives no tempo any more: its own again", FL.tempo, 120);
     run_ms(40);
 }
+/* (FM-1 SYNC) another FM-1 leads and its START came a little late: the first beat is played, and what follows is in
+ * its place at once. late_ms: how far in the leader is when the song starts here; top_ms: fl_seq_follow_top's span;
+ * loop: the kick is a loop's (recorded), not the band's beat. Returns the kicks heard in the first beat; *first: the
+ * place the first was asked at, *next: the second's, *gap0 and *worst: the song against the host's place, ticks;
+ * at[0], at[1]: where the first two kicks stand (the band's on the beats, a loop's where they were played: the first,
+ * whose key started the clock, a little after the top) */
+static int t_top_start(double bpm, double late_ms, double top_ms, int loop, int32_t *first, int32_t *next,
+                       int32_t *gap0, int32_t *worst, int32_t at[2])
+{
+    double end;
+    int32_t e;
+    int n;
+    fresh();
+    FL.countin = 0;
+    if (loop) {
+        tap(FL_B_SEL);
+        tap(FL_B_REC);
+        key_at(0, K_F3, 200);
+        key_at(960, K_F3, 200);
+        tap_at(FL_BAR - 100, FL_B_REC);
+        run_to(FL_BAR + 300);
+        tap(FL_B_PLAY);
+    } else
+        style_to(FL_DRUMS, "FOUR FLOOR");
+    run_ms(40);
+    ok(FL.run == 0, "(stopped before the host starts)", FL.run, 0);
+    at[0] = loop ? (int32_t)FL.tr[FL_DRUMS].ev[0].at : 0;
+    at[1] = loop ? (int32_t)FL.tr[FL_DRUMS].ev[1].at : 960;
+    ok(!loop || (FL.tr[FL_DRUMS].n == 2 && at[0] < 60 && at[1] > 900), "(the loop: two kicks, a beat apart)", at[1], 960);
+    host_bpm = bpm;
+    host_rate = 1.0;
+    host_q0 = late_ms * bpm / 60000.0;
+    host_w0 = world;
+    nhd = 0;
+    if (top_ms > 0.0)
+        fl_seq_follow_top((int32_t)(top_ms * bpm * 960.0 / 60000.0));
+    host_block(1, (float)bpm);
+    *gap0 = host_gap();
+    *worst = 0;
+    end = world + 1.2 * 60.0 / bpm * FL_SR;
+    while (world < end) {
+        host_block(1, (float)bpm);
+        e = host_gap();
+        *worst = e > *worst ? e : -e > *worst ? -e : *worst;
+    }
+    *first = heard(1, 0, 0, 0)->tick;
+    *next = heard(1, 0, 0, 1)->tick;
+    n = count_heard(1, 0, 0, 900);
+    host_block(0, (float)bpm);
+    host_block(0, 0.0f);
+    run_ms(40);
+    return n;
+}
+static void t_follow_top(void)
+{
+    static const double bpms[4] = {60.0, 120.0, 174.0, 240.0}, lates[4] = {3.0, 12.3, 30.0, 45.0};
+    int32_t first, next, g0, worst, at[2];
+    int i, k, n;
+    printf("another FM-1 leads, its START a little late: the first beat is played, the rest in its place\n");
+    fl_eng_heard = hear_note;
+    n = t_top_start(120.0, 12.3, 0.0, 0, &first, &next, &g0, &worst, at);
+    ok(n == 0, "straight to the host's place: the first kick is not played", n, 0);
+    near("(the next one is, on its beat)", first, 960, TOL);
+    near("(and the song is at the host's place, ticks)", g0, 0, 4);
+    for (i = 0; i < 4; i++)
+        for (k = 0; k < 4; k++) {
+            int32_t span = (int32_t)(lates[k] * bpms[i] * 960.0 / 60000.0);
+            n = t_top_start(bpms[i], lates[k], 50.0, k & 1, &first, &next, &g0, &worst, at);
+            ok(n == 1, "from the top: the first kick is played, once", n, 1);
+            if (at[0] < span)
+                near("behind the host's place: asked for at the top, with the first block", first, 0, 0);
+            else
+                near("ahead of the host's place: played in its place", first, at[0], TOL);
+            near("the second kick on its beat", next, at[1], TOL);
+            near("at the host's place with the first block, ticks", g0, 0, 4);
+            near("and it stays there, worst gap in ticks", worst, 0, 4);
+        }
+    n = t_top_start(120.0, 80.0, 50.0, 0, &first, &next, &g0, &worst, at);
+    ok(n == 0, "a START further behind than the span: straight to the place", n, 0);
+    near("(at the host's place, ticks)", g0, 0, 4);
+    n = t_top_start(120.0, 12.3, 50.0, 0, &first, &next, &g0, &worst, at);
+    ok(n == 1, "(from the top once more)", n, 1);
+    n = t_top_start(120.0, 12.3, 0.0, 0, &first, &next, &g0, &worst, at);
+    ok(n == 0, "the span is asked for each start: the next goes straight again", n, 0);
+    fl_eng_heard = 0;
+}
 static void t_chain(void)
 {
     static uint8_t song[FL_SONG_MAX];
@@ -3784,6 +3870,7 @@ int main(void)
     t_daw_params();
     t_chain_len();                       /* (last: its minute and a half moves the others' timing against the blocks) */
     t_follow();                          /* (after it, for the same reason) */
+    t_follow_top();
     if (fails)
         printf("player: %d of %d checks FAILED\n", fails, checks);
     else

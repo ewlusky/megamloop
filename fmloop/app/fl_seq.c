@@ -3308,6 +3308,15 @@ static void transport(int32_t heard)
  * (-1: it gives no place, only play and tempo); bar: the host's bar, in ticks. */
 static uint8_t host_on, host_run;
 static uint16_t own_tempo;
+#ifndef FL_VIBE
+/* (FM-1 SYNC) Another FM-1's START reaches this one some milliseconds after its song began (12 over USB, 20 to 45 over
+ * Bluetooth), so the host is that far into its bar when the song starts here. Going straight to its place skips what
+ * stands on the first beat: the kick, the bass, the chord. Asked before fl_seq_follow starts the song: when the host
+ * is at most `ticks` in, what stands between the top and its place is played at once (the first beat is heard, that
+ * much late, and nothing after it is late at all) and the song goes on from the host's place. For that one start. */
+static int32_t host_top;
+void fl_seq_follow_top(int32_t ticks) { host_top = ticks > 0 ? ticks : 0; }
+#endif
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
 {
     float b = bpm;
@@ -3351,6 +3360,15 @@ void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
         if (host_run == 2 || e > FL_PPQ / 4 || e < -FL_PPQ / 4) {   /* just started, or the host jumped: go there */
             if (e < 0)
                 e += per;                /* (always forward: back would play the same notes again) */
+#ifndef FL_VIBE
+            if (host_run == 2 && e <= host_top) {   /* just behind the top (fl_seq_follow_top): that span now, in */
+                int32_t o, d;                       /* spans of a step's size as the clock plays them */
+                for (o = 0; o < e; o += d) {
+                    d = e - o < 3 ? e - o : 3;
+                    play(FL.tick + o, d);
+                }
+            }
+#endif
             FL.tick += e;
             clk_adj = 0;
             host_run = 1;
@@ -3360,6 +3378,9 @@ void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
         }
     } else
         clk_adj = 0;
+#ifndef FL_VIBE
+    host_top = 0;
+#endif
 }
 /* KEEP: what was just played without REC becomes a layer, as if REC had been on */
 static void keep(int32_t heard)

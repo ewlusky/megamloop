@@ -2,9 +2,22 @@
 # the ticks at its tempo, so the other knows it; playing: START, the ticks, STOP); while it follows a clock from the
 # link, nothing goes back. Between two FM-1s the one with the lower ID connects to the other (fa_sync.h); here the
 # script links a central to this one.
-# 1. No link: nothing goes out on it.
+# 1. No link: nothing goes out on it. Alone and stopped, FMLOOP looks for another FM-1 every 5 to 6.5 s (a Bluetooth
+#    scan of 2 s); while its song plays it does not look at all (it is seen, and the other one finds it).
 wait 1500
 expect sync_link 0
+expect sync_sent 0
+wait 12000
+expect sync_looks >1
+tap PLAY
+wait 3000
+expect run 2
+expect sync_looks <2
+wait 12000
+expect sync_looks 0
+tap PLAY
+wait 200
+expect run 0
 expect sync_sent 0
 # 2. Linked, stopped: its tempo's ticks, 24 a beat (120 BPM: 48 a second).
 ble connect
@@ -27,8 +40,8 @@ expect_out BLE FC 00 00
 # 4. The other one leads over the link (125 BPM, 20 ms a tick): its START starts the song at its tempo, and while
 #    following nothing goes back. A Bluetooth tick's stamp is late by the link's least delay (7.66 ms between two
 #    FM-1s, fa_sync.h), which is taken off: the leader is that much further into its song than the stamps say
-#    (test/app_test.c measures it against the same clock over USB). The song starts from its own top (the kick on the
-#    first beat is played) and closes the gap.
+#    (test/app_test.c measures it against the same clock over USB). What stands between the song's top and the
+#    leader's place is played at once (the kick on the first beat is heard), and the song goes on from that place.
 #    Stopped, the other one's ticks give its tempo (as this one's did in 2), so the song can start with its START.
 midi BLE F8 00 00
 wait 18

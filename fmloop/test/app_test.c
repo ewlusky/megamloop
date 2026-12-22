@@ -25,12 +25,27 @@ static void sy_midi(int port, int cable, uint32_t st)
     st_midi_t[st_midi_n] = st_ms * 24000u;
     st_midi_n++;
 }
+#if FA_SY_MEASURE
+static void sy_ask(uint32_t a)           /* a measuring build's ask (fa_sync.h): controller 119 on channel 16 from the
+                                            computer */
+{
+    st_midi_port[st_midi_n] = PORT_USB;
+    st_midi[st_midi_n] = 0x0Bu | 0xBFu << 8 | 119u << 16 | a << 24;
+    st_midi_t[st_midi_n] = st_ms * 24000u;
+    st_midi_n++;
+    run(20);
+}
+#endif
 /* a clock at 125 BPM from there, stopped for a beat, then its START: how far into its song it was taken to be when
  * this song began from its top, microseconds (0: it did not begin so); then its STOP, and the clock gone */
 static uint32_t sy_gap(int port, int cable)
 {
     uint32_t tops = fa_sy.tops, gap;
     int i;
+    /* (begun at the same place in a block each time: a START is taken up with the block it lands in, so the gap would
+     * swing by a block with wherever in one the tests before this happened to leave the time) */
+    while (samples - st_ms * 44.1 >= 44.1)
+        run(1);
     for (i = 0; i < 24; i++) {
         sy_midi(port, cable, 0xF8u);
         run(20);
@@ -293,12 +308,12 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
-    ok(bn_n == 11 && !bn_long, "eleven lines (six, and SYNC's five), none over 40 characters", bn_n, 11);
+    ok(bn_n == 12 && !bn_long, "twelve lines (six, and SYNC's six), none over 40 characters", bn_n, 12);
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
     ok(!strcmp(bn_lines[2], "gap us min 5000 max 6000"), "from block to block (whole milliseconds here)", 0, 0);
-    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0"),
-       "SYNC's lines", 0, 0);
+    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0") &&
+       strstr(bn_lines[11], "sync looks ") == bn_lines[11], "SYNC's lines", 0, 0);
     ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
     ok(!strcmp(bn_lines[4], "cores 2 cap 19 off 0 bad 0 stack 1024"), "the second core", 0, 0);
     ok(strstr(bn_lines[5], "song saves ") == bn_lines[5] && strstr(bn_lines[5], " run 0 lat 14") != 0, "the song's writes", 0, 0);
@@ -825,7 +840,7 @@ int main(void)
     ok(fa_sy.tries == 0 && fa_link_to == 0, "a Lightpad is never taken for an FM-1", fa_sy.tries, 0);
     strcpy(st_ble_peer, "FM-1 0FFF");                   /* an FM-1 with a lower ID than this one's 1234 */
     st_ble_dev = BLE_DEV_OFF;
-    fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
+    fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
     run(6000);
     ok(fa_sy.tries == 0, "a lower ID: this one waits for it to connect", fa_sy.tries, 0);
     run(10000);
@@ -846,6 +861,160 @@ int main(void)
     run(100);
     ok(fa_link_to == 0, "no link: none", (long)fa_link_to, 0);
 
+    printf("(SYNC) it looks for another FM-1 only while its song is stopped, and seldom after two minutes alone\n");
+    {
+        uint32_t was;
+        if (FL.run)
+            tap(B_PLAY);
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;                  /* (as if a link had just ended) */
+        was = fa_sy.scans;
+        run(20000);
+        ok(fa_sy.scans - was >= 3u && fa_sy.scans - was <= 4u, "stopped: a look every 5 to 6.5 s", (long)(fa_sy.scans - was), 3);
+        tap(B_PLAY);
+        run(200);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 2 && fa_sy.scans == was && st_ble_dev == BLE_DEV_OFF, "the song plays: none", (long)(fa_sy.scans - was), 0);
+        strcpy(st_ble_peer, "FM-1 5678");               /* (nor is one that would be connected to found) */
+        run(8000);
+        ok(fa_sy.tries == 2 && fa_link_to == 0, "and no FM-1 is connected to meanwhile", fa_sy.tries, 2);
+        st_ble_peer[0] = 0;
+        tap(B_PLAY);
+        run(8000);
+        ok(FL.run == 0 && fa_sy.scans > was, "stopped again: it looks again", (long)(fa_sy.scans - was), 1);
+        fa_bl_idle = fa_bl_alone = st_ms - 125000u;     /* alone, its song stopped, for two minutes and more */
+        run(8000);                                      /* (a look that had begun ends) */
+        was = fa_sy.scans;
+        run(90000);
+        ok(fa_sy.scans - was == 3u, "after two minutes alone: a look every half minute", (long)(fa_sy.scans - was), 3);
+        tap(B_PLAY);                                    /* its song plays and stops: someone is at it */
+        run(3000);
+        tap(B_PLAY);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 0 && fa_sy.scans - was >= 3u && fa_sy.scans - was <= 4u, "once its song has played: as often as at first again",
+           (long)(fa_sy.scans - was), 3);
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
+    }
+#if FA_SY_MEASURE
+    printf("(SYNC, a measuring build) what the computer asks of the radio, and which ID connects out\n");
+    {
+        uint32_t was;
+        sy_ask(1);                                      /* never looks */
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
+        run(3000);                                      /* (a look that had begun ends) */
+        was = fa_sy.scans;
+        run(15000);
+        ok(fa_sy.scans == was && st_ble_dev == BLE_DEV_OFF, "asked never to look: none, stopped", (long)(fa_sy.scans - was), 0);
+        sy_ask(2);                                      /* looks while the song plays too */
+        tap(B_PLAY);
+        run(200);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 2 && fa_sy.scans - was >= 3u, "asked to look while it plays: it does", (long)(fa_sy.scans - was), 3);
+        tap(B_PLAY);
+        sy_ask(3);                                      /* Bluetooth off */
+        run(200);
+        was = fa_sy.scans;
+        run(12000);
+        ok(st_ble_off == 1 && fa_sy.scans == was && fa_link_to == 0, "asked off: off, nothing looked for", st_ble_off, 1);
+        sy_ask(0);
+        run(8000);
+        ok(st_ble_off == 0 && fa_sy.scans > was, "as released again: on, and it looks", st_ble_off, 0);
+        was = fa_sy.tries;
+        sy_ask(0x11);                                   /* the higher ID connects out: this one is 1234 */
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
+        strcpy(st_ble_peer, "FM-1 5678");
+        run(25000);
+        ok(fa_sy.tries == was && fa_link_to == 0, "the higher ID connects out: to a higher one, never (not after 10 s either)",
+           (long)(fa_sy.tries - was), 0);
+        strcpy(st_ble_peer, "FM-1 0FFF");
+        run(8000);
+        ok(fa_sy.tries == was + 1u && fa_link_to == TO_BLE_DEV, "to a lower one, at once", (long)(fa_sy.tries - was), 1);
+        st_ble_dev = BLE_DEV_OFF;
+        st_ble_peer[0] = 0;
+        sy_ask(0x10);
+        run(100);
+        fa_ms_strict = 0;                               /* (and the released rule for what follows) */
+        ok(fa_ms_flip == 0 && fa_ms_radio == 0 && fa_link_to == 0, "the lower ID again", fa_ms_flip, 0);
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
+    }
+#endif
+
+    printf("(SYNC) a START that came 30 ms late: the clock this FM-1 sends on loses no tick\n");
+    {
+        uint32_t room = st_mroom, tops = fa_sy.tops;
+        int i, fa = -1, with = 0, pos;
+        if (FL.run)
+            tap(B_PLAY);
+        st_mroom = 64;                                  /* (a computer listens to MIDI out) */
+        run(1500);
+        for (i = 0; i < 24; i++) {                      /* the leader at 125 BPM, each message 30 ms on its way */
+            sy_midi(PORT_USB, 0, 0xF8u);
+            st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+            run(20);
+        }
+        st_mout_n = 0;
+        sy_midi(PORT_USB, 0, 0xFAu);
+        st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+        for (i = 0; i < 24; i++) {
+            sy_midi(PORT_USB, 0, 0xF8u);
+            st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+            run(20);
+        }
+        for (i = 0; i < st_mout_n && fa < 0; i++)
+            if ((st_mout_to[i] & TO_USB) && (st_mout[i] >> 8 & 0xFFu) == 0xFAu)
+                fa = i;
+        for (i = fa + 1; fa >= 0 && i < st_mout_n; i++)
+            if ((st_mout_to[i] & TO_USB) && (st_mout[i] >> 8 & 0xFFu) == 0xF8u && st_mout_ms[i] == st_mout_ms[fa])
+                with++;
+        ok(fa_sy.tops == tops + 1u && fa_sy.gap_us >= 22000u && fa_sy.gap_us <= 50000u && FL.run == 2,
+           "the song plays from its top, the leader 30 ms and a block or two in (a clock tick and more), us",
+           fa_sy.gap_us, 30000);
+        pos = (int)(fa_sy.gap_us / 500u);               /* (125 BPM: a song tick is 500 us, a clock tick 40 of them) */
+        ok(fa >= 0 && with >= 2 && (with == 1 + pos / 40 || with == 1 + (pos + 3) / 40),
+           "MIDI out: START, its tick, and each tick already passed, at once", with, 1 + pos / 40);
+        sy_midi(PORT_USB, 0, 0xFCu);
+        run(1500);
+        st_mroom = room;
+    }
+
+    printf("(SYNC) a leader a hair over the fastest tempo, or under the slowest: its place is held all the same\n");
+    {
+        static const double real[2] = {240.2, 39.95};   /* (read as 240.10 and 39.93: FA_SY_TEMPO_K) */
+        int k;
+        for (k = 0; k < 2; k++) {
+            double per = 60.0 * 24.0e6 / (real[k] * 24.0), next;   /* a clock tick, in the timer's ticks */
+            uint32_t tops = fa_sy.tops, ms, end;
+            int started = 0;
+            if (FL.run)
+                tap(B_PLAY);
+            run(1500);
+            next = (double)st_ms * 24000.0;
+            end = st_ms + (k ? 9000u : 4500u);
+            for (ms = st_ms; st_ms < end; ms = st_ms) {  /* each message 20 ms on its way, stamped as it was sent */
+                while (next + 20.0 * 24000.0 <= (double)ms * 24000.0) {
+                    if (!started && st_ms + (k ? 4500u : 2500u) >= end) {
+                        sy_midi(PORT_USB, 0, 0xFAu);
+                        st_midi_t[st_midi_n - 1] = (uint32_t)next;
+                        started = 1;
+                        fa_sy.err_max = 0.0f;
+                    }
+                    sy_midi(PORT_USB, 0, 0xF8u);
+                    st_midi_t[st_midi_n - 1] = (uint32_t)next;
+                    next += per;
+                }
+                run(1);
+            }
+            ok(fa_sy.tops == tops + 1u && fa_fol && FL.run == 2 && FL.tempo == (k ? 40 : 240),
+               k ? "under 40: it follows, at 40" : "over 240: it follows, at 240", FL.tempo, k ? 40 : 240);
+            ok(fa_sy.err_n > 100u && fa_sy.err_max < 3.0f, "in the leader's place (not left the START's delay behind), us",
+               (long)(fa_sy.err_max * 1000.0f), 3000);
+            sy_midi(PORT_USB, 0, 0xFCu);
+            run(1500);
+        }
+    }
+
     printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
     {
         uint32_t gu, gh, gd;
@@ -856,8 +1025,9 @@ int main(void)
         gh = sy_gap(PORT_BLE, 0);
         gd = sy_gap(PORT_BLE, 1);
         ok(gu > 0 && gu < 15000u && !FL.run, "USB: the song starts from its top with the clock's START", gu, 0);
-        /* (the same ticks: the leader is taken to be the lag further in, give or take the block the START was read
-         * in, 2.9 ms, and a song tick, 0.5 ms; with no lag taken off the three would be within a block of each other) */
+        /* (the same ticks, each begun within a millisecond of the same place in a block: the leader is taken to be
+         * the lag further in, give or take that millisecond and a song tick, 0.5 ms; with no lag taken off the three
+         * would be within 1.5 ms of each other) */
         ok(gh > gu && gh - gu + 3500u >= FA_SY_LAG_HOST_US && gh - gu <= FA_SY_LAG_HOST_US + 3500u,
            "from the FM-1 that connected to this one: the lag further in", (long)gh - (long)gu, FA_SY_LAG_HOST_US);
         ok(gd > gu && gd - gu + 3500u >= FA_SY_LAG_DEV_US && gd - gu <= FA_SY_LAG_DEV_US + 3500u,
