@@ -1,0 +1,109 @@
+# FMLOOP in the host simulator: STOP is silence, whatever is locked (after 2.5.1). An effect that holds the music still,
+# or makes a sound of its own, rests while the song stands, if it is only locked: before, the last beat played on for
+# good under REPEAT, SCRATCH or BOUNCE, BUILD hissed, and PLAY held the silence from before it. And a song that takes
+# another's place (HOME held) leaves no effect on.
+wait 700
+master 4096
+tap PLAY
+wait 2500
+expect run 2
+# REPEAT 4, the first white key: FX held, the key, KNOB 4 to the right
+press FX
+wait 50
+key w0 down
+wait 100
+expect fxtype 0
+turn K4 1
+wait 50
+key w0 up
+release FX
+wait 600
+expect fxlatch 1
+expect fxon 1
+# STOP: it lets go of the music, and the lock stays
+tap PLAY
+wait 4000
+expect run 0
+expect fxlatch 1
+expect fxon 0
+peakreset
+wait 1000
+expect peak_db_max -60
+shot 01-stopped-with-repeat-locked.png
+# PLAY: music at once; the lock takes hold again at a bar line, with music before it
+peakreset
+tap PLAY
+wait 1200
+expect fxon 0
+expect peak_db_min -20
+wait 1800
+expect fxon 1
+peakreset
+wait 1000
+expect peak_db_min -20
+# let go by hand, BUILD (the fifteenth white key) in its place: it hisses with the band, not without it
+press FX
+wait 50
+key w0 down
+wait 50
+turn K4 -1
+wait 50
+key w0 up
+key w14 down
+wait 50
+turn K4 1
+wait 50
+key w14 up
+release FX
+wait 500
+expect fxlatch 0x4000
+tap PLAY
+wait 4000
+expect run 0
+peakreset
+wait 1000
+expect peak_db_max -60
+# a finger on the key: the effect, the song stopped or not
+press FX
+wait 50
+key w14 down
+wait 1500
+expect fxon >0
+key w14 up
+release FX
+tap HOME
+expect fxlatch 0
+# a drum loop, kept in the flash
+tap SEL
+tap REC
+wait 2100
+tapkey 0 80
+wait 400
+tapkey 4 80
+wait 900
+tap REC
+wait 2500
+expect bars0 >0
+tap PLAY
+wait 12000
+expect saves 1
+# off and on; CRUSH (the eleventh white key) locked; HOME held brings the song back, and nothing is left on
+reboot
+wait 700
+press FX
+wait 50
+key w10 down
+wait 50
+turn K4 1
+wait 50
+key w10 up
+release FX
+wait 100
+expect fxon >0
+press HOME
+wait 2100
+release HOME
+wait 200
+expect bars0 >0
+expect fxlatch 0
+expect fxon 0

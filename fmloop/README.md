@@ -651,7 +651,10 @@ key is down. Once a key is down you can let FX go.
 
 - **KNOB 1, 2 and 3** are its three values. The screen names them and shows where each stands.
 - **KNOB 4 is the lock.** A twist to the right, and the effect stays on when you let the key go: it is listed in
-  red on the screen and its key glows. Press the key again and twist to the left, and it is free.
+  red on the screen and its key glows. Press the key again and twist to the left, and it is free. While the song
+  stands, a locked effect that holds the music still (REPEAT, BOUNCE, SCRATCH, FREEZE, TAPE STOP) or that sounds by
+  itself (BUILD) rests: STOP is silence. PLAY begins with music, and the lock takes hold again at the first bar line
+  with two beats of music before it. A finger on the key is the effect at any time. (After 2.5.1: "Since 2.5.1".)
 - **SELECT** puts another effect on the key, round a pool of twenty-four (on the FM-1, from 2.4, twenty-six: SSG-EG
   and BAND LFO join it). You hear it at once, so you can choose by ear.
 - **HOME** gives the key back the effect and the values it came with.
@@ -1163,7 +1166,8 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `test/tail_check.c` | every sound ends cleanly with every knob anywhere: nothing held up after the sound's own release and then cut off, no voice cut dead, none that hangs on; a voice taken while it still sounds starts without a click |
 | `test/knob_check.c` | every sound's four knobs, each turned end to end: the check fails on a knob that changes its sound's spectrum by under 3 dB (2 dB for a vibrato, a slide and the like), or on one that starts mid-turn and does nothing one way |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
-| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words; MIDI out (the channels, the clock against the kicks, every note let go, a computer that comes mid-song, little room); the speaker's voice; the song and the arps as the computer's files |
+| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words; MIDI out (the channels, the clock against the kicks, every note let go, a computer that comes mid-song, little room); the speaker's voice; every effect locked over a STOP and a PLAY; the song and the arps as the computer's files |
+| `test/app_random_test.c` | random hands: players who press, hold and turn anything for twenty seconds, with MIDI, a computer, headphones and the power coming and going, then let go and stop. It fails on a hang, a sanitizer's finding, a sound or a note at the computer that does not end, a write to the flash while something sounds, or a song that does not come back as it was |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
 
@@ -1294,6 +1298,18 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Since 2.5.1 (in the sources; no package yet)
+
+22 December 2026. Two faults that players who press anything at random ran into on the bench (15 of 200 before, none
+of 400 now; `test/app_random_test.c`):
+
+- **STOP is silence, whatever is locked.** With REPEAT, BOUNCE, SCRATCH or FREEZE locked, the last moment of the band
+  played on for good after STOP, as loud as the band (a locked BUILD hissed by itself), and at the next PLAY the old
+  moment went on in place of the music; a locked TAPE STOP kept PLAY silent. Such a lock now rests while the song
+  stands and takes hold again when there is music to hold ("Effects"). It is what the VIBE FM edition does since 2.10.1.
+- **A song that takes another's place leaves no effect on.** With an effect locked, HOME held for the last song (or a
+  song from the computer) forgot the lock and left the effect sounding: nothing let it go but that effect pressed again.
 
 ## Changes in 2.5.1 (the sound's code runs from RAM: 2.5 in much less of the FM-1's time)
 

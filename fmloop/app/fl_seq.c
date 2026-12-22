@@ -2570,9 +2570,7 @@ static void play(int32_t t0, int32_t dt)
         if (p != FL_CHORDS)
             track_run(p, t0, dt);
 }
-#ifdef FL_VIBE
 static void locks_run(int32_t dt);
-#endif
 static void step(void)
 {
     uint32_t a = clk_acc + (uint32_t)((int32_t)clk_inc + clk_adj);
@@ -2613,9 +2611,7 @@ static void step(void)
         if (FL.chain_n && t1 > 0)
             chain_step(t1);
     }
-#ifdef FL_VIBE
     locks_run(dt);
-#endif
     for (p = 0; p < 3; p++)
         if (cp[p].on)
             chord_run(p, dt);
@@ -2657,11 +2653,11 @@ static void fx_home(int key)             /* the key as it came */
     if (key < 3)                         /* the three REPEATs: a quarter, an eighth, a sixteenth */
         FL.fx_slot[key].v[0] = (uint8_t)(1 + 2 * key);
 }
-#ifdef FL_VIBE
-/* (VIBE 2.10.1) An effect that holds the music still, or makes a sound of its own, rests while the song stands, if it is only
- * locked and no finger is on it. After STOP a locked REPEAT played its last beat for ever, and BUILD hissed with nothing
- * played; and at the next PLAY a locked REPEAT, BOUNCE, SCRATCH, FREEZE or TAPE STOP held the silence from before it. They
- * take hold again at the first bar line with music before it (two beats at least), BUILD, which needs none, with PLAY. */
+/* (VIBE 2.10.1, the FM-1 after 2.5.1) An effect that holds the music still, or makes a sound of its own, rests while the
+ * song stands, if it is only locked and no finger is on it. After STOP a locked REPEAT played its last beat for ever, and
+ * BUILD hissed with nothing played; and at the next PLAY a locked REPEAT, BOUNCE, SCRATCH, FREEZE or TAPE STOP held the
+ * silence from before it. They take hold again at the first bar line with music before it (two beats at least), BUILD,
+ * which needs none, with PLAY. */
 #define FX_HOLDS (1u << FL_FX_REPEAT | 1u << FL_FX_BOUNCE | 1u << FL_FX_SCRATCH | 1u << FL_FX_FREEZE | 1u << FL_FX_STOP)
 static uint16_t fx_rest;                 /* the effect keys that rest */
 static void fx_apply(void);
@@ -2695,14 +2691,9 @@ static void locks_run(int32_t dt)        /* once a chunk, the clock moved on by 
         fx_apply();
     }
 }
-#endif
 static void fx_apply(void)
 {
-#ifdef FL_VIBE
     uint16_t act = FL.fx_held | (FL.fx_latch & (uint16_t)~fx_rest);
-#else
-    uint16_t act = FL.fx_held | FL.fx_latch;
-#endif
     uint32_t want = 0;
     int8_t lead[FL_NFXT];
     int i, k;
@@ -2720,7 +2711,6 @@ static void fx_apply(void)
                 fl_eng_fx_par(i, k, FL.fx_slot[lead[i]].v[k]);
             want |= 1u << i;
         }
-#ifdef FL_VIBE
     for (;;) {                           /* (several at once: the one pressed last comes last, and is the tape's) */
         int next = -1;
         for (i = 0; i < FL_NFXT; i++)
@@ -2731,7 +2721,6 @@ static void fx_apply(void)
         fl_eng_fx(next, 1);
         fx_now |= 1u << next;
     }
-#endif
     for (i = 0; i < FL_NFXT; i++)
         if ((want ^ fx_now) >> i & 1u)
             fl_eng_fx(i, (int)(want >> i & 1u));
@@ -5915,10 +5904,12 @@ void fl_seq_init(void)
     roll_period = pads = 0;
     prog_playing = -1;
     prog_was = 0;
+    for (k = 0; k < FL_NFXT; k++)        /* (a song that takes another's place, the last one back or the computer's: an effect
+                                            that was locked is off in the engine too. It sounded on for good, and HOME did
+                                            not let it go) */
+        fl_eng_fx(k, 0);
     fx_now = 0;
-#ifdef FL_VIBE
     fx_rest = 0;
-#endif
     fx_clock = 0;
     for (k = 0; k < FL_NFXKEY; k++) {
         fx_stamp[k] = 0;
