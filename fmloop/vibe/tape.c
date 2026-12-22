@@ -18,7 +18,7 @@
 
 void *memset(void *, int, size_t);
 
-tape_t TP = {0, 0, 0, 0, 0.0f, 0.0f, 0.0f, 0.8f, 1.0f, 0, 0};
+tape_t TP = {0, 0, 0, 0, 0.0f, 0.0f, 0.0f, TAPE_LEVEL_HOME, TAPE_MON_HOME, 0, 0};
 
 #define TMAX (44100 * 150)              /* two and a half minutes */
 #define XF 256                          /* the loop's seam: a crossfade this long */

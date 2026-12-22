@@ -1,6 +1,6 @@
 # FMLOOP on one page
 
-A chip band in a loop pedal. Version 2.9.0 for the VIBE FM. The full manual: [README](README.md); the music in full
+A chip band in a loop pedal. Version 2.9.3 for the VIBE FM. The full manual: [README](README.md); the music in full
 (chords, styles, sections, every effect's values): [the FM-1 edition's manual](../README.md).
 
 ## The first minute
@@ -22,7 +22,7 @@ A chip band in a loop pedal. Version 2.9.0 for the VIBE FM. The full manual: [RE
 | An effect held + encoders 1 to 3 | its three values |
 | An effect held + encoder 4 | the lock: right, it stays on; left, it is free |
 | An effect held + A | another effect on that pad, from a pool of twenty-four |
-| Encoders 1 to 4 | the chosen sound's four values |
+| Encoders 1 to 4 | the chosen sound's four values; pushed (or clicked on the web player): as the sound was made, again: yours |
 | A · B | the part · its sound |
 | SHIFT + A · SHIFT + B | the tempo · INTENSITY |
 | DATA | the chord progression |
