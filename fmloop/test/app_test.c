@@ -665,6 +665,23 @@ int main(void)
         st_mroom = 64;
     }
 
+    printf("MIDI out (2.5.1): a song brought back with a computer listening: the clock goes on as it was (before, the\n"
+           "new song's clock, begun again at nothing, was taken for one gone all the way round: twenty-six million ticks\n"
+           "to send, and the FM-1 stood still for five seconds)\n");
+    {
+        int i, clocks = 0;
+        restart();
+        run(3000);
+        ok(FL.last_song == 1, "a song is kept", FL.last_song, 1);
+        st_mout_n = 0;
+        home_held();                     /* 2,400 ms at 120: 115 ticks */
+        for (i = 0; i < st_mout_n; i++)
+            clocks += (st_mout[i] >> 8 & 0xFFu) == 0xF8u;
+        ok(FL.msg == FL_MSG_LASTBACK, "HOME held: the song back", FL.msg, FL_MSG_LASTBACK);
+        ok(clocks >= 112 && clocks <= 118, "the clock at the tempo across it: no burst of ticks", clocks, 115);
+        ok(st_mout_n == clocks, "and nothing else sent", st_mout_n, clocks);
+    }
+
     printf("the speaker's voice (2.2): the jack empty, the sound under 270 Hz out, limited only where MASTER would clip;\n"
            "headphones and a USB recording as 2.1 made them\n");
     {
