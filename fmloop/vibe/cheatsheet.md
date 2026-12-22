@@ -1,6 +1,6 @@
 # FMLOOP on one page
 
-A chip band in a loop pedal. Version 2.10.1 for the VIBE FM. The full manual: [README](README.md); the music in full
+A chip band in a loop pedal. Version 2.10.2 for the VIBE FM. The full manual: [README](README.md); the music in full
 (chords, styles, sections, every effect's values): [the FM-1 edition's manual](../README.md).
 
 ## The first minute
@@ -33,7 +33,7 @@ A chip band in a loop pedal. Version 2.10.1 for the VIBE FM. The full manual: [R
 
 | | |
 |---|---|
-| PLAY · STOP | from the top (PLAY tapped while it plays stops it as it comes up) · stop |
+| PLAY · STOP | from the top (PLAY tapped while it plays stops it as it comes up) · stop; again: what still rings ends |
 | PLAY held, or NEW BAND clicked | a new band at the next bar line, one of eighteen; a part with its own loop keeps it |
 | PLAY held + DATA, or NEW BAND dragged | the band by name |
 | REC | record on the chosen part; held: the last layer back (again: forward); after a new band: the band before |

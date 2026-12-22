@@ -234,6 +234,9 @@ void fl_seq_turn(int enc, int clicks);
 void fl_seq_push(int i);                /* (VIBE 2.9.3) knob i (0..3) pushed: the value it turns now goes back to how it
                                            was made; pushed again: to what you had (the audio flow) */
 void fl_seq_band_ask(int d);            /* (VIBE 2.10) the picture's NEW BAND: 0 a new one, else so many bands on */
+void fl_seq_hush(uint32_t ms);          /* (VIBE 2.10.2) STOP while the song stands: every note and drum that still sounds
+                                            ends, the keys that are down let go, and the lead's that were latched; the app
+                                            empties the echo and the room (fl_eng_hush). ms: as for fl_seq_key */
 int fl_seq_band_now(void);              /* the band that waits for its line, or the one that plays: fl_seq_band_name's; -1 none */
 #define FL_E_BAND FL_E_ALGO             /* the knob that picks a band by name while PLAY is held: the VIBE's DATA ... */
 #else

@@ -12,12 +12,14 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
 (DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
 
-**Status: version 2.10.1.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
+**Status: version 2.10.2.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
+**New in 2.10.2:** the quickest tap on a key or a pad is heard, also a laptop trackpad's; and STOP pressed again ends what
+still rings.
 **New in 2.10.1:** the TAPE stays on the band at every tempo, adds clean layers and takes the last one back (K3 held);
 a DAW's project keeps it, and what is locked; and STOP is silence whatever is locked.
 **New in 2.10.0:** **NEW BAND** is a button in the picture's sky, with the name of the band that plays: click it and
@@ -95,7 +97,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **SHIFT + B** | **INTENSITY**: the band from the kick alone (left) up to all of it (right), in eight steps; the screen shows the step for a moment, and a small meter of eight beside the part's name while the band is thinned |
 | **DATA** | the chord progression |
 | **REC** | record on / off on the chosen part. Held: take the last layer back (again: bring it back); after a new band, the band before |
-| **PLAY** · **STOP** | start from the top (PLAY tapped while the song plays stops it as it comes up) · stop |
+| **PLAY** · **STOP** | start from the top (PLAY tapped while the song plays stops it as it comes up) · stop; again: what still rings ends (a long crash, the echo, latched keys) |
 | **PLAY** held | **NEW BAND**: another beat, bass line, way of playing the chords, progression and kit at the next bar line, with a fill up to it (eighteen bands, each once before any comes again); a part with a loop of its own keeps playing it. With **DATA** turned meanwhile: one of the eighteen by name, and letting PLAY go changes nothing more |
 | **F1 F2 F3** | sections **A**, **B**, **C**; the one waiting for the bar line blinks |
 | **K6** held + **F1 F2 F3** in turn | a chain: the sections in that order, repeats and all, round and round (K6 tapped lets it go) |
@@ -290,9 +292,9 @@ the engine calls the TAPE after the four parts. INTENSITY (`fl_seq.c`) is in bot
 picture's NEW BAND button is this edition's (`fl_view.c`); the band it asks for is the player's own. The engine is the
 same in both since 2.10.0.
 
-`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs five tests
-of its own, side by side: clicks and drags on all the screen and the stage show, NEW BAND, and the first PLAY of whoever
-comes back (`test/vibe_click_test.c`), encoders 1 to 4 pushed (`test/vibe_push_test.c`: every knob of every sound as made
+`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs six tests
+of its own, side by side: clicks and drags on all the screen and the stage show, NEW BAND, the first PLAY of whoever
+comes back, taps that are over between two blocks, and STOP pressed again (`test/vibe_click_test.c`), encoders 1 to 4 pushed (`test/vibe_push_test.c`: every knob of every sound as made
 and back again, and no pad played for a push), INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords
 and lead come in where they should, the bass on the beat alone at BASS; the keys sound at KICK; SHIFT + B, the DAW,
 the pedal and the stage set it and the DAW hears it back), the TAPE (`test/vibe_tape_test.c`: its taps near a bar line,
@@ -301,7 +303,8 @@ edges, a layer taken back; a project saved, opened again and spoilt; each of the
 and a host that leads (`test/vibe_host_test.c`): the
 tempo is right at 44.1, 48, 96 and 192 kHz and at 8 and 5 kHz, in blocks of 1 to 256 frames, and for two minutes
 behind a host at 127.5 or 87.3 BPM in 4/4, 3/4, 9/8 and 7/8 the song's place against the host's beat moves by under
-three ticks (1.4 ms).
+three ticks (1.4 ms). The sixth plays at random (`test/vibe_random_test.c`): 24 visitors who press, hold, turn and drag
+anything for twenty seconds, a DAW and MIDI among it, then let go and press STOP twice: silence after every one.
 
 GitHub builds it the same way on every push (the `vibe` job of `.github/workflows/fmloop-build.yml`, with the SDK at a
 fixed commit) and runs `vibe-check`; the `.wasm` and `.zip` are kept with the run.
@@ -324,6 +327,14 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.10.2: the quickest tap is heard.** A tap on a laptop's trackpad lets a key go a millisecond or two after it was
+pressed. Both fell into one step of the sound: the BASS, the CHORDS and the LEAD said nothing, and an effect's pad did
+nothing; only the drums were heard. What a hand lets go sooner than any finger can (30 ms) now lasts 100 ms, on the VIBE's
+keys and pads, the screen and the stage, and a loop keeps the note as it was heard. MIDI ends where it says. And STOP while
+nothing plays had no work: a crash with its LENGTH up rang for 24 seconds after the band had stopped, the echo with all its
+REPEATS for half a minute at a slow tempo, the lead's latched keys until they were let go, and a MIDI note whose end never
+came for good. STOP pressed again ends all of it, in 40 ms; the first STOP still lets the last notes ring. What the band plays is 2.10.1's, sample for sample.
 
 **New in 2.10.1: the TAPE, and what a project keeps.** Behind a DAW or a clock whose tempo has a fraction the TAPE
 turned at the whole number on the screen: at 97.5 BPM its loop slid away from the band by up to 50 ms in ten seconds, and

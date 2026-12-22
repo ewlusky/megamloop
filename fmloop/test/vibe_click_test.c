@@ -14,6 +14,10 @@
  *   the stage's A, B, C and FILL; the screen's small keys, its captions over F1 to F6 and its TAPE box;
  *   a value follows a drag, right or up for more, the bar with the pointer;
  *   the stage put away while a finger holds something: let go, and no click;
+ *   a tap as a laptop's trackpad makes it, pressed and let go in one moment (2.10.2): heard, on the keys, the pads' effects,
+ *   the stage and the screen; a key held longer, and MIDI, end where they end;
+ *   STOP while the song stands (2.10.2): a long crash, the echo, a held chord and the lead's latched keys end, what is
+ *   played next sounds as ever, and the first STOP lets the last notes ring;
  *   a thousand random clicks and drags on both.
  * SPDX-License-Identifier: MIT - Copyright (c) 2026 Evan (ewlusky). */
 #include <stdio.h>
@@ -33,6 +37,7 @@ void vibe_wasm_audio(int frames, int has_input);
 uint16_t *vibe_wasm_draw(void);
 uint16_t *vibe_wasm_stage_draw(void);
 void *vibe_wasm_leds(void);
+float *vibe_wasm_io(void);
 void vibe_host_log(const char *s, int len) { (void)s; (void)len; }
 void vibe_host_request(int what) { (void)what; }
 
@@ -69,7 +74,7 @@ int vibe_host_store(int op, const char *name, int name_len, void *data, int len)
 #define RATE 48000.0
 #define BLOCK 128
 static int fails;
-#define CHECK(c, ...) do { printf((c) ? "ok   " : "FAIL "); printf(__VA_ARGS__); printf("\n"); if (!(c)) fails++; } while (0)
+#define CHECK(c, ...) do { int ok_ = (c) != 0; printf(ok_ ? "ok   " : "FAIL "); printf(__VA_ARGS__); printf("\n"); fails += !ok_; } while (0)   /* (c once: a visit is a run) */
 static int closed;                       /* no pictures: a plugin with its window closed */
 static void run(double s)                /* (the pictures as often as a host draws them) */
 {
@@ -474,6 +479,199 @@ static int screen_only(void)
     CHECK(TP.state != TAPE_EMPTY, "screen: the TAPE's box is K3");
     return 1;
 }
+/* a tap (2.10.2): down and up come between the same two blocks. What it plays, how long, and how loud that is */
+enum { T_KEY, T_PAD, T_STAGE, T_SCREEN, T_MIDI };
+static void touch(int what, int id, int d)       /* (id: a key, a pad, a note, or y * 4096 + x) */
+{
+    int x = id & 4095, y = id >> 12;
+    if (what == T_KEY || what == T_PAD)
+        vibe_wasm_event(what == T_KEY ? VIBE_EV_KEY : VIBE_EV_PAD, id, d, 0.8f, 0);
+    else if (what == T_MIDI)
+        vibe_wasm_event(VIBE_EV_MIDI, 0, 0, 0, (d ? 0x90 : 0x80) | id << 8 | (d ? 100 : 0) << 16);
+    else if (what == T_STAGE)
+        vibe_wasm_event(VIBE_EV_STAGE, d ? VIBE_STAGE_DOWN : VIBE_STAGE_UP, d, (float)id, 0);
+    else
+        vibe_wasm_event(VIBE_EV_TOUCH, d ? VIBE_TOUCH_DOWN : VIBE_TOUCH_UP, d, (float)(y * 512 + x), 0);
+}
+static const char *const PART[FL_NPART] = {"DRUMS", "BASS", "CHORDS", "LEAD"};
+static double ms_on, peak_db;            /* how long something was held, as the sound has it; the loudest sample */
+static int n_on;                         /* and how often it began */
+static void hear_tap(double s, int fx)
+{
+    long i, k, n = (long)(s * RATE / BLOCK);
+    uint32_t was = 0;
+    float p = 0.0f;
+    ms_on = 0.0;
+    n_on = 0;
+    for (k = 0; k < n; k++) {
+        uint32_t on;
+        const float *l = vibe_wasm_io() + 256;
+        vibe_wasm_audio(BLOCK, 0);
+        on = fx ? FL.fx_held : FL.keys_down;
+        ms_on += on ? 1000.0 * BLOCK / RATE : 0.0;
+        n_on += on && !was;
+        was = on;
+        for (i = 0; i < BLOCK; i++)
+            p = fabsf(l[i]) > p ? fabsf(l[i]) : p;
+    }
+    peak_db = 20.0 * log10((double)p + 1e-9);
+}
+static int taps(void)
+{
+    static const struct { const char *name; int what, id; } W[] = {
+        {"a key", T_KEY, 7}, {"the stage's piano", T_STAGE, 650 * 4096 + 760}, {"the screen's piano", T_SCREEN, 230 * 4096 + 250}};
+    int i, f = fails, part;
+    double quiet;
+    for (part = 0; part < FL_NPART; part++) {
+        ev(VIBE_EV_PAD, part, 1, 1, 0);
+        ev(VIBE_EV_PAD, part, 0, 0, 0);
+        run(2.0);
+        hear_tap(0.2, 0);
+        quiet = peak_db;
+        for (i = 0; i < 3; i++) {
+            touch(W[i].what, W[i].id, 1);
+            touch(W[i].what, W[i].id, 0);
+            hear_tap(0.3, 0);
+            CHECK(n_on == 1 && ms_on > 90.0 && ms_on < 110.0 && peak_db > -40.0 && quiet < -60.0,
+                  "%s, %s tapped: %.1f ms, %.1f dB (before it %.1f)", PART[part], W[i].name, ms_on, peak_db, quiet);
+            run(2.0);
+        }
+    }
+    touch(T_KEY, 7, 1);                  /* twice within the time the first one is given: two notes */
+    touch(T_KEY, 7, 0);
+    hear_tap(0.05, 0);
+    i = n_on;
+    touch(T_KEY, 7, 1);
+    touch(T_KEY, 7, 0);
+    hear_tap(0.3, 0);
+    CHECK(i == 1 && ms_on > 90.0 && ms_on < 110.0, "tapped twice in 50 ms: the second has its own time (%.1f ms)", ms_on);
+    touch(T_KEY, 7, 1);
+    hear_tap(0.048, 0);
+    touch(T_KEY, 7, 0);
+    hear_tap(0.3, 0);
+    CHECK(ms_on < 6.0, "a key held for 48 ms ends as it is let go (%.1f ms later)", ms_on);
+    touch(T_STAGE, 650 * 4096 + 760, 1); /* a slide: each key ends as the next begins, and only the last one is a tap */
+    hear_tap(0.011, 0);
+    for (i = 1, part = 0; i < 6; i++) {
+        vibe_wasm_event(VIBE_EV_STAGE, VIBE_STAGE_MOVE, 1, (float)(650 * 4096 + 760 + 34 * i), 0);
+        hear_tap(0.011, 0);
+        part += (FL.keys_down & (FL.keys_down - 1u)) != 0;
+    }
+    touch(T_STAGE, 650 * 4096 + 930, 0);
+    hear_tap(0.3, 0);
+    CHECK(!part && ms_on > 80.0 && ms_on < 100.0, "a slide over six keys: one at a time, and the last one has its time (%.1f ms)", ms_on);
+    touch(T_MIDI, 60, 1);
+    hear_tap(0.011, 0);
+    touch(T_MIDI, 60, 0);
+    quiet = ms_on;
+    hear_tap(0.3, 0);
+    CHECK(quiet > 5.0 && ms_on < 6.0, "a note of 11 ms on MIDI is one of 11 ms (%.1f and %.1f)", quiet, ms_on);
+    tap(VB_PLAY);
+    run(1.0);
+    touch(T_PAD, 6, 1);
+    touch(T_PAD, 6, 0);
+    hear_tap(0.3, 1);
+    CHECK(n_on == 1 && ms_on > 90.0 && ms_on < 110.0 && !FL.fx_held && !FL.fx_layer, "a pad's effect tapped: on for %.1f ms, then off", ms_on);
+    tap(VB_STOP);
+    return fails == f;
+}
+/* STOP while the song stands (2.10.2): what still rings ends within 60 ms, and stays away; the first STOP lets it ring */
+#define STOP_AT (34 * 4096 + 1152)           /* the stage's STOP */
+static double loud(double s) { hear_tap(s, 0); return peak_db; }
+static void sound_of(int part, int key)
+{
+    ev(VIBE_EV_PAD, part, 1, 1, 0);
+    ev(VIBE_EV_PAD, part, 0, 0, 0);
+    touch(T_KEY, key, 1);
+    loud(0.2);
+}
+static void stop_ends(const char *what, int on_stage)
+{
+    double before = loud(0.5), fade, after;
+    if (on_stage) {
+        touch(T_STAGE, STOP_AT, 1);
+        fade = loud(0.06);
+        touch(T_STAGE, STOP_AT, 0);
+    } else {
+        ev(VIBE_EV_BUTTON, VB_STOP, 1, 0, 0);
+        fade = loud(0.06);
+        ev(VIBE_EV_BUTTON, VB_STOP, 0, 0, 0);
+    }
+    after = loud(4.0);
+    CHECK(before > -50.0 && fade < before + 1.0 && after < -90.0, "STOP ends %s: %.1f dB before it, %.1f while it fades, %.1f after",
+          what, before, fade, after);
+}
+static int stops(void)
+{
+    int k, f = fails;
+    double a, b;
+    for (k = 0; k < FL_NKNOB; k++)
+        fl_eng_knob(FL_DRUMS, k, 1.0f);
+    sound_of(FL_DRUMS, 19);              /* the crash, as long as it gets */
+    touch(T_KEY, 19, 0);
+    loud(2.0);
+    stop_ends("a long crash", 0);
+    fl_eng_space(FL_SP_REPEATS, 10);
+    fl_eng_space(FL_SP_TIME, 5);
+    fl_eng_space(FL_SP_SHIMMER, 10);
+    sound_of(FL_LEAD, 7);
+    touch(T_KEY, 7, 0);
+    loud(3.0);
+    stop_ends("the echo with all its repeats", 1);
+    sound_of(FL_CHORDS, 7);
+    a = loud(1.5);
+    stop_ends("a chord that is held", 0);
+    touch(T_KEY, 7, 0);
+    loud(0.5);
+    sound_of(FL_CHORDS, 7);
+    b = loud(1.5);
+    touch(T_KEY, 7, 0);
+    CHECK(fabs(a - b) < 2.0, "and the same key sounds as before (%.1f and %.1f dB)", a, b);
+    tap(VB_STOP);
+    loud(1.0);
+    tap(VB_K4);                          /* the chords' style on: it plays for as long as the key is down */
+    sound_of(FL_CHORDS, 7);
+    loud(3.0);
+    CHECK(FL.tr[FL_CHORDS].style, "the chords' style is on");
+    stop_ends("a chord that is held, its style playing it", 0);
+    touch(T_KEY, 7, 0);
+    loud(0.5);
+    sound_of(FL_CHORDS, 7);
+    b = loud(1.5);
+    touch(T_KEY, 7, 0);
+    loud(0.1);
+    CHECK(b > -30.0 && !FL.keys_down, "let go and pressed again it plays (%.1f dB)", b);
+    tap(VB_STOP);
+    loud(1.0);
+    ev(VIBE_EV_PAD, FL_LEAD, 1, 1, 0);
+    ev(VIBE_EV_PAD, FL_LEAD, 0, 0, 0);
+    tap(VB_K4);                          /* the lead's style on, its keys latched */
+    touch(T_KEY, 7, 1);
+    loud(0.2);
+    tap(VB_K4);
+    touch(T_KEY, 7, 0);
+    loud(3.0);
+    CHECK(FL.latch, "the lead's keys are latched");
+    stop_ends("the lead's latched keys", 0);
+    tap(VB_PLAY);
+    a = loud(0.3);
+    run(4.0);
+    ev(VIBE_EV_BUTTON, VB_STOP, 1, 0, 0);
+    b = loud(0.06);
+    ev(VIBE_EV_BUTTON, VB_STOP, 0, 0, 0);
+    b = loud(0.1);
+    CHECK(b > -50.0, "the first STOP lets the last notes ring (%.1f dB)", b);
+    tap(VB_STOP);
+    loud(1.0);
+    ev(VIBE_EV_BUTTON, VB_STOP, 1, 0, 0);
+    ev(VIBE_EV_BUTTON, VB_STOP, 0, 0, 0);
+    loud(0.01);
+    tap(VB_PLAY);
+    b = loud(0.3);
+    CHECK(fabs(a - b) < 1.0, "PLAY right after STOP: as loud as ever (%.1f and %.1f dB)", a, b);
+    tap(VB_STOP);
+    return fails == f;
+}
 static uint32_t rs = 1;
 static int rnd(int n) { rs = rs * 1664525u + 1013904223u; return (int)((rs >> 8) % (uint32_t)n); }
 static int anywhere(void)                /* a thousand clicks and drags, on both, with pages and holds in between */
@@ -502,7 +700,7 @@ static int on_the_screen(void) { int f = fails; stage = 0; touches(); screen_onl
 static int on_the_stage(void) { int f = fails; stage = 1; touches(); stage_only(); return fails == f; }
 
 /* All of it, or one part, as vibe/build.sh runs them side by side: 1 the visits and the big PLAY, 2 NEW BAND, 3 the screen,
- * 4 the stage, 5 to 7 the clicks anywhere */
+ * 4 the stage, 5 to 7 the clicks anywhere, 8 the taps, 9 STOP while the song stands */
 int main(int argc, char **argv)
 {
     int i, part = argc > 1 ? atoi(argv[1]) : 0;
@@ -550,6 +748,12 @@ int main(int argc, char **argv)
             rs = (uint32_t)i;
             CHECK(visit(anywhere), "a thousand clicks and drags anywhere, %d", i);
         }
+    memset(ST, 0, 2 * sizeof *ST);
+    if (!part || part == 8)
+        CHECK(visit(taps), "taps");
+    memset(ST, 0, 2 * sizeof *ST);
+    if (!part || part == 9)
+        CHECK(visit(stops), "STOP while the song stands");
     printf(fails ? "click: %d FAILED\n" : "click: all passed\n", fails);
     return fails != 0;
 }

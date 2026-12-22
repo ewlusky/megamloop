@@ -3640,6 +3640,20 @@ static void latch_off(void)             /* the lead's keys latched no more: what
                 lk_set(held[k].extra, 0, 1);
         }
 }
+#ifdef FL_VIBE
+/* (VIBE 2.10.2) STOP while the song stands: what still sounds ends, a key that is down too (its style played on for as long
+ * as it was held), or one whose end never came. The keys that only change something stay: an effect's, a move's */
+void fl_seq_hush(uint32_t ms)
+{
+    int k;
+    if (FL.latch)
+        latch_off();
+    for (k = 0; k < FL_NKEY; k++)
+        if (held[k].role == R_NOTE || held[k].role == R_CHORD || held[k].role == R_DRUM || held[k].role == R_ROLL)
+            fl_seq_key(k, 0, ms);
+    fl_eng_all_off(-1);
+}
+#endif
 static void reset_latched(void)
 {
     int p;
