@@ -16,3 +16,6 @@ void fl_view_tick(uint32_t ms);                 /* once a frame, before drawing:
 int fl_view_dirty(int band);                    /* 1 when the band no longer shows what is so */
 void fl_view_draw(int band, uint16_t *px);      /* 240 x FL_BANDS[band].h pixels, top row first */
 void fl_view_stats(int cpu_pct, int xruns);     /* shown on the setup page */
+#ifdef FL_VIBE
+int fl_view_band_btn(int x, int y);             /* (VIBE 2.10) x, y of the picture are on its NEW BAND button, and it is there */
+#endif

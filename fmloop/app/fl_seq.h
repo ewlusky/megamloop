@@ -233,6 +233,11 @@ void fl_seq_turn(int enc, int clicks);
 #ifdef FL_VIBE
 void fl_seq_push(int i);                /* (VIBE 2.9.3) knob i (0..3) pushed: the value it turns now goes back to how it
                                            was made; pushed again: to what you had (the audio flow) */
+void fl_seq_band_ask(int d);            /* (VIBE 2.10) the picture's NEW BAND: 0 a new one, else so many bands on */
+int fl_seq_band_now(void);              /* the band that waits for its line, or the one that plays: fl_seq_band_name's; -1 none */
+#define FL_E_BAND FL_E_ALGO             /* the knob that picks a band by name while PLAY is held: the VIBE's DATA ... */
+#else
+#define FL_E_BAND FL_E_SELECT           /* ... the FM-1's SELECT (on the VIBE A, in its place, chooses the part) */
 #endif
 void fl_seq_latency(int ms);            /* key to ear on this machine, 0..40 ms (the setup page's LATENCY; 12 by default) */
 void fl_seq_say(int msg);               /* a word on the screen for a moment (FL_MSG_*): the app's own, as FL_MSG_SAVED */

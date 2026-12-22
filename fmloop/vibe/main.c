@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH, Q_BAND };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -79,6 +79,7 @@ static void drain(void)                  /* the audio flow */
         case Q_PARAM: param_apply(c->id, c->v); break;
         case Q_CLK: clk_in(c->id, c->v); break;
         case Q_PUSH: fl_seq_push(c->id); break;
+        case Q_BAND: fl_seq_band_ask(c->v); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -156,8 +157,9 @@ static void eng32(int n)                 /* 32 frames more from the engine (n: t
     eng_n = n;
     drain();
     fl_seq_render(elr, 32, 1.0f, eng_ms);
-    {                                    /* buffer place bn comes out when the converter's place bpos reaches it */
-        double ahead = ((double)bn - bpos) / bstep;
+    {                                    /* buffer place bn comes out when the converter's place bpos reaches it, and what
+                                            these frames play is in the next ones (FL_ENG_LATE) */
+        double ahead = ((double)(bn + FL_ENG_LATE) - bpos) / bstep;
         midi_scan(hf + (uint64_t)(n + (ahead > 0.0 ? ahead : 0.0)));
     }
     efr += 32;
@@ -393,6 +395,11 @@ static void used(void)                   /* what no output needs any more is let
         bpos -= d;
     }
 }
+static double made_ahead(void)           /* seconds from this block's first frame to where the player's next step is heard: the
+                                            engine's frames already made, the resampler's middle, the limiter's chunk */
+{
+    return ((double)(bn + FL_ENG_LATE) - bpos + (pass ? 0.0 : 7.5)) / ESR;
+}
 static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
 static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
 /* ======================================================== CLK IN (2.8: the rear's clock input, audio flow) === */
@@ -524,7 +531,7 @@ static void clk_block(void)              /* once a block, before the song plays 
                                             engine has made already (as for a DAW) */
             frac = (double)(int64_t)(hf - ci_at) / fpp;
             frac = frac < 0.0 ? 0.0 : frac > 1.0 ? 1.0 : frac;   /* (a late pulse: the song waits, never runs past it) */
-            ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR;
+            ahead = made_ahead();
             q = ((double)ci_cnt + frac) * tpp + ahead * (double)ci_bpm / 60.0 * FL_PPQ;
             q -= (double)(int64_t)(q / m) * m;
             pos = (int32_t)q;
@@ -544,12 +551,11 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
     int n;
     float mon = TP.mon * TP.mon;
     {                                    /* a DAW or a MIDI clock leads: its tempo, start and stop, bar lines. Its place is
-                                            this block's first frame; the player's next step plays the engine's frames
-                                            already made later (and the resampler's middle, 7.5 frames, earlier) */
+                                            this block's first frame, the player's next step made_ahead later */
         const vibe_transport_info *tp = vibe_transport();
         clk_block();                     /* (CLK IN: below a DAW and a MIDI clock, above FMLOOP's own) */
         if (tp && tp->has) {
-            double ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR, q = tp->beat + ahead * (double)tp->bpm / 60.0;
+            double q = tp->beat + made_ahead() * (double)tp->bpm / 60.0;
             double bar = tp->sig_den > 0 ? (double)tp->sig_num * 4.0 / (double)tp->sig_den : 4.0, in, t;
             if ((int32_t)(bar * FL_PPQ + 0.5) == FL.bar) {
                 in = q - (tp->bar_start <= q ? tp->bar_start : 0.0);
@@ -1188,6 +1194,7 @@ static void turned(int k, int c)         /* encoder k turned c steps, whatever i
 #define SCR 10
 enum { H_NO, H_KEY, H_PAD, H_BTN, H_FKEY, H_SEC, H_FX, H_INTEN, H_DRAG };
 #define OWN(e) (VE_COUNT + (e))          /* H_DRAG: the player's own encoder (FL_E_*), whatever the VIBE's turns now */
+#define BAND OWN(FL_NE)                  /* H_DRAG: the picture's NEW BAND: a click another one, a drag one by name */
 typedef struct {
     uint8_t what, moved;
     int8_t id;                           /* the key, pad, button, F key, section or effect; H_DRAG: the encoder */
@@ -1195,10 +1202,13 @@ typedef struct {
     int16_t x, y, px, n, done;           /* H_DRAG: where it went down; px of way are n steps; the steps turned so far */
 } hold;
 static hold hd[SCR + 1];
+static int wheel_k = -1;                 /* the stage's wheel turns what a click or a drag last turned there; -1 nothing */
 
 static void hold_turn(int k, int c)
 {
-    if (k < VE_COUNT)
+    if (k == BAND)
+        put(Q_BAND, 0, c);
+    else if (k < VE_COUNT)
         turned(k, c);
     else
         put(Q_TURN, k - VE_COUNT, c);
@@ -1206,7 +1216,9 @@ static void hold_turn(int k, int c)
 static void hold_click(int k)            /* a click on a list: the next in it, after the last the first */
 {
     int n = 1;
-    if (k == VE_DATA && FL.prog >= fl_nprog() - 1)
+    if (k == BAND)                       /* (not the next: one off the deck) */
+        n = 0;
+    else if (k == VE_DATA && FL.prog >= fl_nprog() - 1)
         n = -FL.prog;
     else if (k == OWN(FL_E_PRESET) && !FL.setup && fl_eng_patch_now(FL.part) >= fl_eng_npatch(FL.part) - 1)
         n = -fl_eng_patch_now(FL.part);
@@ -1233,6 +1245,8 @@ static void take(int f, int what, int id)
     hold_end(f);                         /* (never two at once) */
     hd[f].what = (uint8_t)what;
     hd[f].id = (int8_t)id;
+    if (f != SCR)
+        wheel_k = what == H_DRAG ? id : -1;
     if (what == H_KEY) key(id, 1);
     else if (what == H_PAD) pad(id, 1);
     else if (what == H_BTN) stage_btn(id, 1);
@@ -1296,6 +1310,7 @@ static void hold_move(int f, int x, int y)
  * it shows is what it works:
  *   its header: the play mark is PLAY (held: a new band); the tempo follows a drag; the section's letter is the next
  *   section; the key is SETUP (again: DICE, SPACE, back); the progression the next one, or either way with a drag;
+ *   NEW BAND in the sky another band, a drag there one of the eighteen by name (2.10);
  *   a creature is its part's pad, a lane chooses its part (while the lanes show the effects: the effect);
  *   a page's rows are chosen, and the chosen row's value is the next one, or either way with a drag;
  *   under them the sound's name (as the progression's), the style's (the next) and the four values (a drag) */
@@ -1316,7 +1331,9 @@ static void pic_take(int f, int x, int y, int px, int py, int k)
             tap(FL_B_GLO);
         else
             take_drag(f, VE_DATA, 1, px, py, 12 * k, 1);
-    } else if (y < 122 && !page)
+    } else if (fl_view_band_btn(x, y))
+        take_drag(f, BAND, 1, px, py, 12 * k, 1);
+    else if (y < 122 && !page)
         take(f, H_PAD, c);
     else if (y < 122 && page == 3) {     /* SPACE: its title is the other two rows, PRESETS the next space, a row the row */
         r = (y - 35) / 36;
@@ -1426,7 +1443,17 @@ static void stage_touch(const vibe_event *e)
         hold_move(f, x, y);
     else if (e->id == VIBE_STAGE_UP)
         hold_end(f);
-    else if (e->id == VIBE_STAGE_HIDDEN)
+    else if (e->id == VIBE_STAGE_WHEEL) {    /* (its place is not told: it turns what was last clicked or dragged) */
+        static float part;
+        if (wheel_k >= 0) {
+            part += e->value;
+            n = (int)part;
+            if (n)
+                hold_turn(wheel_k, n);
+            part -= (float)n;
+        } else
+            part = 0.0f;
+    } else if (e->id == VIBE_STAGE_HIDDEN)
         for (f = 0; f < 10; f++) {       /* (the stage gone: everything it held let go, and none of it a click) */
             hd[f].moved = 1;
             hold_end(f);
@@ -1660,7 +1687,6 @@ void vibe_on_init(float sample_rate)
 /* ======================================================================= the picture (control flow) === */
 static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, the second column about eighteen
                                             letters: keep to both, or rows are dropped and words cut) */
-    "KEYS", "play the part",
     "PADS 1-4", "part; held: wipe",
     "PADS 5-16", "effects; +A: swap",
     "PAD + ENC 1-4", "its values; 4: lock",
@@ -1668,9 +1694,10 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "A / B", "part / its sound",
     "SHIFT + A / B", "tempo / intensity",
     "DATA", "chord progression",
+    "PLAY HELD", "a new band",
+    "PLAY + DATA", "a band by name",
     "REC, PEDAL", "loop; held: undo",
-    "F1 F2 F3", "sections A B C",
-    "F4 / F5", "a fill / mute",
+    "F1-F3 F4 F5", "A B C, fill, mute",
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "loop; held: edit",
     "K2 SETUP", "then DICE, SPACE",

@@ -3180,11 +3180,10 @@ static void band_new(uint32_t now)      /* PLAY held */
     FL.msg_fx = (uint8_t)r;
     say(FL_MSG_NEWBAND);
 }
-#ifndef FL_VIBE
-/* (FM-1 2.3) PICK A BAND: SELECT turned while PLAY is held goes through the eighteen in their order, from the one that
- * waits (or plays), round from the last to the first. The one picked comes in as a NEW one does: at the next bar line
- * with a fill up to it when the drums play, at once when the song is stopped. Back on the one that plays: nothing
- * waits, the band stays. The deck NEW deals from is left as it is */
+/* (FM-1 2.3, VIBE 2.10) PICK A BAND: SELECT (the VIBE's DATA) turned while PLAY is held goes through the eighteen in
+ * their order, from the one that waits (or plays), round from the last to the first. The one picked comes in as a NEW
+ * one does: at the next bar line with a fill up to it when the drums play, at once when the song is stopped. Back on
+ * the one that plays: nothing waits, the band stays. The deck NEW deals from is left as it is */
 static void band_choose(int d)
 {
     int r = band_wait >= 0 ? band_wait : band_is >= 0 ? band_is : d > 0 ? -1 : 0;
@@ -3204,6 +3203,40 @@ static void band_choose(int d)
     band_wait = (int8_t)r;
     FL.msg_fx = (uint8_t)r;
     say(FL_MSG_NEWBAND);
+}
+#ifdef FL_VIBE
+/* (VIBE 2.10) the picture's NEW BAND button: d 0 deals a new one, as PLAY held does; else d bands on from the one that
+ * waits or plays, as PLAY held and DATA do */
+void fl_seq_band_ask(int d)
+{
+    if (d)
+        band_choose(d);
+    else
+        band_new(FL.now_ms);
+}
+/* the band to name there: the one that waits for its line; else the one asked for last while the section still plays it (a
+ * loop of one's own in a part's place is no matter); else the one whose beat, bass line and way of the chords these are, as
+ * in a song that comes back; -1: none of the eighteen, a band made by hand. (The control flow's: the lists are gone
+ * through by name once) */
+int fl_seq_band_now(void)
+{
+    static uint8_t beat[NRCP], line[NRCP], known;
+    int i, r;
+    if (!known)
+        for (known = 1, r = 0; r < NRCP; r++) {
+            beat[r] = (uint8_t)band_pick(0, RCP[r].beat);
+            line[r] = (uint8_t)band_pick(1, RCP[r].line);
+        }
+    if (band_wait >= 0)
+        return band_wait;
+    for (i = -1; i < NRCP; i++) {
+        int asked = i < 0;
+        r = asked ? band_is : i;
+        if (r >= 0 && FL.tr[FL_CHORDS].style == RCP[r].cs && ((asked && own_loop(FL_DRUMS)) || FL.tr[FL_DRUMS].style == beat[r]) &&
+            ((asked && own_loop(FL_BASS)) || FL.tr[FL_BASS].style == line[r]))
+            return r;
+    }
+    return -1;
 }
 #endif
 static int band_undo(void)              /* REC held: 1 when it was about a band */
@@ -4643,12 +4676,12 @@ static void turn(int e, int d)
         say(FL_MSG_INTEN);
         return;
     }
-    if ((bdown >> FL_B_PLAY & 1u) && e == FL_E_SELECT) {  /* (FM-1 2.3) PLAY held: SELECT picks the band */
+#endif
+    if ((bdown >> FL_B_PLAY & 1u) && e == FL_E_BAND) {    /* PLAY held: SELECT (the VIBE's DATA) picks the band */
         bfired |= 1u << FL_B_PLAY;       /* (letting PLAY go is not a tap, and no NEW is dealt) */
         band_choose(d);
         return;
     }
-#endif
     switch (e) {
     case FL_E_SELECT:
         FL.tempo = (uint16_t)clampi(FL.tempo + d, 40, 240);

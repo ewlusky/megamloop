@@ -10,7 +10,7 @@
  * four parts, so the TAPE goes through the room, the echo and the punch-in effects. IN 1 comes at the host's rate: it
  * is kept in a ring and read at the engine's rate through a windowed sinc, a fixed DH frames late (so that what a
  * chunk needs has always come). What is played in was played to what was heard: it is written TP.lrt + DH host frames
- * earlier than it came, so a layer lands where it was played. The loop's place follows the song's bars: at each bar
+ * and the engine's own delay (FL_ENG_LATE) earlier than it came, so a layer lands where it was played. The loop's place follows the song's bars: at each bar
  * line its place is checked and the speed is nudged (a tenth of a cent at most), or set, after a stop or a section. */
 #include "vibe.h"
 #include "fl_seq.h"
@@ -131,7 +131,7 @@ static void rec_from(uint64_t e)        /* the first take starts at engine frame
 }
 static void close_loop(void);
 #define GRACE 4410u                     /* a tenth of a second at the engine's rate */
-static int64_t wlag_now(void) { return (int64_t)((double)(DH + TP.lrt) * bstep + 0.5); }
+static int64_t wlag_now(void) { return (int64_t)((double)(DH + TP.lrt) * bstep + 0.5) + FL_ENG_LATE; }
 static int late(int held_ms)            /* K3 went down before the last bar line and came up just after it */
 {
     uint64_t since = ef - bar_e0;
@@ -234,7 +234,7 @@ void fl_vibe_tape(float *l, float *r, float *verb_in, int n)
 {
     uint64_t e0 = ef;
     int i, run = FL.run == 2, play;
-    int64_t wlag = (int64_t)((double)(DH + TP.lrt) * bstep + 0.5);
+    int64_t wlag = wlag_now();
     float pk = TP.peak * 0.93f, want_g;
     double rate;
     (void)verb_in;

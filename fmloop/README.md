@@ -26,9 +26,9 @@ arps as files on the computer. Built on fm1-base a62027d.
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
 
-**On the VIBE FM:** FMLOOP 2.9.4, the same band (2.2's, new bands included, in stereo) with a TAPE that loops IN 1, INTENSITY
-(one control that builds the band up from the kick alone) and the rear jacks (the bass on a modular from CV and GATE
-OUT, CLK IN leading the tempo), is in [vibe/](vibe/README.md).
+**On the VIBE FM:** FMLOOP 2.10.0, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
+builds the band up from the kick alone), the rear jacks (the bass on a modular from CV and GATE OUT, CLK IN leading the
+tempo) and a big picture that answers a click, with a button for a NEW BAND, is in [vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -1032,10 +1032,10 @@ the space it came from. PRESETS leaves the sends as they are. **HOME held two se
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
 after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
-How it is made: on the FM-1 from 2.5 the room is eight delay lines, 30 to 58 ms long, that feed each other through
+How it is made: since 2.5 (VIBE 2.10.0) the room is eight delay lines, 30 to 58 ms long, that feed each other through
 a Householder matrix (each takes the others' sum, less its own share), behind two all-passes; it runs at half the
 rate and keeps its lines as 16-bit numbers scaled chunk by chunk, so it takes less memory than the four lines it
-replaces and its quietest tail is not cut short. (The VIBE FM edition keeps the room of four lines.) SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
+replaces and its quietest tail is not cut short. SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
 Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
 times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
 so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the

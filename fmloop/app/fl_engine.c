@@ -254,12 +254,6 @@ typedef struct {
 
 #define K4(a, b, c, d) {KR_##a, KR_##b, KR_##c, KR_##d}
 #include "fl_megasyn.h"                  /* the Mega Drive sounds (Mega Synthesis), each list's last ten */
-/* a value the FM-1 edition has moved on from (the VIBE edition keeps what it was entered with) */
-#ifdef FL_VIBE
-#define FM1_OR(vibe, fm1) (vibe)
-#else
-#define FM1_OR(vibe, fm1) (fm1)
-#endif
 static const fl_patch LEADS[] = {
     /* as the PO-128's lead: a plain pulse that holds, the vibrato a little over half a second in, quick to come and
      * about 5.7 times a second, 0.42 of a half step each way (measured off a recording); a slide only between notes
@@ -275,7 +269,7 @@ static const fl_patch LEADS[] = {
      .glide = 0.036f, .echo = 0.1125f, .verb = 0.075f, .level = 0.195f, .kr = K4(WIDTH, VIBRATO, GLIDE, BITS)},
     /* (2.5, FM-1: the pulse a fifth narrower, so that BLEND has further to go from the triangle: its knob did 3.0 dB
      * end to end, at the floor of what is heard, and 3.6 now; as made, nine parts triangle, it sounds the same) */
-    {.name = "BLEND", .wa = W_PULSE, .wb = W_TRI, .pw = FM1_OR(0.25f, 0.20f), .ratio = 1, .mix = 0.9f,
+    {.name = "BLEND", .wa = W_PULSE, .wb = W_TRI, .pw = 0.20f, .ratio = 1, .mix = 0.9f,
      .att = 0.003f, .dec = 0.35f, .sus = 0.80f, .rel = 0.07f, .steps = 1, .vib_rate = 6.2f, .vib = 0.36f, .vib_delay = 0.20f,
      .glide = 0.025f, .echo = 0.15f, .verb = 0.08f, .level = 0.225f, .kr = K4(BLEND, VIBRATO, SLIDE, PUNCH)},
     {.name = "TRIANGLE", .wa = W_TRI, .wb = W_PULSE, .pw = 0.25f, .ratio = 2,
@@ -552,13 +546,12 @@ static const fl_kit KITS[] = {
     FL_DAC_KITS,
 #endif
 };
-#ifndef FL_VIBE
 /* (2.5) drums whose level was set while the drum before them still rang: eng_test hit a kit's sixteen drums one
  * after another, three quarters of a second apart, and read each one's peak with the last one's tail under it (and
  * the old room's, which rang on some of them). Heard alone, these were under the peak their place in the kit is
  * meant to have by more than the 1.5 dB the test allows (the tabla's GONG, after its long TUN, by 8 dB; a cowbell
  * after its crash by 3 to 4), and SYNTH KIT's RISER over it. Each to its place, as eng_test now reads it alone
- * (FL_CAL's D lines). A game's own drum in the slot is left as it is. The VIBE edition keeps its levels */
+ * (FL_CAL's D lines). A game's own drum in the slot is left as it is */
 static const struct { const fl_drum *d; float g; } DRUM_TRIM[] = {
     {&KIT_CHIP[4], 1.262f},  {&KIT_CHIP[12], 1.553f},                              /* RIM, COWBELL */
     {&KIT_SYNTH[12], 1.446f}, {&KIT_SYNTH[15], 0.835f},                             /* COWBELL, RISER */
@@ -575,7 +568,6 @@ static float drum_trim(const fl_drum *d)
             return DRUM_TRIM[i].g;
     return 1.0f;
 }
-#endif
 static const fl_samp *kit_samp(int kit, int drum)
 {
     const fl_samp *s = KITS[kit].smp;
@@ -586,22 +578,16 @@ static const fl_samp *kit_samp(int kit, int drum)
  * long kick or a ringing bell at the same peak is far louder than a short one (the kits were 9 LU apart). Matched by
  * eng_test's two standard beats, K-weighted (BS.1770), to CHIP KIT's; a quiet kit comes up 2.5 dB at most (its peaks) */
 static const float KIT_GAIN[13] = {
-#ifdef FL_VIBE
-    1.0f, 1.1227f, 0.6427f, 0.6170f, 0.7199f, 0.4969f, 0.7718f,   /* CHIP MICRO SYNTH DUST SEGA TABLA METAL */
-    1.3335f, 0.8072f, 1.1554f, 1.3183f, 1.2085f, 1.0f            /* SONIC RAGE GUNSTAR SHINOBI NINJA MOTAVIA */
-#else                                    /* (2.5) matched again: through the new room and the drums' own saturation */
     1.0000f, 1.1051f, 0.6596f, 0.5254f, 0.6997f, 0.4877f, 0.7852f,   /* CHIP MICRO SYNTH DUST SEGA TABLA METAL */
     1.3335f, 0.7871f, 1.1511f, 1.3272f, 1.2151f, 1.0179f            /* SONIC RAGE GUNSTAR SHINOBI NINJA MOTAVIA */
-#endif
 };
 typedef char kit_gain_size[NKIT <= 13 ? 1 : -1];   /* (a new kit: its level here too) */
 float fl_eng_kit_gain(int kit) { return kit >= 0 && kit < NKIT ? KIT_GAIN[kit] : 1.0f; }
-#ifndef FL_VIBE
 /* (2.5) each chord and lead sound's level again, on top of its own: the sounds were each set to their part's loudness
  * by one chord (A minor) or one note (A) through the old room, which rang on just those notes, so a sound with much
  * room in it (the pads) read 2 dB louder than it is in most keys, and a dry one a little quieter. Set by eng_test's
  * mean over the twelve keys (FL_CAL's Q lines), through the new room; on the part's level, after its DRIVE, so no
- * sound's own character moves. The VIBE edition keeps the levels it was entered with */
+ * sound's own character moves */
 static const float PATCH_TRIM_C[] = {
     1.0691f, 1.1067f, 0.9489f, 1.0194f, 1.1066f, 0.9473f, 1.1822f, 0.8944f, 0.9576f, 0.9867f,
     0.9623f, 1.0480f, 0.9558f, 0.9775f, 1.1463f, 1.0217f, 0.9608f, 0.9950f, 0.9578f
@@ -613,7 +599,6 @@ static const float PATCH_TRIM_L[] = {
 };
 typedef char patch_trim_c_size[(int)(sizeof PATCH_TRIM_C / sizeof PATCH_TRIM_C[0]) == NCHORD ? 1 : -1];   /* (a new sound: */
 typedef char patch_trim_l_size[(int)(sizeof PATCH_TRIM_L / sizeof PATCH_TRIM_L[0]) == NLEAD ? 1 : -1];    /*  its level here too) */
-#endif
 
 /* ---- the punch-in effects: what each is called and what its three knobs turn ----
  * A value is a place on a list (LENGTH: 1/2 .. 1/64 of a bar) or a plain amount 0..32. The names are what the
@@ -831,7 +816,6 @@ static float out_l[CH], out_r[CH];      /* the chunk being given out, and how mu
 static uint32_t out_have, out_at;
 static float out_loud;                  /* the loudest of what was given out lately (fl_eng_loud) */
 static float dc_l, dc_r;
-#ifndef FL_VIBE
 /* (FM-1 2.5) the master. Until 2.4 the whole music went through one soft limit, so a kick bent the bass and the chord
  * held under it (7 % of them for a tenth of a second) and a loud bass bent the chords all the time. Now the bass and
  * the drums are bent each on its own (part_run: the same curve, on the part alone, so each alone sounds as it did),
@@ -854,7 +838,6 @@ static float lim_l[CH], lim_r[CH];       /* the chunk held back, as it came */
 static float lim_g = 1.0f, lim_need = 1.0f;     /* the level now; what the chunk held back takes at most */
 static uint8_t lim_hold;
 static float lim_low = 1.0f;             /* the lowest level lately (fl_eng_limit) */
-#endif
 
 /* the echo: a mono line of 16-bit samples at half the rate (1.48 s), read at 3/16 of a bar, fed back through a
  * low-pass */
@@ -863,23 +846,6 @@ static int16_t echo_buf[ECHO_N];
 static uint32_t echo_w;
 static float echo_len, echo_len_to, echo_lp, echo_throw;
 static float echo_x, echo_x2, echo_d;   /* the last two samples in, the last out (the line takes and gives two a time) */
-#ifdef FL_VIBE
-/* the reverb: two all-pass diffusers into four delay lines that feed each other */
-#define RV0 1117u
-#define RV1 1423u
-#define RV2 1777u
-#define RV3 2063u
-#define AP0 347u
-#define AP1 113u
-static float rv0[RV0], rv1[RV1], rv2[RV2], rv3[RV3], ap0[AP0], ap1[AP1];
-static uint32_t rvi0, rvi1, rvi2, rvi3, api0, api1;
-static float rvd0, rvd1, rvd2, rvd3;
-/* (2.0) The room in two halves, so the second core can make most of it beside the music: what its four lines give
- * back in a chunk was written into them 25 ms and more before, so it is worked out first (room_out: the damping, the
- * two sides, the shimmer, and what each line takes back), and this chunk's music goes in after (room_in: the two
- * all-passes, the lines written). The same sums in the same order as one loop: the same sound */
-static float rv_out_l[CH], rv_out_r[CH], rv_fbt[4][CH], rv_sht[CH];
-#else
 /* (FM-1 2.5) The room: FINGERPAINT's (fpm_engine.c). Eight lines that feed each other through one mirror (a
  * Householder matrix: each takes back what it gave, less a quarter of what all eight gave), damped in the loop, at
  * half the rate and in 16 bits: 352 ms of line where the four before held 145, so a denser, smoother tail, in 16 KB
@@ -918,7 +884,6 @@ static FL_SND_INL float rv_mirror(float fb)         /* fb^RV_RATIO: the four lin
     float ln = u * (1.0f + u * (0.5f + u * (0.33333333f + u * (0.25f + u * (0.2f + u * 0.16666667f)))));
     return exp_neg(RV_RATIO * ln);
 }
-#endif
 /* SPACE (the page after DICE): what the echo and the room are when no punch-in throws into them, for the song. The
  * echo's time, repeats and tone; WOBBLE, a tape machine's slow drift on its time (two slow sines, so it never quite
  * repeats); DUCK, the echo dipping while the lead plays and swelling in the gaps (an envelope follower on the lead).
@@ -930,9 +895,7 @@ static struct {
 } space;
 #define SH_N 2048u
 #define SH_D 1764.0f                     /* 40 ms: the heads' sweep */
-#ifndef FL_VIBE
 #define SH_D2 882.0f                     /* (FM-1 2.5) the same 40 ms at the room's half rate */
-#endif
 #ifndef SHK
 #define SHK 0.8f                         /* SHIMMER 10: this much of the most the room can take (chunk()) */
 #endif
@@ -1516,10 +1479,6 @@ void fl_eng_init(void)
     memset(&fx, 0, sizeof fx);
     memset(echo_buf, 0, sizeof echo_buf);
     memset(tape, 0, sizeof tape);
-#ifdef FL_VIBE
-    memset(rv0, 0, sizeof rv0); memset(rv1, 0, sizeof rv1); memset(rv2, 0, sizeof rv2); memset(rv3, 0, sizeof rv3);
-    memset(ap0, 0, sizeof ap0); memset(ap1, 0, sizeof ap1);
-#else
     memset(rv_buf, 0, sizeof rv_buf); memset(rv_pos, 0, sizeof rv_pos); memset(rv_lp, 0, sizeof rv_lp);
     memset(rv_isc, 0, sizeof rv_isc);
     rv_t = 0;
@@ -1527,13 +1486,9 @@ void fl_eng_init(void)
     rai0 = rai1 = 0;
     rv_x1 = rv_x2 = 0.0f;
     memset(rv_hl, 0, sizeof rv_hl); memset(rv_hr, 0, sizeof rv_hr);
-#endif
     memset(rv_out_l, 0, sizeof rv_out_l); memset(rv_out_r, 0, sizeof rv_out_r);
     memset(rv_fbt, 0, sizeof rv_fbt); memset(rv_sht, 0, sizeof rv_sht);
     memset(cho_buf, 0, sizeof cho_buf);
-#ifdef FL_VIBE
-    rvd0 = rvd1 = rvd2 = rvd3 = 0.0f;
-#endif
     echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
     drum_lp = drum_lp_r = 0.0f;
     echo_pan_ph = 0.0f;
@@ -1543,16 +1498,11 @@ void fl_eng_init(void)
     out_have = out_at = 0;
     out_loud = 0.0f;
     dc_l = dc_r = 0.0f;
-#ifndef FL_VIBE
     memset(lim_l, 0, sizeof lim_l); memset(lim_r, 0, sizeof lim_r);
     lim_g = lim_need = lim_low = 1.0f;
     lim_hold = 0;
-#endif
     echo_w = cho_w = 0;
     cho_ph = 0.0f;
-#ifdef FL_VIBE
-    rvi0 = rvi1 = rvi2 = rvi3 = api0 = api1 = 0;
-#endif
     rng_state = 0x1234567u;
     memset(line, 0, sizeof line);
     memset(flg_buf, 0, sizeof flg_buf);
@@ -1564,11 +1514,7 @@ void fl_eng_init(void)
         fl_eng_space(i, fl_eng_space_home(i));
     memset(sh_buf, 0, sizeof sh_buf);
     sh_w = 0;
-#ifdef FL_VIBE
-    sh_ph = SH_D;
-#else
     sh_ph = SH_D2;
-#endif
     sh_lp = sh_hp = sh_out = sh_now = 0.0f;
     sh_pk = sh_env = 0.0f;
     sh_fg = 0.35f;
@@ -1580,9 +1526,7 @@ void fl_eng_init(void)
     fx.echo_t = space.time;
     fx.rv_fb = space.rfb;
     fx.rv_damp = space.rdamp;
-#ifndef FL_VIBE
     rv_g = rv_mirror(fx.rv_fb);
-#endif
     beat_no = 0;
     for (i = 0; i < FL_NFXT; i++) {
         int k;
@@ -1940,10 +1884,8 @@ void fl_eng_drum(int drum, float vel)
         v->burst = 0;
         v->se = 1.0f;
     }
-#ifndef FL_VIBE
     else
         v->vel *= drum_trim(d);
-#endif
 }
 void fl_eng_click(int accent)
 {
@@ -3802,64 +3744,6 @@ static FL_SND_RAM void fx_chain(float *l, float *r)
 #ifdef FL_VIBE
 void fl_vibe_tape(float *l, float *r, float *verb_in, int n);
 #endif
-#ifdef FL_VIBE
-/* the room's far half, a chunk (the second core's): what the lines give back now, damped, out to the two sides and
- * through the shimmer; what each line takes back, and what the shimmer gives the room's input, kept for room_in */
-static void room_out(void)
-{
-    uint32_t i0 = rvi0, i1 = rvi1, i2 = rvi2, i3 = rvi3;
-    int i;
-    for (i = 0; i < CH; i++) {
-        float a = rv0[i0], b2 = rv1[i1], c = rv2[i2], d2 = rv3[i3], s;
-        rv_sht[i] = sh_now * sh_out;
-        rvd0 += fx.rv_damp * (a - rvd0); rvd1 += fx.rv_damp * (b2 - rvd1);     /* the highs die first */
-        rvd2 += fx.rv_damp * (c - rvd2); rvd3 += fx.rv_damp * (d2 - rvd3);
-        a = rvd0; b2 = rvd1; c = rvd2; d2 = rvd3;
-        s = 0.5f * (a + b2 + c + d2);
-        rv_fbt[0][i] = fx.rv_fb * (a - s);
-        rv_fbt[1][i] = fx.rv_fb * (b2 - s);
-        rv_fbt[2][i] = fx.rv_fb * (c - s);
-        rv_fbt[3][i] = fx.rv_fb * (d2 - s);
-        if (++i0 >= RV0) i0 = 0;
-        if (++i1 >= RV1) i1 = 0;
-        if (++i2 >= RV2) i2 = 0;
-        if (++i3 >= RV3) i3 = 0;
-        rv_out_l[i] = 0.7f * (a + c);
-        rv_out_r[i] = 0.7f * (b2 + d2);
-        if (sh_now > 0.0f) {             /* SHIMMER: the room's sound an octave up, back into the room */
-            float d1 = sh_ph, dd = sh_ph + 0.5f * SH_D, p1, p2, w1, v1, v2, f1, f2, q = a + b2 + c + d2;
-            int32_t k1, k2;
-            if (dd >= SH_D)
-                dd -= SH_D;
-            if (fl_abs(q) > sh_pk)
-                sh_pk = fl_abs(q);
-            sh_buf[sh_w] = to16(sh_fg * q);
-            p1 = (float)sh_w - d1;
-            p2 = (float)sh_w - dd;
-            if (p1 < 0.0f) p1 += (float)SH_N;
-            if (p2 < 0.0f) p2 += (float)SH_N;
-            k1 = (int32_t)p1; f1 = p1 - (float)k1; k1 &= (int32_t)(SH_N - 1u);
-            k2 = (int32_t)p2; f2 = p2 - (float)k2; k2 &= (int32_t)(SH_N - 1u);
-            v1 = (float)sh_buf[k1] + f1 * (float)(sh_buf[(k1 + 1) & (SH_N - 1u)] - sh_buf[k1]);
-            v2 = (float)sh_buf[k2] + f2 * (float)(sh_buf[(k2 + 1) & (SH_N - 1u)] - sh_buf[k2]);
-            w1 = 1.0f - fl_abs(2.0f * d1 * (1.0f / SH_D) - 1.0f);  /* (each head silent where it jumps) */
-            sh_lp += 0.45f * ((w1 * v1 + (1.0f - w1) * v2) * (1.0f / 16384.0f) - sh_lp);  /* (above 4 kHz: away) */
-            sh_hp += 0.02f * (sh_lp - sh_hp);    /* (below 140 Hz: away, so nothing low goes round and round) */
-            sh_out = sh_lp - sh_hp;
-            sh_out = sh_out > 0.5f ? 0.5f : sh_out < -0.5f ? -0.5f : sh_out;
-            sh_w = (sh_w + 1u) & (SH_N - 1u);
-            sh_ph -= 1.0f;               /* (a head reads two samples for each one written: an octave up) */
-            if (sh_ph < 0.0f)
-                sh_ph += SH_D;
-        } else
-            sh_out = 0.0f;
-    }
-    if (fl_abs(rvd0) < 1e-12f) rvd0 = 0.0f;
-    if (fl_abs(rvd1) < 1e-12f) rvd1 = 0.0f;
-    if (fl_abs(rvd2) < 1e-12f) rvd2 = 0.0f;
-    if (fl_abs(rvd3) < 1e-12f) rvd3 = 0.0f;
-}
-#else
 #ifndef RV_OUT
 #define RV_OUT 0.65f                     /* four lines a side, as loud as the four lines' room was: its share of a band
                                             (chords, lead, bass and drums through four chords) is that room's within
@@ -3995,7 +3879,6 @@ static FL_SND_RAM void room_in(float *l, float *r, const float *verb_in)
         r[i] += rv_out_r[i];
     }
 }
-#endif
 
 /* (2.0) A part's chunk: its voices into its bus, then its own treatment, its level and its sends, into po (what it
  * adds to the two sides and to the two sends). Either core can make a part: each writes only that part's voices, bus,
@@ -4006,13 +3889,9 @@ static FL_SND_RAM void part_run(int p)
     fl_part *pp = &P[p];
     float *b = bus[p], *br = dbus_r, *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
     float pl = 1.0f - PART_X[p] * st_wnow, pr = 1.0f + PART_X[p] * st_wnow;   /* (its place) */
-#ifdef FL_VIBE
-    float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p] * (p == FL_DRUMS ? KIT_GAIN[pp->patch] : 1.0f);
-#else
     float want = pp->level * pp->level * 2.0f * pp->mute * fx.solo[p]
                  * (p == FL_DRUMS ? KIT_GAIN[pp->patch] : p == FL_CHORDS ? PATCH_TRIM_C[pp->patch]
                     : p == FL_LEAD ? PATCH_TRIM_L[pp->patch] : 1.0f);
-#endif
     float g0 = pp->lvl_now, dg = (want - g0) * (1.0f / CHF);
     float pk = 0.0f, se = pp->send_echo * pp->send[0], sv = pp->send_verb * pp->send[1];
     float dz = pp->dry_now, ddz = (pp->dry - dz) * (1.0f / CHF);   /* (the part itself, its sends untouched) */
@@ -4162,23 +4041,16 @@ static FL_SND_RAM void part_run(int p)
             s = b[i] * g0;
             if (p == FL_DRUMS) {         /* (its two sides: the sends take their middle) */
                 s2 = br[i] * g0;
-#ifndef FL_VIBE
                 ol[i] = soft(s) * dz;    /* (FM-1 2.5) the drums bent on their own, as the master bent them */
                 or_[i] = soft(s2) * dz;
-#else
-                ol[i] = s * dz;
-                or_[i] = s2 * dz;
-#endif
                 s = 0.5f * (s + s2);
                 s2 = 0.5f * (b[i] + br[i]);
             } else {
-#ifndef FL_VIBE
                 if (p == FL_BASS) {      /* (FM-1 2.5) the bass bent on its own, as the master bent it */
                     float sb = soft(s);
                     ol[i] = sb * dz * pl;
                     or_[i] = sb * dz * pr;
                 } else
-#endif
                 {
                     ol[i] = s * dz * pl;
                     or_[i] = s * dz * pr;
@@ -4339,22 +4211,15 @@ static FL_SND_RAM void chunk(float *l, float *r)
         float c = on ? 0.05f : 0.0006f, f2;
         fx.rv_fb += ((on ? 0.86f + (float)wp[0] * (0.125f / 32.0f) : space.rfb) - fx.rv_fb) * c;
         fx.rv_damp += ((on ? 0.15f + (float)wp[2] * (0.7f / 32.0f) : space.rdamp) - fx.rv_damp) * c;
-#ifndef FL_VIBE
         rv_g = rv_mirror(fx.rv_fb);     /* (FM-1 2.5) the eight lines' feedback for it */
-#endif
         /* the most the room can take back before its tail stops falling: ten times what it loses each pass, and
          * 1.7 at most (measured after loud playing, every ROOM TONE, WASH's rooms too: 0.15 at its biggest, 0.65 at
          * SIZE 10, 1.4 at 6, 1.7 at 2 and 0), kept to 80 % of it */
         {
             float x = 1.0f - (fx.rv_fb < 0.99f ? fx.rv_fb : 0.99f);
-#ifdef FL_VIBE
-            x *= 10.0f * SHK;
-            sh_now += (space.shim * (x < 1.7f * SHK ? x : 1.7f * SHK) - sh_now) * 0.05f;
-#else
             /* (FM-1 2.5) the eight lines' room, measured the same way, takes less at the small SIZEs and more at the
              * big: 1.36 at SIZE 0, 1.08 at 6, 0.75 at 10, about 2.67 times the root of what it loses each pass */
             sh_now += (space.shim * 2.67f * SHK * fl_sqrt(x) - sh_now) * 0.05f;
-#endif
         }
         if (sh_now < 0.0005f)
             sh_now = 0.0f;
@@ -4501,33 +4366,7 @@ static FL_SND_RAM void chunk(float *l, float *r)
             echo_lp = 0.0f;
     }
 
-#ifdef FL_VIBE
-    for (i = 0; i < CH; i++) {         /* the room's near half: this chunk in, through the all-passes into its lines */
-        float x = verb_in[i] + fx.wash * 0.5f * (l[i] + r[i]) + rv_sht[i], y, s;
-        y = ap0[api0];                                   /* two all-passes smear the input */
-        s = x + 0.6f * y;
-        ap0[api0] = s;
-        x = y - 0.6f * s;
-        if (++api0 >= AP0) api0 = 0;
-        y = ap1[api1];
-        s = x + 0.6f * y;
-        ap1[api1] = s;
-        x = y - 0.6f * s;
-        if (++api1 >= AP1) api1 = 0;
-        rv0[rvi0] = x + rv_fbt[0][i];
-        rv1[rvi1] = x + rv_fbt[1][i];
-        rv2[rvi2] = x + rv_fbt[2][i];
-        rv3[rvi3] = x + rv_fbt[3][i];
-        if (++rvi0 >= RV0) rvi0 = 0;
-        if (++rvi1 >= RV1) rvi1 = 0;
-        if (++rvi2 >= RV2) rvi2 = 0;
-        if (++rvi3 >= RV3) rvi3 = 0;
-        l[i] += rv_out_l[i];             /* and what it gives back (room_out) */
-        r[i] += rv_out_r[i];
-    }
-#else
     room_in(l, r, verb_in);
-#endif
 
     /* the punch-in effects: those of the tape, then the rest */
     fx_tape(l, r);
@@ -4557,9 +4396,6 @@ FL_SND_RAM void fl_eng_render(int32_t *lr, uint32_t n, float gain)
     float g = gain * 8388000.0f, pk = 0.0f;     /* (a hair under full scale: the limit's 1.0 may round a bit up) */
     while (k < n) {
         if (!out_have) {
-#ifdef FL_VIBE
-            chunk(out_l, out_r);
-#else
             static float nl[CH], nr[CH];     /* (not on the audio interrupt's stack) */
             float top = 0.0f, need, to, g0 = lim_g, dg;
             int i;
@@ -4602,21 +4438,13 @@ FL_SND_RAM void fl_eng_render(int32_t *lr, uint32_t n, float gain)
             lim_g = to;
             if (to < lim_low)
                 lim_low = to;
-#endif
             out_have = CH;
             out_at = 0;
         }
         while (out_have && k < n) {
             float a, b;
-#ifdef FL_VIBE
-            dc_l += 0.0015f * (out_l[out_at] - dc_l);    /* what does not move (a driven bass leaves some) is taken out */
-            dc_r += 0.0015f * (out_r[out_at] - dc_r);
-            a = soft(out_l[out_at] - dc_l);
-            b = soft(out_r[out_at] - dc_r);
-#else
             a = out_l[out_at];
             b = out_r[out_at];
-#endif
             lr[2u * k] = (int32_t)(a * g);
             lr[2u * k + 1u] = (int32_t)(b * g);
             a = fl_abs(a) > fl_abs(b) ? fl_abs(a) : fl_abs(b);
@@ -4630,11 +4458,9 @@ FL_SND_RAM void fl_eng_render(int32_t *lr, uint32_t n, float gain)
     out_loud = pk > out_loud * 0.7f ? pk : out_loud * 0.7f;
 }
 float fl_eng_loud(void) { return out_loud; }
-#ifndef FL_VIBE
 int fl_eng_limit(void)
 {
     int v = (int)(lim_low * 1000.0f + 0.5f);
     lim_low = lim_g;
     return v;
 }
-#endif
