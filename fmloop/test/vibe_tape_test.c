@@ -506,9 +506,14 @@ static int saves(void)
 }
 static int opens(void)
 {
+    int p, k, n = 0;
     double d;
+    for (p = 0; p < FL_NPART; p++)
+        for (k = 0; k < FL_NKNOB; k++)
+            n += fl_eng_knob_now(p, k) == fl_eng_knob_home(p, k);
+    CHECK(n == FL_NPART * FL_NKNOB, "opened again: its sounds are to the hair as they were made (%d values)", n);
     CHECK(TP.state == TAPE_PLAY && TP.bars == 2 && fabsf(TP.level - 0.70625f) < 1e-4f && TP.mon == 0.75f && TP.kind == 2,
-          "opened again: its loop of 2 bars, its level, its input (state %d, %.4f)", TP.state, (double)TP.level);
+          "its loop of 2 bars, its level, its input (state %d, %.4f)", TP.state, (double)TP.level);
     d = sounds(3.0);
     CHECK(d < -190.0, "silent until PLAY (%.0f dB)", d);
     only_tape();

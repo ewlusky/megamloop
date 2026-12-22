@@ -5663,6 +5663,14 @@ int fl_seq_load(const uint8_t *b, int len)
         fl_eng_patch(p, b[n++]);
         for (k = 0; k < FL_NKNOB; k++)
             fl_eng_knob(p, k, (float)b[n++] * (1.0f / 255.0f));
+#ifdef FL_VIBE
+        for (k = 0; k < FL_NKNOB; k++) {        /* a knob as the sound was made: there to the hair, not on the song's
+                                                   step beside it (it sounds and reads as when the song was kept) */
+            float made = fl_eng_knob_home(p, k);
+            if ((uint8_t)(made * 255.0f + 0.5f) == (uint8_t)(fl_eng_knob_now(p, k) * 255.0f + 0.5f))
+                fl_eng_knob(p, k, made);
+        }
+#endif
         FL.level[p] = b[n++] > 32 ? 22 : b[n - 1];
         fl_eng_level(p, (float)FL.level[p] * (1.0f / 32.0f));
         T->mute = b[n++] != 0;

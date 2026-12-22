@@ -2027,12 +2027,13 @@ static void draw_tape(int x, int y, int w, int h)
     static const char *const SAYS[4] = {"", "UNDONE", "BACK", "NO ROOM"};
     int st = TP.state, blink = (int)(FL.now_ms >> 7 & 1u);
     uint32_t col = st == TAPE_REC || st == TAPE_CLOSING || (st == TAPE_ARMED && blink) ? C_RED : st == TAPE_DUB ? 0xFF8A3Du : st == TAPE_PLAY ? C_GREEN : C_DIM;
+    int says = TP.says && FL.now_ms - TP.says_ms < 1500u;
+    const char *word = says ? SAYS[TP.says] : TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st];
     vg_round(x, y, w, h, 5, C_BG2);
-    vg_text("TAPE", x + 6, y + 2, VG_SMALL, C_DIM, VG_LEFT);
-    if (TP.says && FL.now_ms - TP.says_ms < 1500u)
-        vg_text(SAYS[TP.says], x + w - 5, y + 2, VG_SMALL, C_GOLD, VG_RIGHT);
-    else
-        vg_text(TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st], x + w - 5, y + 2, VG_SMALL, col, VG_RIGHT);
+    if (vg_text_width("TAPE", VG_SMALL) + vg_text_width(word, VG_SMALL) + 12 <= w)   /* (a long word has the small box to
+                                                                                        itself) */
+        vg_text("TAPE", x + 5, y + 2, VG_SMALL, C_DIM, VG_LEFT);
+    vg_text(word, x + w - 3, y + 2, VG_SMALL, says ? C_GOLD : col, VG_RIGHT);
     vg_rect(x + 6, y + h - 10, w - 12, 4, C_LINE);
     if (st >= TAPE_PLAY)
         vg_rect(x + 6, y + h - 10, (int)((float)(w - 12) * TP.pos01), 4, col);
