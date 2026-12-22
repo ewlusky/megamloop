@@ -35,7 +35,7 @@ if [ "$2" = check ]; then
             "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
     }
     pids=
-    for t in tape host inten push click; do
+    for t in tape host inten push click random; do
         test_build $t & pids="$pids $!"
     done
     for p in $pids; do wait "$p"; done
@@ -45,6 +45,7 @@ if [ "$2" = check ]; then
     #   tape: the TAPE: its bar lines, its place at any tempo, its layers, its edges; what a DAW's project keeps; and every
     #         effect locked over a STOP
     #   host: a host that leads, and the host's rate and block size
+    #   random: visitors who press, turn and drag anything at random, then let go and press STOP twice: silence
     # (each file in test/ says what is asked; the long ones first; what one says is kept together; one that fails fails all)
     ASAN_OPTIONS=detect_leaks=0 xargs -P 4 -I@ sh -c '
         if o=$("$0"/@ 2>&1); then r=0; else r=1; fi
@@ -57,6 +58,12 @@ click_test 2
 click_test 5
 click_test 6
 click_test 7
+click_test 8
+click_test 9
+random_test 100 6 20
+random_test 106 6 20
+random_test 112 6 20
+random_test 118 6 20
 inten_test
 push_test
 tape_test locks 0 6

@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH, Q_BAND };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH, Q_BAND, Q_HUSH };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -62,14 +62,73 @@ static void put(int t, int id, int v)
 static int q_empty(void) { return __atomic_load_n(&q_r, __ATOMIC_ACQUIRE) == q_w; }
 static void param_apply(int i, int v);   /* (the DAW's parameters, below) */
 static int clk_play(int down);           /* (CLK IN, below: PLAY from a stop waits for the next pulse) */
-static void clk_in(int what, int v);
+static void clk_in(int v);
+static void clk_wait_no_more(void);
+/* 2.10.2: STOP while the song stands ends what still sounds: a long crash, an echo with all its REPEATS at a slow tempo
+   (half a minute), the lead's latched keys, a key still down or one whose end never came. The voices let go at once, all
+   that is heard fades over 30 ms, and then the echo and the room are emptied. Whatever is played while it fades ends the
+   fade, and is heard. */
+#define HUSH_FADE 40                     /* steps of 32 frames */
+#define HUSH_ALL 56                      /* and a little of nothing: a voice cut short takes 28 ms to be gone */
+static int hush;                         /* 0, or which step of it comes next */
+static void hush_begin(void)
+{
+    clk_wait_no_more();                  /* (PLAY waiting for CLK IN's next pulse: it waits no more) */
+    if (FL.run)
+        return;
+    fl_seq_hush(eng_ms);
+    hush = 1;
+}
+static void hush_end(void)
+{
+    if (hush)
+        fl_eng_hush();
+    hush = 0;
+}
+/* 2.10.2: a tap on a laptop's trackpad lets a key go a millisecond or two after it was pressed. Both fell into one step of
+   the sound, and nothing was heard. No finger is that quick: the end of a hand's key (UP_HAND: the VIBE's keys, the
+   stage's, an effect's pad) that comes within 30 ms of its beginning waits until the key has been down for 100. It waits
+   here, in the audio flow, so it needs no picture, and a loop keeps the note as it was heard. MIDI ends where it says. */
+#define TAP_QUICK 30u
+#define TAP_LEN 100u
+#define UP_HAND 2                        /* (Q_KEY's v: 1 down, 0 up, 2 up by a hand) */
+static int slid;                         /* the control flow: a pointer went on to the next key: this one ends here */
+static uint32_t tap_t0[FL_NKEY], tap_wait;       /* when each key went down (eng_ms), and whose end waits (a bit a key) */
+static void tap_ends(uint32_t ms)
+{
+    int k;
+    for (k = 0; tap_wait && k < FL_NKEY; k++)
+        if ((tap_wait >> k & 1u) && ms - tap_t0[k] >= TAP_LEN) {
+            tap_wait &= ~(1u << k);
+            fl_seq_key(k, 0, ms);
+        }
+}
+static void key_in(int k, int v, uint32_t ms)
+{
+    if (k < 0 || k >= FL_NKEY)
+        return;
+    if (v == UP_HAND && ms - tap_t0[k] < TAP_QUICK) {
+        tap_wait |= 1u << k;
+        return;
+    }
+    if (tap_wait >> k & 1u) {            /* (down again before that: the first one ends here) */
+        tap_wait &= ~(1u << k);
+        fl_seq_key(k, 0, ms);
+    }
+    if (v == 1) {
+        tap_t0[k] = ms;
+        hush_end();
+    }
+    fl_seq_key(k, v == 1, ms);
+}
 static void drain(void)                  /* the audio flow */
 {
     uint32_t w = __atomic_load_n(&q_w, __ATOMIC_ACQUIRE), r = q_r, ms = eng_ms;
+    tap_ends(ms);
     for (; r != w; r++) {
         const qcmd *c = &Q[r % QN];
         switch (c->t) {
-        case Q_KEY: fl_seq_key(c->id, c->v, ms); break;
+        case Q_KEY: key_in(c->id, c->v, ms); break;
         case Q_BTN:
             if (c->id != FL_B_PLAY || !clk_play(c->v))
                 fl_seq_button(c->id, c->v, ms);
@@ -77,9 +136,10 @@ static void drain(void)                  /* the audio flow */
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
         case Q_TAPE: tape_cmd(c->id, c->v); break;
         case Q_PARAM: param_apply(c->id, c->v); break;
-        case Q_CLK: clk_in(c->id, c->v); break;
+        case Q_CLK: clk_in(c->v); break;
         case Q_PUSH: fl_seq_push(c->id); break;
         case Q_BAND: fl_seq_band_ask(c->v); break;
+        case Q_HUSH: hush_begin(); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -156,6 +216,8 @@ static void eng32(int n)                 /* 32 frames more from the engine (n: t
         bn = RN - 32;                    /* (never: what is used is let go after every block) */
     eng_n = n;
     drain();
+    if (FL.run)
+        hush_end();
     fl_seq_render(elr, 32, 1.0f, eng_ms);
     {                                    /* buffer place bn comes out when the converter's place bpos reaches it, and what
                                             these frames play is in the next ones (FL_ENG_LATE) */
@@ -167,6 +229,15 @@ static void eng32(int n)                 /* 32 frames more from the engine (n: t
     for (i = 0; i < 32; i++) {
         bl[bn + i] = (float)elr[2 * i] * (1.0f / 8388608.0f);
         br[bn + i] = (float)elr[2 * i + 1] * (1.0f / 8388608.0f);
+    }
+    if (hush) {
+        for (i = 0; i < 32; i++) {
+            float g = 1.0f - ((float)(hush - 1) + (float)i * (1.0f / 32.0f)) * (1.0f / HUSH_FADE);
+            bl[bn + i] *= g > 0.0f ? g : 0.0f;
+            br[bn + i] *= g > 0.0f ? g : 0.0f;
+        }
+        if (++hush > HUSH_ALL)
+            hush_end();
     }
     bn += 32;
 }
@@ -422,6 +493,7 @@ static int clk_leads(void)
     return ci_on && !(tp && tp->has) && !(ev_bpm > 0.0f);
 }
 static float clk_tempo_out(void) { return clk_leads() ? ci_bpm : 0.0f; }
+static void clk_wait_no_more(void) { ci_arm = 0; }
 static void clk_start(void)              /* the song starts on this pulse */
 {
     uint32_t ms = eng_ms;
@@ -443,15 +515,10 @@ static int clk_play(int down)            /* PLAY (the audio flow): 1 = CLK IN to
     ci_eat = 1;
     return 1;
 }
-static void clk_in(int what, int v)      /* what 0: a pulse, v tenths of a ms since the one before (0: the first);
-                                            1: STOP while it waits: the wait ends */
+static void clk_in(int v)                /* a pulse, v tenths of a ms since the one before (0: the first) */
 {
     float s = (float)v * 1e-4f, avg = 0.0f, tol;
     int i, d;
-    if (what == 1) {
-        ci_arm = 0;
-        return;
-    }
     ci_at = hf + (uint64_t)eng_n;
     if (ci_run && FL.run)
         ci_cnt++;
@@ -708,7 +775,7 @@ static void key(int n, int d)            /* key n (0 the lowest C) down or up: t
         key_on[n] = (uint8_t)(d != 0);
         if (d)
             key_fk[n] = (int8_t)vibe_fm1_key(n);
-        put(Q_KEY, key_fk[n], d);
+        put(Q_KEY, key_fk[n], d ? 1 : slid ? 0 : UP_HAND);
     }
 }
 static int k3_down, k3_fired, k3_turned, k3_shift, input_asked;
@@ -759,7 +826,7 @@ static void fx_key(int i, int d)         /* effect key i (0..15), without holdin
         put(Q_KEY, WK[i], 1);
         btn(FL_B_FX, 0);
     } else
-        put(Q_KEY, WK[i], d);
+        put(Q_KEY, WK[i], d ? 1 : slid ? 0 : UP_HAND);
 }
 static void sec_key(int k, int d)        /* a section (0..2) or the fill (3): SEQ held and the part's button. With K6 held
                                             SEQ is down already, and the sections in turn are a chain */
@@ -1122,7 +1189,7 @@ static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP, an
     else if (b == 2 && d && FL.run)
         tap(FL_B_PLAY);
     else if (b == 2 && d)
-        put(Q_CLK, 1, 0);
+        put(Q_HUSH, 0, 0);
 }
 /* Until the first PLAY a big button in the picture's sky says what it does (2.9.4), on the screen and on the stage, and
  * PLAY's light breathes: a first open, or a song come back to that has a band and no loops. The button makes room for a
@@ -1257,7 +1324,9 @@ static void hold_end(int f)
 }
 static void take(int f, int what, int id)
 {
+    slid = 1;
     hold_end(f);                         /* (never two at once) */
+    slid = 0;
     hd[f].what = (uint8_t)what;
     hd[f].id = (int8_t)id;
     if (f != SCR)
@@ -1572,7 +1641,7 @@ void vibe_on_event(const vibe_event *e)
             if (e->down && FL.run)
                 tap(FL_B_PLAY);
             else if (e->down)
-                put(Q_CLK, 1, 0);    /* (PLAY waiting for CLK IN's next pulse: it waits no more) */
+                put(Q_HUSH, 0, 0);
             break;
         case VB_REC: btn(FL_B_REC, e->down); break;
         case VB_OCT_DOWN: btn(FL_B_OCTDN, e->down); break;

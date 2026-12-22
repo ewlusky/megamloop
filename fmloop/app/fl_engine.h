@@ -118,6 +118,9 @@ int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1:
 unsigned fl_eng_drum_hits(int drum, float *vel); /* how many times the drum was struck (counting on), the last one's vel */
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */
+#ifdef FL_VIBE
+void fl_eng_hush(void);                          /* (VIBE 2.10.2) the echo, the room, the chorus and the effects' lines emptied */
+#endif
 void fl_eng_click(int accent);
 void fl_eng_click_level(float v);
 const fl_fxdef *fl_eng_fx_def(int type);

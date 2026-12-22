@@ -1784,6 +1784,27 @@ void fl_eng_all_off(int part)
             if (DV[i].on)
                 DV[i].on = 2;            /* a quick fade */
 }
+#ifdef FL_VIBE
+/* (VIBE 2.10.2) what the echo, the room, the chorus and the effects still hold is gone. It cuts, so the app has faded what
+ * is heard. What is set stays set, and the voices are fl_eng_all_off's */
+void fl_eng_hush(void)
+{
+    memset(echo_buf, 0, sizeof echo_buf);
+    echo_lp = echo_throw = echo_x = echo_x2 = echo_d = 0.0f;
+    memset(rv_buf, 0, sizeof rv_buf); memset(rv_lp, 0, sizeof rv_lp);
+    memset(ra0, 0, sizeof ra0); memset(ra1, 0, sizeof ra1);
+    rv_x1 = rv_x2 = 0.0f;
+    memset(rv_hl, 0, sizeof rv_hl); memset(rv_hr, 0, sizeof rv_hr);
+    memset(rv_out_l, 0, sizeof rv_out_l); memset(rv_out_r, 0, sizeof rv_out_r);
+    memset(rv_fbt, 0, sizeof rv_fbt); memset(rv_sht, 0, sizeof rv_sht);
+    memset(sh_buf, 0, sizeof sh_buf);
+    sh_lp = sh_hp = sh_out = sh_pk = sh_env = 0.0f;
+    memset(cho_buf, 0, sizeof cho_buf);
+    memset(tape, 0, sizeof tape);
+    memset(line, 0, sizeof line);
+    memset(flg_buf, 0, sizeof flg_buf);
+}
+#endif
 void fl_eng_release(int part, int src)   /* what one player holds, let go as a key let go would be */
 {
     int i;
