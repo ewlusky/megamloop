@@ -26,7 +26,7 @@ arps as files on the computer. Built on fm1-base a62027d.
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
 
-**On the VIBE FM:** FMLOOP 2.10.0, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
+**On the VIBE FM:** FMLOOP 2.10.1, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
 builds the band up from the kick alone), the rear jacks (the bass on a modular from CV and GATE OUT, CLK IN leading the
 tempo) and a big picture that answers a click, with a button for a NEW BAND, is in [vibe/](vibe/README.md).
 

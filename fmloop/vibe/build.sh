@@ -25,23 +25,25 @@ cp "$HERE"/app/db_*.h "$S/"              # dicebox: the dice, the ear, harmony a
 cp "$SDK/build/fmloop.wasm" "$SDK/build/fmloop.zip" "$HERE/out/vibe/"
 if [ "$2" = check ]; then
     (cd "$SDK" && node tools/vibe-check.mjs build/fmloop.wasm)
-    # our own tests: the Vibe for this machine, on the SDK's C as a host calls it, all but the TAPE's with the address and
-    # undefined-behaviour sanitizers. Built side by side, then run side by side, four at a time
+    # our own tests: the Vibe for this machine, on the SDK's C as a host calls it, with the address and undefined-behaviour
+    # sanitizers. Built side by side, then run side by side, four at a time
     T="$HERE/out/vibe"
     test_build() {
-        ${CC:-cc} -std=gnu99 -O1 -g $2 -DFL_DEBUG -I"$SDK/sdk/include" -I"$SDK/sdk/src" -I"$S" -o "$T/${1}_test" \
+        ${CC:-cc} -std=gnu99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DFL_DEBUG \
+            -I"$SDK/sdk/include" -I"$SDK/sdk/src" -I"$S" -o "$T/${1}_test" \
             "$HERE/test/vibe_$1_test.c" "$S/main.c" "$S/tape.c" "$S/fl_engine.c" "$S/fl_music.c" "$S/fl_seq.c" \
             "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
     }
-    test_build tape "" & pids=$!
-    for t in host inten push click; do
-        test_build $t "-fsanitize=address,undefined -fno-sanitize-recover=undefined" & pids="$pids $!"
+    pids=
+    for t in tape host inten push click; do
+        test_build $t & pids="$pids $!"
     done
     for p in $pids; do wait "$p"; done
     #   click: clicks on all the screen and the stage show, and the first PLAY of whoever comes back
     #   inten: INTENSITY as a host plays it: the levels, the hands, the DAW, the pedal, the stage
     #   push: encoders 1 to 4 pushed: every knob as made and back again, and no pad played for it
-    #   tape: the TAPE against the bar lines
+    #   tape: the TAPE: its bar lines, its place at any tempo, its layers, its edges; what a DAW's project keeps; and every
+    #         effect locked over a STOP
     #   host: a host that leads, and the host's rate and block size
     # (each file in test/ says what is asked; the long ones first; what one says is kept together; one that fails fails all)
     ASAN_OPTIONS=detect_leaks=0 xargs -P 4 -I@ sh -c '
@@ -57,7 +59,21 @@ click_test 6
 click_test 7
 inten_test
 push_test
-tape_test
+tape_test locks 0 6
+tape_test locks 6 12
+tape_test locks 12 18
+tape_test locks 18
+tape_test keep
+tape_test time 97.5
+tape_test time 122.4
+tape_test clk 127.3
+tape_test lines
+tape_test mid
+tape_test layer 8
+tape_test layer -8
+tape_test layer 0
+tape_test edges
+tape_test undo
 host_test rate 44100 128
 host_test rate 48000 127
 host_test rate 96000 1

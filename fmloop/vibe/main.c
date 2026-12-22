@@ -497,6 +497,12 @@ static void clk_in(int what, int v)      /* what 0: a pulse, v tenths of a ms si
         ci_cnt = ((int64_t)FL.tick * ci_div + FL_PPQ / 2) / FL_PPQ;
     }
 }
+static void follow(int playing, float bpm, int32_t pos, int32_t bar)      /* (the TAPE turns at that tempo too, not at the whole
+                                                                      * number the screen shows) */
+{
+    TP.bpm = bpm > 0.0f ? vd_clamp(bpm, 40.0f, 240.0f) : 0.0f;
+    fl_seq_follow(playing, bpm, pos, bar);
+}
 static void clk_block(void)              /* once a block, before the song plays it: the clock leads, or it stopped */
 {
     float per, quiet;
@@ -509,7 +515,7 @@ static void clk_block(void)              /* once a block, before the song plays 
         ci_on = ci_run = ci_n = 0;
         if (!lead)
             return;
-        fl_seq_follow(0, 0.0f, -1, 0);
+        follow(0, 0.0f, -1, 0);
         if (t >= 40 && t <= 240) {
             FL.tempo = (uint16_t)t;
             fl_seq_latency(FL.lat_ms);   /* (which applies the tempo) */
@@ -536,7 +542,7 @@ static void clk_block(void)              /* once a block, before the song plays 
             q -= (double)(int64_t)(q / m) * m;
             pos = (int32_t)q;
         }
-        fl_seq_follow(FL.run != 0, ci_bpm, pos, bar);
+        follow(FL.run != 0, ci_bpm, pos, bar);
     }
     if (!ci_said || (FL.tempo > ci_said + 1 || FL.tempo + 1 < ci_said)) {   /* the clock's tempo, on the screen */
         if (eng_ms - ci_said_ms > 1000u || !ci_said) {
@@ -571,9 +577,9 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
                 if (t < 0.0)
                     t += FL_PPQ;
             }
-            fl_seq_follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
+            follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
         } else if (!clk_leads())
-            fl_seq_follow(ev_play, ev_bpm, -1, 0);
+            follow(ev_play, ev_bpm, -1, 0);
     }
     tape_input(in, frames);
     for (n = 0; n < frames; n++) {
@@ -599,8 +605,9 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
             }
         }
         if (in) {                        /* what comes in at IN 1, heard as it comes */
-            l += in[n] * mon;
-            r += in[n] * mon;
+            float x = tape_clean(in[n]) * mon;
+            l += x;
+            r += x;
         }
         out_l[n] = lim(l);
         out_r[n] = lim(r);
@@ -663,6 +670,13 @@ static void song_store(int now)          /* now: the host asks (VIBE_EV_SAVE); e
     }
 }
 
+/* what is locked and latched (now.fl): only as a DAW saves its project. In a browser the next visit begins with nothing on */
+static void now_store(void)
+{
+    uint8_t b[FL_NOW_MAX];
+    vibe_store_write("now.fl", b, fl_seq_now_save(b));
+}
+
 /* =============================================================== the controls (control flow) === */
 static int shift, help, ui_part, k6_down, k4_down, k5_down;
 static int WK[FL_NFXKEY];                /* effect key 0..15: the FM-1 key it is */
@@ -708,7 +722,8 @@ static void input_on(void)
     }
     vibe_input_mode(0, TP.kind == 1 ? VIBE_IN_MIC : TP.kind == 2 ? VIBE_IN_HIZ : VIBE_IN_LINE);
 }
-static void k3(int d)                    /* the TAPE: tap = rec / close / layer on, off; held 1 s = wipe; SHIFT = mute */
+static void k3(int d)                    /* the TAPE: tap = rec / close / layer on, off; held 1 s = a layer back, then all of
+                                            it, then it is there again; SHIFT = mute */
 {
     if (d) {
         k3_down = 1;
@@ -1617,6 +1632,8 @@ void vibe_on_event(const vibe_event *e)
         break;
     case VIBE_EV_SAVE:
         song_store(1);
+        tape_store(1);
+        now_store();
         break;
     case VIBE_EV_PARAM:
         param_in(e->id, e->value);
@@ -1673,6 +1690,11 @@ void vibe_on_init(float sample_rate)
         fl_seq_band_offer();             /* a first open: its first PLAY is the band. And so again while nothing has been
                                             played (2.9.4: the untouched song was kept after four seconds, and whoever
                                             came back got the metronome alone; with anything in the song, no band) */
+    {
+        uint8_t b[FL_NOW_MAX];           /* a DAW's project: what was locked and latched */
+        fl_seq_now_load(b, vibe_store_read("now.fl", b, (int)sizeof b));
+    }
+    tape_load();
     fl_view_init();
     ui_part = FL.part;
     params_init();
@@ -1701,7 +1723,7 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "loop; held: edit",
     "K2 SETUP", "then DICE, SPACE",
-    "K3 TAPE: IN 1", "held: wipe",
+    "K3 TAPE: IN 1", "held: undo, wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "next; held: page",
     "K4 HELD + B / K1", "rows / keep arp",
@@ -2002,11 +2024,15 @@ static void draw_offer(int k)
 static void draw_tape(int x, int y, int w, int h)
 {
     static const char *const ST[6] = {"EMPTY", "ARMED", "REC", "CLOSING", "PLAY", "LAYER"};
+    static const char *const SAYS[4] = {"", "UNDONE", "BACK", "NO ROOM"};
     int st = TP.state, blink = (int)(FL.now_ms >> 7 & 1u);
     uint32_t col = st == TAPE_REC || st == TAPE_CLOSING || (st == TAPE_ARMED && blink) ? C_RED : st == TAPE_DUB ? 0xFF8A3Du : st == TAPE_PLAY ? C_GREEN : C_DIM;
     vg_round(x, y, w, h, 5, C_BG2);
     vg_text("TAPE", x + 6, y + 2, VG_SMALL, C_DIM, VG_LEFT);
-    vg_text(TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st], x + w - 5, y + 2, VG_SMALL, col, VG_RIGHT);
+    if (TP.says && FL.now_ms - TP.says_ms < 1500u)
+        vg_text(SAYS[TP.says], x + w - 5, y + 2, VG_SMALL, C_GOLD, VG_RIGHT);
+    else
+        vg_text(TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st], x + w - 5, y + 2, VG_SMALL, col, VG_RIGHT);
     vg_rect(x + 6, y + h - 10, w - 12, 4, C_LINE);
     if (st >= TAPE_PLAY)
         vg_rect(x + 6, y + h - 10, (int)((float)(w - 12) * TP.pos01), 4, col);
@@ -2034,8 +2060,8 @@ void vibe_on_draw(uint16_t *fb)
     } else if (inten_pop && ms - inten_t > 1600u)
         inten_pop = 0;
     if (k3_down && !k3_fired && !k3_turned && ms - k3_t0 >= 1000u) {
-        k3_fired = 1;                    /* K3 held a second: the TAPE wiped */
-        put(Q_TAPE, TAPE_WIPE, 0);
+        k3_fired = 1;                    /* K3 held a second: one step back (tape_cmd) */
+        put(Q_TAPE, TAPE_BACK, 0);
     }
     {                                    /* from a sound heard to the same sound back in: the host's, or twice LATENCY */
         int lo = vibe_latency_out(), li = vibe_latency_in();
@@ -2051,7 +2077,10 @@ void vibe_on_draw(uint16_t *fb)
     vibe_link_page(PART[FL.part]);
     lights();
     if (!FL.run && !FL.keys_down && !sv_checked && ms - sv_touched > 4000u) {
-        sv_checked = 1;                  /* stopped and untouched for four seconds: the song is kept */
+        int t = tape_store(0);           /* stopped and untouched for four seconds: the song is kept, and its TAPE */
+        sv_checked = t != 0;
+        if (t == 2)
+            put(Q_SAY, FL_MSG_SAVED, 0);
         song_store(0);
     } else if (!sv_checked && ms - sv_touched > 1000u)
         bank_store();                    /* (an arp kept while it plays: kept at once, a file of 420 bytes) */

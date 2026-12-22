@@ -325,6 +325,11 @@ int fl_seq_save(uint8_t *buf, int max);
 int fl_seq_fade_shade(int part, uint8_t *shade);    /* (FM-1 2.3) FADE, for the picture: shade[256] by take, 0..3 */
 #endif
 int fl_seq_load(const uint8_t *buf, int n);
+#ifdef FL_VIBE
+#define FL_NOW_MAX (8 + FL_NFXKEY)
+int fl_seq_now_save(uint8_t *buf);       /* what is locked and latched as a DAW saves its project, FL_NOW_MAX bytes */
+void fl_seq_now_load(const uint8_t *buf, int n);
+#endif
 #define FL_SONG_MAX (64 + 4 + 4 * FL_NFXKEY + 16 + FL_NSEC * FL_NPART * (16 + FL_NOTES * 8) + 3 + 6 * FL_NPART * FL_KMEM + \
                      4 + FL_CHAIN + 2 + FL_NPART + 3 + 4 + 4 * (FL_NCSTYLE + FL_NLSTYLE) + 2 + 16 + 3 + FL_NSPV + \
                      3 + 2 * FL_NUSER * 10 + 2 * 32 + 3 + 2 * FL_NUSER * 41 + FL_SONG_FD)

@@ -1,6 +1,6 @@
 # FMLOOP on one page
 
-A chip band in a loop pedal. Version 2.10.0 for the VIBE FM. The full manual: [README](README.md); the music in full
+A chip band in a loop pedal. Version 2.10.1 for the VIBE FM. The full manual: [README](README.md); the music in full
 (chords, styles, sections, every effect's values): [the FM-1 edition's manual](../README.md).
 
 ## The first minute
@@ -41,7 +41,7 @@ A chip band in a loop pedal. Version 2.10.0 for the VIBE FM. The full manual: [R
 | F4 · F5 · F6 | a FILL · MUTE the part · HELP |
 | K6 | the other section, with a fill; K6 held + F1 to F3 in turn: a chain |
 | K1 KEEP | the last pass you played with REC off, added as a layer; K1 held: the note editor |
-| K3 TAPE | loops IN 1: tap to arm, tap to close, then each tap adds a layer; held: wipe; SHIFT + K3: mute |
+| K3 TAPE | loops IN 1: tap to arm, tap to close, then each tap adds a layer; held: the last layer back, held again: wipe (and again: there it is); SHIFT + K3: mute |
 | RETURN | every lock off; held 2 s: a new, empty song |
 | HOME | every control, on the screen |
 
@@ -61,4 +61,5 @@ A chip band in a loop pedal. Version 2.10.0 for the VIBE FM. The full manual: [R
 - **Pedal**: the switch is REC (tap to loop, hold to take back); an expression pedal is INTENSITY.
 - **MIDI out**: drums on channel 10, bass on 2, chords on 3, the lead on 4, the clock with START and STOP.
 - **CV OUT and GATE OUT**: the bass, the lead or the kicks to a modular, 1 V an octave (the `cv_out` parameter).
-- **CLK IN**, a DAW or a MIDI clock lead the tempo; in a DAW, 49 parameters sit on twelve Editor cards.
+- **CLK IN**, a DAW or a MIDI clock lead the tempo; in a DAW, 49 parameters sit on twelve Editor cards, and the project
+  keeps the song, the TAPE and what is locked.

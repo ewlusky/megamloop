@@ -2570,6 +2570,9 @@ static void play(int32_t t0, int32_t dt)
         if (p != FL_CHORDS)
             track_run(p, t0, dt);
 }
+#ifdef FL_VIBE
+static void locks_run(int32_t dt);
+#endif
 static void step(void)
 {
     uint32_t a = clk_acc + (uint32_t)((int32_t)clk_inc + clk_adj);
@@ -2610,6 +2613,9 @@ static void step(void)
         if (FL.chain_n && t1 > 0)
             chain_step(t1);
     }
+#ifdef FL_VIBE
+    locks_run(dt);
+#endif
     for (p = 0; p < 3; p++)
         if (cp[p].on)
             chord_run(p, dt);
@@ -2651,9 +2657,52 @@ static void fx_home(int key)             /* the key as it came */
     if (key < 3)                         /* the three REPEATs: a quarter, an eighth, a sixteenth */
         FL.fx_slot[key].v[0] = (uint8_t)(1 + 2 * key);
 }
+#ifdef FL_VIBE
+/* (VIBE 2.10.1) An effect that holds the music still, or makes a sound of its own, rests while the song stands, if it is only
+ * locked and no finger is on it. After STOP a locked REPEAT played its last beat for ever, and BUILD hissed with nothing
+ * played; and at the next PLAY a locked REPEAT, BOUNCE, SCRATCH, FREEZE or TAPE STOP held the silence from before it. They
+ * take hold again at the first bar line with music before it (two beats at least), BUILD, which needs none, with PLAY. */
+#define FX_HOLDS (1u << FL_FX_REPEAT | 1u << FL_FX_BOUNCE | 1u << FL_FX_SCRATCH | 1u << FL_FX_FREEZE | 1u << FL_FX_STOP)
+static uint16_t fx_rest;                 /* the effect keys that rest */
+static void fx_apply(void);
+static uint16_t locked_as(uint32_t types)        /* the keys locked, with no finger on them, that are one of these effects */
+{
+    uint16_t m = 0;
+    int i;
+    for (i = 0; i < FL_NFXKEY; i++)
+        if (((FL.fx_latch & ~FL.fx_held) >> i & 1u) && (types >> FL.fx_slot[i].type & 1u))
+            m |= (uint16_t)(1u << i);
+    return m;
+}
+static void locks_run(int32_t dt)        /* once a chunk, the clock moved on by dt */
+{
+    static int32_t ran, last;            /* the ticks since the start; the clock a chunk ago */
+    uint16_t r;
+    if (FL.run != 2) {
+        ran = 0;
+        r = locked_as(FX_HOLDS | 1u << FL_FX_BUILD);
+        if (r & ~fx_rest)
+            fl_eng_fx_par(FL_FX_STOP, 1, 0);     /* (let go by the stop: no SPIN UP) */
+    } else {
+        ran += dt;
+        r = fx_rest & locked_as(FX_HOLDS);
+        if (ran >= 2 * FL_PPQ && (FL.tick < last || FL.tick / FL.bar != last / FL.bar))
+            r = 0;
+    }
+    last = FL.tick;
+    if (r != fx_rest) {
+        fx_rest = r;
+        fx_apply();
+    }
+}
+#endif
 static void fx_apply(void)
 {
+#ifdef FL_VIBE
+    uint16_t act = FL.fx_held | (FL.fx_latch & (uint16_t)~fx_rest);
+#else
     uint16_t act = FL.fx_held | FL.fx_latch;
+#endif
     uint32_t want = 0;
     int8_t lead[FL_NFXT];
     int i, k;
@@ -2671,6 +2720,18 @@ static void fx_apply(void)
                 fl_eng_fx_par(i, k, FL.fx_slot[lead[i]].v[k]);
             want |= 1u << i;
         }
+#ifdef FL_VIBE
+    for (;;) {                           /* (several at once: the one pressed last comes last, and is the tape's) */
+        int next = -1;
+        for (i = 0; i < FL_NFXT; i++)
+            if (((want & ~fx_now) >> i & 1u) && (next < 0 || fx_stamp[lead[i]] < fx_stamp[lead[next]]))
+                next = i;
+        if (next < 0)
+            break;
+        fl_eng_fx(next, 1);
+        fx_now |= 1u << next;
+    }
+#endif
     for (i = 0; i < FL_NFXT; i++)
         if ((want ^ fx_now) >> i & 1u)
             fl_eng_fx(i, (int)(want >> i & 1u));
@@ -5833,6 +5894,9 @@ void fl_seq_init(void)
     prog_playing = -1;
     prog_was = 0;
     fx_now = 0;
+#ifdef FL_VIBE
+    fx_rest = 0;
+#endif
     fx_clock = 0;
     for (k = 0; k < FL_NFXKEY; k++) {
         fx_stamp[k] = 0;
@@ -5842,6 +5906,42 @@ void fl_seq_init(void)
     tempo_apply();
     fl_eng_click_level(0.6f);
 }
+
+#ifdef FL_VIBE
+/* (VIBE 2.10.1) What is on as a DAW saves its project, and no part of the song: the effects that are locked (and which was
+ * pressed last), the chord changes and the moves that stay on */
+int fl_seq_now_save(uint8_t *b)
+{
+    int i, j, n = 0;
+    b[n++] = 'N'; b[n++] = '1';
+    b[n++] = (uint8_t)FL.fx_latch; b[n++] = (uint8_t)(FL.fx_latch >> 8);
+    b[n++] = (uint8_t)FL.mods_latch; b[n++] = (uint8_t)(FL.mods_latch >> 8);
+    b[n++] = (uint8_t)FL.moves_latch; b[n++] = (uint8_t)(FL.moves_latch >> 8);
+    for (i = 0; i < FL_NFXKEY; i++) {    /* (its place in the order they were pressed in) */
+        for (b[n] = 0, j = 0; j < FL_NFXKEY; j++)
+            b[n] += fx_stamp[j] < fx_stamp[i];
+        n++;
+    }
+    return n;
+}
+void fl_seq_now_load(const uint8_t *b, int n)    /* after fl_seq_init or fl_seq_load, the song stands */
+{
+    uint16_t mods = 0;
+    int i;
+    if (n < FL_NOW_MAX || b[0] != 'N' || b[1] != '1')
+        return;
+    for (i = 0; i < 11; i++)
+        mods |= (uint16_t)fl_black_mod(i);
+    FL.fx_latch = (uint16_t)(b[2] | b[3] << 8);
+    FL.mods_latch = (uint16_t)(b[4] | b[5] << 8) & mods;
+    FL.moves_latch = (uint16_t)(b[6] | b[7] << 8) & 0x7FFu;
+    for (i = 0; i < FL_NFXKEY; i++)
+        fx_stamp[i] = b[8 + i] & 15u;
+    fx_clock = 16;
+    fx_rest = locked_as(FX_HOLDS | 1u << FL_FX_BUILD);
+    fx_apply();
+}
+#endif
 
 /* (VIBE 2.5.0) the DAW's parameters: a value set from outside, as its knob or button would have set it */
 void fl_seq_set_level(int p, int v)

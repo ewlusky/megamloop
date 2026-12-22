@@ -12,12 +12,14 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
 (DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
 
-**Status: version 2.10.0.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
+**Status: version 2.10.1.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
+**New in 2.10.1:** the TAPE stays on the band at every tempo, adds clean layers and takes the last one back (K3 held);
+a DAW's project keeps it, and what is locked; and STOP is silence whatever is locked.
 **New in 2.10.0:** **NEW BAND** is a button in the picture's sky, with the name of the band that plays: click it and
 another of the eighteen comes in at the next bar line, drag along it and pick one by name. And the sound is FMLOOP
 2.5's: a new room, a master that keeps the kick off the band, and every sound's and kit's level set again.
@@ -85,7 +87,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **Pads 1 to 4** | DRUMS, BASS, CHORDS, LEAD. Pressed again: mute. Held: wipe its loop (REC held brings it back) |
 | **Pads 5 to 16** | punch-in effects while held, several at once |
 | a pad held + **encoders 1 to 3** | that effect's three values |
-| a pad held + **encoder 4** | the lock: right, it stays on when you let go; left, it is free |
+| a pad held + **encoder 4** | the lock: right, it stays on when you let go; left, it is free. Locked, REPEAT, BOUNCE, SCRATCH, FREEZE and TAPE STOP rest while the song stands and take hold again a bar after PLAY; BUILD starts again with PLAY |
 | a pad held + **A** | another effect on that pad, round a pool of twenty-four, heard at once |
 | **Encoders 1 to 4** | the chosen sound's four values, its own (each sound has four of its own), named on the screen |
 | **Encoders 1 to 4** pushed (clicked, on the web player) | the value as the sound was made; pushed again: yours. The same for whatever the encoders turn just then: an effect's lock, the levels, DICE, SPACE, the TAPE |
@@ -104,7 +106,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | **K2 SETUP** | key, scale, meter, keys, snap, count-in, loop, click, latency, hat party; **A** chooses the row, **B** the value, **encoders 1 to 4** the four parts' levels |
 | **K2** again: **DICE** | how far each part improvises on its loop, on **encoders 1 to 4** (0: as played); **A** ROLL, HOLD or RETURN, **B** its value; **RETURN** held 2 s: nothing random left (every DICE, SPICE and MUTATE at 0 too); RETURN: back |
 | **K2** a third time: **SPACE** | the shared echo and room: **A** the row (ECHO AND ROOM, TONE AND MOTION, ECHO SENDS, ROOM SENDS), **encoders 1 to 4** its values, **B** eight spaces; **RETURN** held 2 s: as made; K2 again or RETURN: back |
-| **K3 TAPE** | the TAPE (below). Held a second: wipe it. **SHIFT + K3**: mute it |
+| **K3 TAPE** | the TAPE (below). Held a second: take the last layer back, or wipe it. **SHIFT + K3**: mute it |
 | K3 held + **encoders 1 to 3** | the TAPE's level, how loud IN 1 is heard as it comes, and the input (LINE, MIC, GUITAR) |
 | **K4 STYLE** | the band on the chosen part: a beat, a bass line, a strum, an arpeggio |
 | **K4 held** | the style page: **A** the style (then your kept arps, U1 to U8), **B** the row (the style's own values, FEEL, ECHO), **encoders 1 to 4** its values, **K1** keeps the arp in a slot, **RETURN** off |
@@ -145,7 +147,8 @@ goes out again, while the loops, the styles and the progression play on undernea
 - **Going down**, a part lets go at once (no long chord ringing on); **going up**, a part comes in on its next note.
 - **Where**: **SHIFT + B** on the VIBE, an **expression pedal** in the PEDAL jack, the **strip under the pads** on the
   stage (tap a step or drag along), the `intensity` **parameter** in a DAW (on the SONG card; automate it to arrange
-  a track). It starts at ALL and is not kept with the song: it is a hand on the mix, as the TAPE is.
+  a track). It starts at ALL and is not kept with the song: it is a hand on the mix (a DAW's project keeps it, as it
+  does every parameter).
 - **MIDI out** follows it: a note not heard is not sent.
 
 ## The TAPE
@@ -162,13 +165,17 @@ echo and the punch-in effects take it like the four parts, and the pads' REPEAT,
 - **K3 acts when it comes up**, so that K3 held with the encoders sets the levels without a tap. A tap that went
   down just before a bar line and comes up just after it (a tenth of a second at most) counts at that line: the
   take starts there, or the loop closes there.
-- **Held a second**: wiped. **SHIFT + K3**: muted, and unmuted.
+- **Held a second**: the last layer is taken back (UNDONE). Held again, or with no layer to take back: wiped. Held once
+  more, before anything new is recorded: the loop is there again (BACK). **SHIFT + K3**: muted, and unmuted.
 - **On the stage** the TAPE box under the title shows the same (EMPTY, ARMED, REC, CLOSING, PLAY, LAYER, the
   playhead and the level coming in); click or touch it as K3.
-- Change the tempo and the TAPE follows it as a tape would: faster and higher, or slower and lower. At each bar line
-  its place is checked against the band's, so it never drifts.
-- Stop during the first take and the take is lost; stop while adding a layer and the layer ends. The TAPE is not
-  kept with the song.
+- Change the tempo and the TAPE follows it as a tape would: faster and higher, or slower and lower. Its place is
+  counted in the song's ticks, so it stays on the band at every tempo, also one with a fraction from a DAW or a clock,
+  and a DAW that starts in the middle of a bar, or whose playhead is moved, finds it at its place.
+- Stop during the first take and the take is lost; stop while adding a layer and the layer ends.
+- **The TAPE is kept with the song**: its loop, its level, how loud IN 1 is heard, the input and the mute, in a DAW's
+  project and, once you have stopped for four seconds, in the browser (`tape.fl`, 90 KB a second of loop). A new song
+  (RETURN held) has no TAPE; K3 held brings the old one back.
 
 ## In a DAW, or with a MIDI clock
 
@@ -182,6 +189,8 @@ When the host gives a tempo (a DAW around the VIBE FM plugin, or a MIDI clock in
   host's playhead is followed at once. Sections, chains and fills still change when you play them: FMLOOP keeps the
   host's bar lines, not its song position.
 - **PLAY and STOP** still work while the host plays. A stopped FMLOOP waits for PLAY.
+- **The project** keeps all of it: the song, your arps, the TAPE, the parameters below, the effects that are locked and the
+  chord changes and moves that stay on. It opens as you left it, and silent until it plays.
 
 Checked in VIBE FM VST 0.9.1 (Linux CLAP): at 97 BPM, started in the middle of a bar, every click fell within half a
 millisecond of the host's beat, the louder one on its bar line, and the song stopped with the host.
@@ -286,7 +295,9 @@ of its own, side by side: clicks and drags on all the screen and the stage show,
 comes back (`test/vibe_click_test.c`), encoders 1 to 4 pushed (`test/vibe_push_test.c`: every knob of every sound as made
 and back again, and no pad played for a push), INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords
 and lead come in where they should, the bass on the beat alone at BASS; the keys sound at KICK; SHIFT + B, the DAW,
-the pedal and the stage set it and the DAW hears it back), the TAPE's tap near a bar line (`test/vibe_tape_test.c`),
+the pedal and the stage set it and the DAW hears it back), the TAPE (`test/vibe_tape_test.c`: its taps near a bar line,
+its place for a minute behind a DAW at 97.5 and 122.4 BPM and on CLK IN at 127.3, its layers at other tempos, its
+edges, a layer taken back; a project saved, opened again and spoilt; each of the twenty-four effects locked over a STOP),
 and a host that leads (`test/vibe_host_test.c`): the
 tempo is right at 44.1, 48, 96 and 192 kHz and at 8 and 5 kHz, in blocks of 1 to 256 frames, and for two minutes
 behind a host at 127.5 or 87.3 BPM in 4/4, 3/4, 9/8 and 7/8 the song's place against the host's beat moves by under
@@ -313,6 +324,17 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.10.1: the TAPE, and what a project keeps.** Behind a DAW or a clock whose tempo has a fraction the TAPE
+turned at the whole number on the screen: at 97.5 BPM its loop slid away from the band by up to 50 ms in ten seconds, and
+jumped back. Its place is counted in the song's ticks now, and it stays within a millisecond of where it was taken for as
+long as it plays. A layer added at another tempo than the loop's had holes in it (its hiss was 12 to 14 dB under the
+sound; now it is 48 dB under it or more). STOP, PLAY, a wipe and a jump of the DAW's playhead fade over a few
+milliseconds, where they cut the loop with a click. K3 held takes the last layer back before it wipes, and held once
+more it brings a wiped loop back. The TAPE, the locked effects and the chord changes and moves that stay on are kept in a
+DAW's project; before, it opened without them. And a lock no longer spoils a stop: with REPEAT, BOUNCE, SCRATCH or
+FREEZE locked the last beat went on for ever after STOP, BUILD hissed with nothing playing, and at the next PLAY those
+and TAPE STOP held the silence from before it. What the band plays is 2.10.0's, sample for sample.
 
 **New in 2.10.0: NEW BAND in the picture, and FMLOOP 2.5's sound.** While the band plays, a button in the picture's
 sky, on the screen and on the stage, names it (CASTLE is the first) and brings another: a click deals one of the
