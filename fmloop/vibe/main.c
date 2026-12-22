@@ -1089,12 +1089,13 @@ static int keys_at(int x, int y, int x0, int y0, int w, int h)   /* the note und
     i = (x - x0) / kw;
     return i / 7 * 12 + WH[i % 7];
 }
+static void play_btn(int d);
 static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP, and K3 (the TAPE) */
 {
     if (b == 3)
         k3(d);
     else if (b == 0)
-        btn(FL_B_PLAY, d);
+        play_btn(d);
     else if (b == 1)
         btn(FL_B_REC, d);
     else if (b == 2 && d && FL.run)
@@ -1133,6 +1134,24 @@ static float breath(void)                /* 0 to 1 and back, in 1.6 seconds */
 {
     uint32_t t = br_ms % 1600u;
     return (float)(t < 800u ? t : 1600u - t) * (1.0f / 800.0f);
+}
+/* PLAY. The first one since FMLOOP was opened counts once however it is pressed: many a hand clicks twice, and the
+ * second click stopped the band before it had played a bar. For 0.6 s it is nothing, on PLAY, on Space and on the big PLAY's
+ * place (where it fell on the creature under it and put it to sleep) */
+static uint32_t first_at;                /* when it was pressed (br_ms + 1; 0: not yet) */
+static int first_just(void) { return first_at && br_ms + 1u - first_at < 600u; }
+static void play_btn(int d)
+{
+    static int skip;
+    if (d && first_just())
+        skip = 1;
+    else if (!d && skip)
+        skip = 0;
+    else {
+        if (d && !played && !FL.run)
+            first_at = br_ms + 1u;
+        btn(FL_B_PLAY, d);
+    }
 }
 
 static void turned(int k, int c)         /* encoder k turned c steps, whatever it turns now */
@@ -1331,18 +1350,12 @@ static void pic_take(int f, int x, int y, int px, int py, int k)
             tap(FL_B_ARP);
     }
 }
-static int big_play(int x, int y, int k) /* a press there is the big PLAY's; a double click's second one is nothing (it put
-                                            the part under it to sleep) */
+static int big_play(int x, int y, int k) /* a press there is the big PLAY's */
 {
-    static uint32_t at;                  /* when it was pressed (br_ms + 1; 0: never) */
-    if (!in_box(x, y, k * OF_X, k * OF_Y, k * OF_W, k * OF_H))
+    if (!in_box(x, y, k * OF_X, k * OF_Y, k * OF_W, k * OF_H) || (!offer() && !first_just()))
         return 0;
-    if (at && br_ms + 1u - at < 600u)
-        return 1;
-    if (!offer())
-        return 0;
-    at = br_ms + 1u;
-    tap(FL_B_PLAY);
+    play_btn(1);
+    play_btn(0);
     return 1;
 }
 static void screen_take(int x, int y)    /* a finger, or a click, on the screen */
@@ -1507,7 +1520,7 @@ void vibe_on_event(const vibe_event *e)
             } else
                 btn(FL_B_HOME, e->down);
             break;
-        case VB_PLAY: btn(FL_B_PLAY, e->down); break;
+        case VB_PLAY: play_btn(e->down); break;
         case VB_STOP:
             if (e->down && FL.run)
                 tap(FL_B_PLAY);

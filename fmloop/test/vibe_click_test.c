@@ -178,12 +178,32 @@ static int big_play(void)                /* the big PLAY, on the screen or the s
     return ok && !FL.run;
 }
 
+static int twice(void)                   /* PLAY itself pressed twice, as Space or a double click: the band plays on; later it
+                                            stops as ever */
+{
+    int ok;
+    tap(VB_PLAY);
+    run(0.1);
+    tap(VB_PLAY);
+    run(1.0);
+    ok = band();
+    tap(VB_PLAY);
+    run(0.3);
+    ok &= !FL.run;
+    tap(VB_PLAY);
+    run(0.1);
+    ok &= FL.run != 0;
+    tap(VB_PLAY);
+    run(0.3);
+    return ok && !FL.run;
+}
+
 static int touches(void)                 /* the picture, on the screen or on the stage */
 {
     const char *w = stage ? "stage: " : "screen: ";
     int i, a, b, c, k = stage ? 3 : 1;
     tap(VB_PLAY);
-    run(0.3);
+    run(0.8);                            /* (past the first PLAY's own 0.6 s) */
     pic(20, 10);
     CHECK(!FL.run, "%sthe play mark stops the song", w);
     pic(20, 10);
@@ -400,6 +420,8 @@ int main(void)
     CHECK(visit(empties) && visit(silent), "a song emptied by hand stays empty");
     memset(ST, 0, 2 * sizeof *ST);
     CHECK(visit(own_band) && visit(own_again), "a song with a band of its own keeps it");
+    memset(ST, 0, 2 * sizeof *ST);
+    CHECK(visit(twice), "the first PLAY pressed twice in a hurry plays; after that PLAY stops and starts as ever");
     for (stage = 0; stage < 2; stage++) {
         memset(ST, 0, 2 * sizeof *ST);
         CHECK(visit(big_play), "%s: PLAY's light breathes, the big PLAY starts the band and is gone", stage ? "stage" : "screen");
