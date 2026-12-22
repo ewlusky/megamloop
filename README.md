@@ -8,8 +8,9 @@ with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-i
 ![FMLOOP on the VIBE FM, the stage: a NEW BAND, DISCO, has just come in under a loop of the lead](fmloop/vibe/stage.png)
 
 Watch: [fmloop/vibe/fmloop-in-60-seconds.mp4](fmloop/vibe/fmloop-in-60-seconds.mp4) (58 s, sound and picture straight
-from the 2.9.0 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a
-NEW BAND (DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
+from the 2.10.2 firmware, played with the mouse): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back,
+NEW BAND by a click and by a drag, a guitar into the TAPE (synthesised for the video), the effects, and a click on the
+lead's sound.
 
 | Edition | Where | Manual |
 | --- | --- | --- |
