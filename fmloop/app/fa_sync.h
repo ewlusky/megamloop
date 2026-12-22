@@ -51,6 +51,18 @@
 #ifndef FA_SY_LAG_HOST_US
 #define FA_SY_LAG_HOST_US 7660u          /* the clock of the one that connected to this FM-1 (TO_BLE_HOST) */
 #endif
+/* FA_SY_FLIP 1 (a measuring build only, never a release): on the FM-1 the unit with the HIGHER ID connects out
+ * instead of the lower. Between the same two FM-1s on the same two USB ports the two directions of the link then
+ * change places, which tells each direction's delay apart from what the two USB ports add when a computer reads both
+ * units' clocks (no cable has to be swapped). The simulators keep the real rule. */
+#ifndef FA_SY_FLIP
+#define FA_SY_FLIP 1
+#endif
+#if FA_SY_FLIP && !defined(PLAT_HOST)
+#define FA_SY_OUT(id, me) ((id) < (me))
+#else
+#define FA_SY_OUT(id, me) ((id) > (me))  /* the lower ID connects to the higher */
+#endif
 #define FA_SY_TOP_MS 50.0f               /* a START this close to the bar's top: the song starts from its top */
 #define FA_SY_SETTLE 88235u              /* frames after such a start before the song's place is measured (2 s) */
 #define FA_SY_NONE 0xFFu                 /* no clock's place yet */
@@ -328,7 +340,7 @@ static void fa_sy_frame(uint32_t now)
         int rs, i, me = plat_dev_id(), late = now - fa_bl_alone > 10000u;
         for (i = 0; plat_ble_found(i, nm, &rs); i++) {
             int id = fa_bl_id(nm);
-            if (mck_is_fm1(nm) && id >= 0 && id != me && (id > me || late) && plat_ble_connect(i) == 0) {
+            if (mck_is_fm1(nm) && id >= 0 && id != me && (FA_SY_OUT(id, me) || late) && plat_ble_connect(i) == 0) {
                 fa_sy.tries++;
                 fa_bl_t = now;
                 return;
