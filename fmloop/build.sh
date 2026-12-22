@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=a62027dd80f663e1bec8e22662c8343872d76cb8
 BSP_PIN=135fe4ba3ae1c7988a0c95e41eda4cf22d556844
-VERSION="${FMLOOP_FM1_VERSION:-2.4.95}"
+VERSION="${FMLOOP_FM1_VERSION:-2.4.90}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -96,6 +96,10 @@ check)
     echo "== the app against a stand-in FM-1"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test" test/app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
     "$T/app_test"
+    echo "== the same as a measuring build (FA_SY_MEASURE 1: what a two-unit run asks of the radio)"
+    $CC $W -DFA_SY_MEASURE=1 -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/app_test_measure" test/app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
+    "$T/app_test_measure" > "$T/app_test_measure.log" || { grep -B 3 FAIL "$T/app_test_measure.log" >&2; exit 1; }
+    tail -n 1 "$T/app_test_measure.log"
     echo "== the app, played adversarially (test/qa_app_test.c)"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
     "$T/qa_app_test"

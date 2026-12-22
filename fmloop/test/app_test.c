@@ -840,7 +840,7 @@ int main(void)
     ok(fa_sy.tries == 0 && fa_link_to == 0, "a Lightpad is never taken for an FM-1", fa_sy.tries, 0);
     strcpy(st_ble_peer, "FM-1 0FFF");                   /* an FM-1 with a lower ID than this one's 1234 */
     st_ble_dev = BLE_DEV_OFF;
-    fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
+    fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;                      /* (as if a link had just ended) */
     run(6000);
     ok(fa_sy.tries == 0, "a lower ID: this one waits for it to connect", fa_sy.tries, 0);
     run(10000);
@@ -866,7 +866,7 @@ int main(void)
         uint32_t was;
         if (FL.run)
             tap(B_PLAY);
-        fa_bl_alone = fa_bl_t = st_ms;                  /* (as if a link had just ended) */
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;                  /* (as if a link had just ended) */
         was = fa_sy.scans;
         run(20000);
         ok(fa_sy.scans - was >= 3u && fa_sy.scans - was <= 4u, "stopped: a look every 5 to 6.5 s", (long)(fa_sy.scans - was), 3);
@@ -882,19 +882,26 @@ int main(void)
         tap(B_PLAY);
         run(8000);
         ok(FL.run == 0 && fa_sy.scans > was, "stopped again: it looks again", (long)(fa_sy.scans - was), 1);
-        fa_bl_alone = st_ms - 125000u;                  /* alone for two minutes and more */
+        fa_bl_idle = fa_bl_alone = st_ms - 125000u;     /* alone, its song stopped, for two minutes and more */
         run(8000);                                      /* (a look that had begun ends) */
         was = fa_sy.scans;
         run(90000);
         ok(fa_sy.scans - was == 3u, "after two minutes alone: a look every half minute", (long)(fa_sy.scans - was), 3);
-        fa_bl_alone = fa_bl_t = st_ms;
+        tap(B_PLAY);                                    /* its song plays and stops: someone is at it */
+        run(3000);
+        tap(B_PLAY);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 0 && fa_sy.scans - was >= 3u && fa_sy.scans - was <= 4u, "once its song has played: as often as at first again",
+           (long)(fa_sy.scans - was), 3);
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
     }
 #if FA_SY_MEASURE
     printf("(SYNC, a measuring build) what the computer asks of the radio, and which ID connects out\n");
     {
         uint32_t was;
         sy_ask(1);                                      /* never looks */
-        fa_bl_alone = fa_bl_t = st_ms;
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
         run(3000);                                      /* (a look that had begun ends) */
         was = fa_sy.scans;
         run(15000);
@@ -916,7 +923,7 @@ int main(void)
         ok(st_ble_off == 0 && fa_sy.scans > was, "as released again: on, and it looks", st_ble_off, 0);
         was = fa_sy.tries;
         sy_ask(0x11);                                   /* the higher ID connects out: this one is 1234 */
-        fa_bl_alone = fa_bl_t = st_ms;
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
         strcpy(st_ble_peer, "FM-1 5678");
         run(25000);
         ok(fa_sy.tries == was && fa_link_to == 0, "the higher ID connects out: to a higher one, never (not after 10 s either)",
@@ -930,7 +937,7 @@ int main(void)
         run(100);
         fa_ms_strict = 0;                               /* (and the released rule for what follows) */
         ok(fa_ms_flip == 0 && fa_ms_radio == 0 && fa_link_to == 0, "the lower ID again", fa_ms_flip, 0);
-        fa_bl_alone = fa_bl_t = st_ms;
+        fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
     }
 #endif
 

@@ -7,8 +7,11 @@
  * four digits are above its own (after 10 s alone, to any: a unit that cannot connect out still gets linked). One link
  * at a time (the own stack's): a computer connected over Bluetooth takes it instead. It looks only while its song is
  * stopped: playing, it is seen all the time and the other one, stopped, finds it (two that both play have nothing to
- * say to each other until one stops). After two minutes alone it looks once in half a minute: the one switched on
- * later does the finding.
+ * say to each other until one stops). That is for being found, not for the sound: a look stops the advertising, so one
+ * that looked while it played would be unseen a third of the time, and the radio costs a block of sound nothing that
+ * can be measured, whether it is off, seen or looking (22 Dec 2026, an FM-1, each for a minute). After two minutes
+ * alone with its song stopped it looks once in half a minute: the one switched on later does the finding. A song that
+ * has played makes it look as often as at first again (someone is at it).
  *
  * FOLLOWING (midi_clock.h's rule for two FM-1s). Stopped, FMLOOP starts with a clock's START (or CONTINUE) and stops
  * with its STOP; PLAY while that clock plays joins it in its bar; playing on its own, it ignores another's START (two
@@ -47,7 +50,8 @@
  * queued in (fm1-base hands MIDI to the link once an event; two FM-1s meet every 11.25 ms). Measured 14 Dec 2026 on two
  * FM-1s, each one's clock read over USB by the computer: the follower 11.98 ms behind when the unit that had connected
  * followed and 3.34 ms when the other did. Their sum, 15.3 ms, is the two directions together whatever the two USB
- * ports add; how it splits between them is not known until a run with the cables swapped, so each gets half for now.
+ * ports add; how it splits between them is not known until a run in which the two swap which one connects (a
+ * measuring build, below: no cable has to be swapped), so each gets half for now.
  * Taken off a Bluetooth clock's stamps, in microseconds: */
 #ifndef FA_SY_LAG_DEV_US
 #define FA_SY_LAG_DEV_US 7660u           /* the clock of the FM-1 this one connected to (TO_BLE_DEV) */
@@ -63,14 +67,15 @@
  *   BF 77 02  it looks while the song plays too, and as often after two minutes (as the first SYNC build did)
  *   BF 77 03  Bluetooth off (a link ends)
  *   BF 77 10  the lower ID connects out (as released)        BF 77 11  the HIGHER ID connects out
- * The first four tell what the radio costs a block of sound, and which of its jobs costs it. The last swaps the two
+ * The first four tell what the radio costs a block of sound, and which of its jobs costs it (22 Dec 2026, one FM-1:
+ * none of them anything that can be measured, 3,069 to 3,092 us a playing block in all four). The last swaps the two
  * directions of the link between the same two FM-1s on the same two USB ports, which tells each direction's delay
  * apart from what the two USB ports add when a computer reads both units' clocks (no cable has to be swapped; off and
  * on again ends the link so that the other one makes the next). Once either of the two was asked, only the one named
  * connects out (no "any after 10 s alone"), so the direction is the one asked for. The readout's last line says what
  * was asked. */
 #ifndef FA_SY_MEASURE
-#define FA_SY_MEASURE 1
+#define FA_SY_MEASURE 0
 #endif
 #if FA_SY_MEASURE
 static volatile uint8_t fa_ms_radio, fa_ms_flip, fa_ms_strict;
@@ -86,7 +91,7 @@ static uint8_t fa_ms_off;
                                             the clock's first ticks still set its line) */
 #define FA_SY_LOOK_MS 2000u              /* a look for the other FM-1 (a scan: it is not seen meanwhile) */
 #define FA_SY_SEEN_MS 3000u              /* then seen for this long (and up to 1.5 s more: two do not keep step) */
-#define FA_SY_FRESH_MS 120000u           /* alone for this long: it looks less often */
+#define FA_SY_FRESH_MS 120000u           /* alone, its song stopped, for this long: it looks less often */
 #define FA_SY_REST_MS 28000u             /* seen for this long between two looks then */
 #define FA_SY_NONE 0xFFu                 /* no clock's place yet */
 #define FA_SY_LQ 64u                     /* the link's messages on their way (a power of two) */
@@ -338,7 +343,7 @@ static void fa_sy_tick(void)
 
 #if defined(FM1B_BLE) && FM1B_BLE
 #if defined(FM1B_BLE_CENTRAL) && FM1B_BLE_CENTRAL
-static uint32_t fa_bl_t, fa_bl_alone, fa_bl_jit;
+static uint32_t fa_bl_t, fa_bl_alone, fa_bl_idle, fa_bl_jit;   /* (alone: since a link; idle: and since its song played) */
 static int fa_bl_id(const char *nm)      /* the four hex digits an FM-1's name ends in; -1 none */
 {
     int n = 0, i, v = 0;
@@ -381,13 +386,13 @@ static void fa_sy_frame(uint32_t now)
             plat_ble_scan(0);
         fa_bl_t = now;
         if (to || plat_ble_linked())
-            fa_bl_alone = now;
+            fa_bl_alone = fa_bl_idle = now;
         return;
     }
     if (FA_SY_RADIO() == 1u || (FL.run && FA_SY_RADIO() != 2u)) {   /* the song plays: seen, not looking */
         if (dev == BLE_DEV_SCANNING)
             plat_ble_scan(0);
-        fa_bl_t = now;                   /* (the next look: the usual while after the song has stopped) */
+        fa_bl_t = fa_bl_idle = now;      /* (the next look: the usual while after the song has stopped) */
         return;
     }
     if (dev == BLE_DEV_SCANNING) {
@@ -410,7 +415,7 @@ static void fa_sy_frame(uint32_t now)
             fa_bl_t = now;
             fa_bl_jit = (plat_ticks24() >> 4) % 1500u;
         }
-    } else if (now - fa_bl_t >= (now - fa_bl_alone > FA_SY_FRESH_MS && FA_SY_RADIO() != 2u ? FA_SY_REST_MS : FA_SY_SEEN_MS)
+    } else if (now - fa_bl_t >= (now - fa_bl_idle > FA_SY_FRESH_MS && FA_SY_RADIO() != 2u ? FA_SY_REST_MS : FA_SY_SEEN_MS)
                                 + fa_bl_jit) {
         plat_ble_scan(1);
         fa_sy.scans++;
