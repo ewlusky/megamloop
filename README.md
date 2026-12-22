@@ -5,7 +5,7 @@ the screen as pixel creatures. You play, press REC, and keep playing: the loop c
 stack layers on top or just noodle over it. Chord keys that light up what fits, progressions, sections A, B and C
 with fills, odd meters, a Mega Man lead with late vibrato and glide, and punch-in effects you can lock.
 
-![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](fmloop/vibe/screens.png)
+![FMLOOP on the VIBE FM, the stage: a NEW BAND, DISCO, has just come in under a loop of the lead](fmloop/vibe/stage.png)
 
 Watch: [fmloop/vibe/fmloop-in-60-seconds.mp4](fmloop/vibe/fmloop-in-60-seconds.mp4) (58 s, sound and picture straight
 from the 2.9.0 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a
@@ -13,7 +13,7 @@ NEW BAND (DISCO) with a fill, a guitar into the TAPE (synthesised for the video)
 
 | Edition | Where | Manual |
 | --- | --- | --- |
-| **VIBE FM** 2.10.1: NEW BAND (click it, or hold PLAY), INTENSITY, the TAPE (a loop of a guitar or a voice from IN 1), MIDI out and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
+| **VIBE FM** 2.10.2: NEW BAND (click it, or hold PLAY), INTENSITY, the TAPE (a loop of a guitar or a voice from IN 1), MIDI out and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
 | **FM-1** 2.5.1 (native, on fm1-base: both cores, the sound's code in RAM, stereo in headphones, a room of eight lines and a look-ahead limiter, NEW BAND and PICK A BAND, layers that fade like tape, an erase head, the Mega Drive chip's SSG-EG and LFO as effects, USB MIDI out, a voice of its own for the built-in speaker) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
 
 Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made
