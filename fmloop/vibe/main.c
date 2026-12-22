@@ -1120,15 +1120,18 @@ static int offer(void)
 {
     return first_play() && !FL.setup && !FL.chord_on && !(FL.msg && FL.now_ms - FL.msg_ms < 1200u);
 }
-static uint32_t br_ms;                   /* the breathing's clock: the sound's own, and while that waits (a browser holds the
-                                            sound back until the first click) the pictures' */
+static uint32_t br_ms, br_seen;          /* the breathing's clock: the sound's own, and while that waits (a browser holds the
+                                            sound back until the first click) the pictures'; the sound's at the last picture */
 static void breath_tick(uint32_t ms)     /* once a picture */
 {
-    static uint32_t seen;
     static int still;
-    still = ms == seen ? still + 1 : 0;
-    br_ms += still > 6 ? 33u : ms - seen;
-    seen = ms;
+    still = ms == br_seen ? still + 1 : 0;
+    br_ms += still > 6 ? 33u : ms - br_seen;
+    br_seen = ms;
+}
+static uint32_t br_now(void)             /* (it goes on with no picture drawn: a plugin's closed window) */
+{
+    return br_ms + (__atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE) - br_seen);
 }
 static float breath(void)                /* 0 to 1 and back, in 1.6 seconds */
 {
@@ -1138,8 +1141,8 @@ static float breath(void)                /* 0 to 1 and back, in 1.6 seconds */
 /* PLAY. The first one since FMLOOP was opened counts once however it is pressed: many a hand clicks twice, and the
  * second click stopped the band before it had played a bar. For 0.6 s it is nothing, on PLAY, on Space and on the big PLAY's
  * place (where it fell on the creature under it and put it to sleep) */
-static uint32_t first_at;                /* when it was pressed (br_ms + 1; 0: not yet) */
-static int first_just(void) { return first_at && br_ms + 1u - first_at < 600u; }
+static uint32_t first_at;                /* when it was pressed (br_now + 1; 0: not yet) */
+static int first_just(void) { return first_at && br_now() + 1u - first_at < 600u; }
 static void play_btn(int d)
 {
     static int skip;
@@ -1149,7 +1152,7 @@ static void play_btn(int d)
         skip = 0;
     else {
         if (d && !played && !FL.run)
-            first_at = br_ms + 1u;
+            first_at = br_now() + 1u;
         btn(FL_B_PLAY, d);
     }
 }
@@ -1470,6 +1473,8 @@ static void knob_push(int k)
 void vibe_on_event(const vibe_event *e)
 {
     int id, r = vf_event(e, &id);
+    if (FL.run)
+        played = 1;                      /* (here too: no picture is drawn in a closed window) */
     if (r != VF_NO)
         return;
     sv_touched = eng_ms;

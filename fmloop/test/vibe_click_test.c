@@ -67,13 +67,14 @@ int vibe_host_store(int op, const char *name, int name_len, void *data, int len)
 #define BLOCK 128
 static int fails;
 #define CHECK(c, ...) do { printf((c) ? "ok   " : "FAIL "); printf(__VA_ARGS__); printf("\n"); if (!(c)) fails++; } while (0)
+static int closed;                       /* no pictures: a plugin with its window closed */
 static void run(double s)                /* (the pictures as often as a host draws them) */
 {
     static int k;
     long n = (long)(s * RATE / BLOCK + 0.5);
     while (n-- > 0) {
         vibe_wasm_audio(BLOCK, 0);
-        if (++k % 12 == 0) {
+        if (++k % 12 == 0 && !closed) {
             vibe_wasm_draw();
             vibe_wasm_stage_draw();
         }
@@ -197,6 +198,8 @@ static int twice(void)                   /* PLAY itself pressed twice, as Space 
     run(0.3);
     return ok && !FL.run;
 }
+
+static int in_the_dark(void) { closed = 1; return twice(); }      /* (played from an FM-1 over Link, or the DAW) */
 
 static int touches(void)                 /* the picture, on the screen or on the stage */
 {
@@ -422,6 +425,8 @@ int main(void)
     CHECK(visit(own_band) && visit(own_again), "a song with a band of its own keeps it");
     memset(ST, 0, 2 * sizeof *ST);
     CHECK(visit(twice), "the first PLAY pressed twice in a hurry plays; after that PLAY stops and starts as ever");
+    memset(ST, 0, 2 * sizeof *ST);
+    CHECK(visit(in_the_dark), "and with the plugin's window closed");
     for (stage = 0; stage < 2; stage++) {
         memset(ST, 0, 2 * sizeof *ST);
         CHECK(visit(big_play), "%s: PLAY's light breathes, the big PLAY starts the band and is gone", stage ? "stage" : "screen");
