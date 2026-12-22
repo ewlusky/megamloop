@@ -309,13 +309,14 @@ What was checked for 2.0.0:
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
 
 **New in 2.9.4: what you see answers a click.** Until something has played, a big **PLAY THE BAND** stands on the
-screen and on the stage, and PLAY's light breathes. The picture works what it shows, on the screen and on the stage:
-PLAY, the tempo, the next section, the setup pages and their rows, the progression, the parts, the sounds, the styles
-and the four values. The stage has A, B, C and FILL beside the pads. Mended: FMLOOP keeps the song by itself, also one
-nobody had touched, and whoever came back to it (or changed to another Vibe and back) got the metronome alone on the
-first PLAY; now it is the band, as on a first open, and a song you have emptied yourself (RETURN held) stays empty. A
-click on a row of the setup page no longer puts a part to sleep behind it. BASSLINE fits its step on the stage. What
-FMLOOP plays is 2.9.0's, sample for sample.
+screen and on the stage, and PLAY's light breathes, also before the first click, when a browser still holds the sound
+back. A double click on it is one: for 0.6 s the first PLAY counts once (the second press stopped the band again). The
+picture works what it shows, on the screen and on the stage: PLAY, the tempo, the next section, the setup pages and
+their rows, the progression, the parts, the sounds, the styles and the four values. The stage has A, B, C and FILL
+beside the pads. Mended: FMLOOP keeps the song by itself, also one nobody had touched, and whoever came back to it (or
+changed to another Vibe and back) got the metronome alone on the first PLAY; now it is the band, as on a first open,
+and a song you have emptied yourself (RETURN held) stays empty. A click on a row of the setup page no longer puts a
+part to sleep behind it. BASSLINE fits its step on the stage. What FMLOOP plays is 2.9.0's, sample for sample.
 
 **New in 2.9.3: a push on encoders 1 to 4** puts the value back to how it was made, and a second push brings yours
 again. The web player sends a push for a click on a knob since December 2026, the iPad page for a tap, and the VIBE's
