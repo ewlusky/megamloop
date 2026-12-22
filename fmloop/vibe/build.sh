@@ -54,4 +54,10 @@ if [ "$2" = check ]; then
         "$HERE/test/vibe_push_test.c" "$S/main.c" "$S/tape.c" "$S/fl_engine.c" "$S/fl_music.c" "$S/fl_seq.c" \
         "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
     ASAN_OPTIONS=detect_leaks=0 "$HERE/out/vibe/push_test"
+    # clicks on all the screen and the stage show, and the first PLAY of whoever comes back (test/vibe_click_test.c)
+    ${CC:-cc} -std=gnu99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -DFL_DEBUG \
+        -I"$SDK/sdk/include" -I"$SDK/sdk/src" -I"$S" -o "$HERE/out/vibe/click_test" \
+        "$HERE/test/vibe_click_test.c" "$S/main.c" "$S/tape.c" "$S/fl_engine.c" "$S/fl_music.c" "$S/fl_seq.c" \
+        "$S/fl_view.c" "$SDK/sdk/src/vibe_sdk.c" "$SDK/sdk/src/vibe_font.c" -lm
+    ASAN_OPTIONS=detect_leaks=0 "$HERE/out/vibe/click_test"
 fi

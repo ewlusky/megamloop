@@ -1210,6 +1210,9 @@ static void draw_stage(void)
             } else {
                 text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
                 text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+#ifdef FL_VIBE
+                text_mid(120, 30, "HOLD PLAY: A NEW BAND", FL_COL_GOLD, 1);
+#endif
             }
             if (FL.last_song && !fl_seq_has_loops())  /* (a new song at power-on: the last one is a press away; not
                                                            once another section has loops, when HOME held is a new song) */
