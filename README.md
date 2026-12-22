@@ -14,7 +14,7 @@ NEW BAND (DISCO) with a fill, a guitar into the TAPE (synthesised for the video)
 | Edition | Where | Manual |
 | --- | --- | --- |
 | **VIBE FM** 2.9.4: NEW BAND (hold PLAY), INTENSITY, the TAPE (a loop of a guitar or a voice from IN 1), MIDI out and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
-| **FM-1** 2.5 (native, on fm1-base: both cores, stereo in headphones, a room of eight lines and a look-ahead limiter, NEW BAND and PICK A BAND, layers that fade like tape, an erase head, the Mega Drive chip's SSG-EG and LFO as effects, USB MIDI out, a voice of its own for the built-in speaker) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
+| **FM-1** 2.5.1 (native, on fm1-base: both cores, the sound's code in RAM, stereo in headphones, a room of eight lines and a look-ahead limiter, NEW BAND and PICK A BAND, layers that fade like tape, an erase head, the Mega Drive chip's SSG-EG and LFO as effects, USB MIDI out, a voice of its own for the built-in speaker) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
 
 Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made
 with the [VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk); the FM-1 edition is a `.fwsc` package made on
