@@ -107,9 +107,6 @@ jobs:
           if-no-files-found: warn
 
   package:
-    # (PR 80's experiments ONLY, to come out before it merges: the RAM code check runs nowhere but here, so a build
-    # that it refuses is a finding to read in this job's log, not a failed run)
-    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
