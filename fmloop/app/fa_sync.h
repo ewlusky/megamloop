@@ -5,16 +5,20 @@
  * THE LINK. With Bluetooth on (fm1.toml ble = true on fm1-base's own stack, ble_central = 3), an FM-1 with no link looks
  * for another FM-1 now and then (a 2 s scan, then 3 s seen by the others) and connects to one named "FM-1 XXXX" whose
  * four digits are above its own (after 10 s alone, to any: a unit that cannot connect out still gets linked). One link
- * at a time (the own stack's): a computer connected over Bluetooth takes it instead.
+ * at a time (the own stack's): a computer connected over Bluetooth takes it instead. It looks only while its song is
+ * stopped: playing, it is seen all the time and the other one, stopped, finds it (two that both play have nothing to
+ * say to each other until one stops). After two minutes alone it looks once in half a minute: the one switched on
+ * later does the finding.
  *
  * FOLLOWING (midi_clock.h's rule for two FM-1s). Stopped, FMLOOP starts with a clock's START (or CONTINUE) and stops
  * with its STOP; PLAY while that clock plays joins it in its bar; playing on its own, it ignores another's START (two
  * leaders). Following, the tempo and the place in the bar are the leader's (fl_seq_follow, as the VIBE edition follows a
  * DAW); the place is asked for the moment this block is heard. The clock is taken from one place at a time (the first
  * that sends one; a START elsewhere moves it). Its STOP, PLAY pressed, or a clock gone for a second (the song plays on)
- * ends it, the leader's tempo kept. A START reaches this FM-1 some milliseconds after the leader's song began (over
- * Bluetooth, 10 to 30): close to the bar's top still, the song starts from its own top, so its first beat is played
- * (that much late), and the gap closes over the next half second.
+ * ends it, the leader's tempo kept. A START reaches this FM-1 some milliseconds after the leader's song began (12 over
+ * USB, 20 to 45 over Bluetooth): close to the bar's top still, what stands between the top and the leader's place is
+ * played at once (fl_seq_follow_top), so the first beat is heard, that much late, and the song is in its place from
+ * there on (measured 22 Dec 2026 on an FM-1: closing that gap gently instead took a second).
  *
  * LEADING. Whenever it does not follow, FMLOOP sends its clock over the link: stopped, the ticks at its tempo; playing,
  * START from the top (or SONG POSITION + CONTINUE when the link comes mid-song), the ticks on the song's grid, STOP.
@@ -51,20 +55,38 @@
 #ifndef FA_SY_LAG_HOST_US
 #define FA_SY_LAG_HOST_US 7660u          /* the clock of the one that connected to this FM-1 (TO_BLE_HOST) */
 #endif
-/* FA_SY_FLIP 1 (a measuring build only, never a release): on the FM-1 the unit with the HIGHER ID connects out
- * instead of the lower. Between the same two FM-1s on the same two USB ports the two directions of the link then
- * change places, which tells each direction's delay apart from what the two USB ports add when a computer reads both
- * units' clocks (no cable has to be swapped). The simulators keep the real rule. */
-#ifndef FA_SY_FLIP
-#define FA_SY_FLIP 1
+/* FA_SY_MEASURE 1 (a measuring build only, never a release): the computer that reads the FM-1's clock can ask two
+ * things of it, by a SONG POSITION no song has (F2 nn 7F: bar 1,000 and on), so that one package measures what took
+ * several:
+ *   F2 00 7F  Bluetooth as released              F2 01 7F  it never looks for another FM-1 (it is only seen)
+ *   F2 02 7F  it looks while the song plays too, and as often after two minutes (as the first SYNC build did)
+ *   F2 03 7F  Bluetooth off (a link ends)
+ *   F2 10 7F  the lower ID connects out (as released)        F2 11 7F  the HIGHER ID connects out
+ * The first four tell what the radio costs a block of sound, and which of its jobs costs it. The last swaps the two
+ * directions of the link between the same two FM-1s on the same two USB ports, which tells each direction's delay
+ * apart from what the two USB ports add when a computer reads both units' clocks (no cable has to be swapped; off and
+ * on again ends the link so that the other one makes the next). Once either of the two was asked, only the one named
+ * connects out (no "any after 10 s alone"), so the direction is the one asked for. The readout's last line says what
+ * was asked. */
+#ifndef FA_SY_MEASURE
+#define FA_SY_MEASURE 1
 #endif
-#if FA_SY_FLIP && !defined(PLAT_HOST)
-#define FA_SY_OUT(id, me) ((id) < (me))
+#if FA_SY_MEASURE
+static volatile uint8_t fa_ms_radio, fa_ms_flip, fa_ms_strict;
+static uint8_t fa_ms_off;
+#define FA_SY_RADIO() fa_ms_radio
+#define FA_SY_OUT(id, me) (fa_ms_flip ? (id) < (me) : (id) > (me))
 #else
+#define FA_SY_RADIO() 0u
 #define FA_SY_OUT(id, me) ((id) > (me))  /* the lower ID connects to the higher */
 #endif
-#define FA_SY_TOP_MS 50.0f               /* a START this close to the bar's top: the song starts from its top */
-#define FA_SY_SETTLE 88235u              /* frames after such a start before the song's place is measured (2 s) */
+#define FA_SY_TOP_MS 50.0f               /* a START this close to the bar's top: the song plays from its top */
+#define FA_SY_SETTLE 22059u              /* frames after a START before the song's place is measured (half a second:
+                                            the clock's first ticks still set its line) */
+#define FA_SY_LOOK_MS 2000u              /* a look for the other FM-1 (a scan: it is not seen meanwhile) */
+#define FA_SY_SEEN_MS 3000u              /* then seen for this long (and up to 1.5 s more: two do not keep step) */
+#define FA_SY_FRESH_MS 120000u           /* alone for this long: it looks less often */
+#define FA_SY_REST_MS 28000u             /* seen for this long between two looks then */
 #define FA_SY_NONE 0xFFu                 /* no clock's place yet */
 #define FA_SY_LQ 64u                     /* the link's messages on their way (a power of two) */
 
@@ -85,10 +107,10 @@ static uint32_t fa_lk_t0, fa_lk_n;       /* the block being made: when it began 
 static struct { uint32_t pkt, due; } fa_lq[FA_SY_LQ];
 static volatile uint32_t fa_lq_w, fa_lq_r;
 static struct {                          /* for the readout (app_log) and the host's checks */
-    uint32_t sent, dropped, follows, joins, stops, lost, tries, links;
+    uint32_t sent, dropped, follows, joins, stops, lost, tries, links, scans;
     float err_max, err_sum;              /* the song's place against the leader's while following, ms */
     uint32_t err_n;
-    uint32_t tops, gap_us;               /* starts from the song's top; how far in the leader was at the last, us */
+    uint32_t tops, gap_us;               /* starts played from the song's top; how far in the leader was at the last, us */
 } fa_sy;
 
 static void fa_sy_init(void)
@@ -120,6 +142,18 @@ static int fa_sy_in(uint32_t pkt)
     uint32_t st = (pkt >> 8) & 0xFFu, from;
     if (st != 0xF8u && st != 0xFAu && st != 0xFBu && st != 0xFCu && st != 0xF2u)
         return 0;
+#if FA_SY_MEASURE
+    if (st == 0xF2u && ((pkt >> 24) & 0x7Fu) == 0x7Fu) {     /* (a measuring build's asks: FA_SY_MEASURE) */
+        uint32_t a = (pkt >> 16) & 0x7Fu;
+        if (a <= 3u)
+            fa_ms_radio = (uint8_t)a;
+        else if ((a & 0x7Eu) == 0x10u) {
+            fa_ms_flip = (uint8_t)(a & 1u);
+            fa_ms_strict = 1;
+        }
+        return 1;
+    }
+#endif
     from = plat_midi_in_from();
     if (fa_ck_src == FA_SY_NONE || !fa_ck.live) {
         if (from != fa_ck_src)
@@ -203,17 +237,18 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
             if (fa_fol_top) {            /* the song starts now, with the leader's START */
                 /* The leader is already a little way in (its START took that long to come, and a block to be read).
                  * Going straight to its place skipped whatever stands on the first beat: the kick, the bass, the
-                 * chord. Within FA_SY_TOP_MS of the top, the song starts from its own top instead and fl_seq_follow
-                 * closes the gap from the next block on (under a sixteenth: gently, half a second) */
+                 * chord. Within FA_SY_TOP_MS of the top, what stands between the top and that place is played now,
+                 * at once, and the song goes on from the leader's place (fl_seq_follow_top) */
+                int32_t top = (int32_t)(bpm * (FA_SY_TOP_MS * (float)FL_PPQ / 60000.0f));
                 fa_fol_top = 0;
-                if ((float)pos < bpm * (FA_SY_TOP_MS * (float)FL_PPQ / 60000.0f)) {
+                if (pos <= top) {
                     fa_sy.tops++;
                     fa_sy.gap_us = (uint32_t)((float)pos * 6.0e7f / ((float)FL_PPQ * bpm));
-                    fa_sy_settle = FA_SY_SETTLE;
-                    pos = 0;
+                    fl_seq_follow_top(top);
                 }
+                fa_sy_settle = FA_SY_SETTLE;
             }
-            if (fa_sy_settle)            /* (the gap of such a start is closing: not the place's error yet) */
+            if (fa_sy_settle)            /* (a START's first ticks: not the place's error yet) */
                 fa_sy_settle = fa_sy_settle > n ? fa_sy_settle - n : 0u;
             else if (FL.run == 2 && fa_sy_was_run == 2) {  /* how far the song is from the leader's place, ms */
                 int32_t e = ((FL.tick % bar) + bar) % bar - pos;
@@ -326,6 +361,12 @@ static void fa_sy_frame(uint32_t now)
     if (to && !fa_link_to)
         fa_sy.links++;
     fa_link_to = to;
+#if FA_SY_MEASURE
+    if ((fa_ms_radio == 3u) != (fa_ms_off != 0u)) {     /* (a measuring build) Bluetooth off, or on again */
+        fa_ms_off = fa_ms_radio == 3u;
+        plat_ble_enable(!fa_ms_off);
+    }
+#endif
 #if defined(FM1B_BLE_CENTRAL) && FM1B_BLE_CENTRAL
     if (to || plat_ble_state() != BLE_READY || plat_ble_linked() || dev == BLE_DEV_CONNECTING || dev == BLE_DEV_SEARCHING) {
         if (dev == BLE_DEV_SCANNING)
@@ -335,9 +376,19 @@ static void fa_sy_frame(uint32_t now)
             fa_bl_alone = now;
         return;
     }
+    if (FA_SY_RADIO() == 1u || (FL.run && FA_SY_RADIO() != 2u)) {   /* the song plays: seen, not looking */
+        if (dev == BLE_DEV_SCANNING)
+            plat_ble_scan(0);
+        fa_bl_t = now;                   /* (the next look: the usual while after the song has stopped) */
+        return;
+    }
     if (dev == BLE_DEV_SCANNING) {
         char nm[24];
         int rs, i, me = plat_dev_id(), late = now - fa_bl_alone > 10000u;
+#if FA_SY_MEASURE
+        if (fa_ms_strict)
+            late = 0;
+#endif
         for (i = 0; plat_ble_found(i, nm, &rs); i++) {
             int id = fa_bl_id(nm);
             if (mck_is_fm1(nm) && id >= 0 && id != me && (FA_SY_OUT(id, me) || late) && plat_ble_connect(i) == 0) {
@@ -346,13 +397,15 @@ static void fa_sy_frame(uint32_t now)
                 return;
             }
         }
-        if (now - fa_bl_t >= 2000u) {    /* 2 s of looking, then seen again (a scan stops the advertising) */
+        if (now - fa_bl_t >= FA_SY_LOOK_MS) {            /* then seen again (a scan stops the advertising) */
             plat_ble_scan(0);
             fa_bl_t = now;
             fa_bl_jit = (plat_ticks24() >> 4) % 1500u;
         }
-    } else if (now - fa_bl_t >= 3000u + fa_bl_jit) {
+    } else if (now - fa_bl_t >= (now - fa_bl_alone > FA_SY_FRESH_MS && FA_SY_RADIO() != 2u ? FA_SY_REST_MS : FA_SY_SEEN_MS)
+                                + fa_bl_jit) {
         plat_ble_scan(1);
+        fa_sy.scans++;
         fa_bl_t = now;
     }
 #else
@@ -374,12 +427,13 @@ int app_ble_save(const struct plat_ble_rec *r)
 static void fa_sy_frame(uint32_t now) { (void)now; }
 #endif
 
-/* the readout's five lines (app_log: 40 characters at most each): the link (the out it sends on: 2 the computer's
+/* the readout's six lines (app_log: 40 characters at most each): the link (the out it sends on: 2 the computer's
  * side, 8 the device's), following, where the clock comes from (1 USB, 2 and 8 Bluetooth, 0 the jack), its tempo; its
  * transport, ticks, new tempos (a tempo jump), the times its line moved with the tempo kept (a START on a grid of its
- * own, a step), outliers; how far the song was from the leader's place while following (us, the most and the mean
- * since the last readout, over n blocks; not the 2 s after a start from the top, while that gap closes); what went
- * to the other FM-1; what happened */
+ * own, a step: a START may count two, its first tick and then the three behind it), outliers; how far the song was
+ * from the leader's place while following (us, the most and the mean since the last readout, over n blocks; not the
+ * half second after a START); what went to the other FM-1; what happened; the looks for another FM-1 so far (in a
+ * measuring build also what was asked of the radio, and which ID connects out) */
 static char fa_sy_t[48];
 static uint32_t fa_sy_tn;
 static void fa_sy_add(void (*line)(const char *t), const char *k, long v, int hundredths)
@@ -453,6 +507,12 @@ static void fa_sy_log(void (*line)(const char *t))
     fa_sy_add(line, "join", fa_sy_cap(fa_sy.joins, 999u), 0);
     fa_sy_add(line, "stop", fa_sy_cap(fa_sy.stops, 999u), 0);
     fa_sy_add(line, "lost", fa_sy_cap(fa_sy.lost, 999u), 0);
+    fa_sy_nl(line);                      /* "sync looks 12" (a measuring build: "sync looks 12 radio 0 flip 0") */
+    fa_sy_add(line, "looks", fa_sy_cap(fa_sy.scans, 99999u), 0);
+#if FA_SY_MEASURE
+    fa_sy_add(line, "radio", fa_ms_radio, 0);
+    fa_sy_add(line, "flip", fa_ms_flip, 0);
+#endif
     line(fa_sy_t);
     fa_sy.err_max = fa_sy.err_sum = 0.0f;
     fa_sy.err_n = 0;

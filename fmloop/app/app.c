@@ -1385,7 +1385,11 @@ int app_expect(const char *what, int *got)
         fa_sy.sent = 0;
     } else if (!strcmp(what, "sync_tries"))          /* connections tried to another FM-1 */
         *got = (int)fa_sy.tries;
-    else if (!strcmp(what, "sync_tops"))             /* follows that began from the song's top with the leader's START */
+    else if (!strcmp(what, "sync_looks")) {          /* looks for another FM-1 begun since asked (Bluetooth scans) */
+        static uint32_t was;
+        *got = (int)(fa_sy.scans - was);
+        was = fa_sy.scans;
+    } else if (!strcmp(what, "sync_tops"))           /* follows that played from the song's top with the leader's START */
         *got = (int)fa_sy.tops;
     else if (!strcmp(what, "sync_gap_us"))           /* how far in the leader was at the last of those, microseconds */
         *got = (int)fa_sy.gap_us;

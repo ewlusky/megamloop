@@ -282,6 +282,10 @@ static inline int fl_seq_inten_out(int part)        /* INTENSITY has taken the p
 }
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
                                         /* a host leads: its tempo (0 none), play, place in its bar (VIBE edition) */
+#ifndef FL_VIBE
+void fl_seq_follow_top(int32_t ticks);  /* (FM-1 SYNC) the start that fl_seq_follow makes next: a host at most this far
+                                           into its bar has the span from the top played at once (0: straight there) */
+#endif
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
 /* the rows of the setup page (0..FL_NSET-1), then of the DICE page (FL_NSET + FL_DICE_*), then SPACE's settings
  * (FL_NSET + FL_NDICE + FL_SP_*) */

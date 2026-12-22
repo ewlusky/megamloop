@@ -25,6 +25,16 @@ static void sy_midi(int port, int cable, uint32_t st)
     st_midi_t[st_midi_n] = st_ms * 24000u;
     st_midi_n++;
 }
+#if FA_SY_MEASURE
+static void sy_ask(uint32_t a)           /* a measuring build's ask (fa_sync.h): SONG POSITION a, 7F from the computer */
+{
+    st_midi_port[st_midi_n] = PORT_USB;
+    st_midi[st_midi_n] = 0x03u | 0xF2u << 8 | a << 16 | 0x7Fu << 24;
+    st_midi_t[st_midi_n] = st_ms * 24000u;
+    st_midi_n++;
+    run(20);
+}
+#endif
 /* a clock at 125 BPM from there, stopped for a beat, then its START: how far into its song it was taken to be when
  * this song began from its top, microseconds (0: it did not begin so); then its STOP, and the clock gone */
 static uint32_t sy_gap(int port, int cable)
@@ -293,12 +303,12 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
-    ok(bn_n == 11 && !bn_long, "eleven lines (six, and SYNC's five), none over 40 characters", bn_n, 11);
+    ok(bn_n == 12 && !bn_long, "twelve lines (six, and SYNC's six), none over 40 characters", bn_n, 12);
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
     ok(!strcmp(bn_lines[2], "gap us min 5000 max 6000"), "from block to block (whole milliseconds here)", 0, 0);
-    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0"),
-       "SYNC's lines", 0, 0);
+    ok(!strcmp(bn_lines[6], "sync link 0 fol 0 src -1 bpm 0.00") && !strcmp(bn_lines[10], "sync fol 0 join 0 stop 0 lost 0") &&
+       strstr(bn_lines[11], "sync looks ") == bn_lines[11], "SYNC's lines", 0, 0);
     ok(!strcmp(bn_lines[3], "voices 0 peak 0 late 0 over 0"), "voices and late blocks", 0, 0);
     ok(!strcmp(bn_lines[4], "cores 2 cap 19 off 0 bad 0 stack 1024"), "the second core", 0, 0);
     ok(strstr(bn_lines[5], "song saves ") == bn_lines[5] && strstr(bn_lines[5], " run 0 lat 14") != 0, "the song's writes", 0, 0);
@@ -845,6 +855,79 @@ int main(void)
     st_ble_conn = 0;
     run(100);
     ok(fa_link_to == 0, "no link: none", (long)fa_link_to, 0);
+
+    printf("(SYNC) it looks for another FM-1 only while its song is stopped, and seldom after two minutes alone\n");
+    {
+        uint32_t was;
+        if (FL.run)
+            tap(B_PLAY);
+        fa_bl_alone = fa_bl_t = st_ms;                  /* (as if a link had just ended) */
+        was = fa_sy.scans;
+        run(20000);
+        ok(fa_sy.scans - was >= 3u && fa_sy.scans - was <= 4u, "stopped: a look every 5 to 6.5 s", (long)(fa_sy.scans - was), 3);
+        tap(B_PLAY);
+        run(200);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 2 && fa_sy.scans == was && st_ble_dev == BLE_DEV_OFF, "the song plays: none", (long)(fa_sy.scans - was), 0);
+        strcpy(st_ble_peer, "FM-1 5678");               /* (nor is one that would be connected to found) */
+        run(8000);
+        ok(fa_sy.tries == 2 && fa_link_to == 0, "and no FM-1 is connected to meanwhile", fa_sy.tries, 2);
+        st_ble_peer[0] = 0;
+        tap(B_PLAY);
+        run(8000);
+        ok(FL.run == 0 && fa_sy.scans > was, "stopped again: it looks again", (long)(fa_sy.scans - was), 1);
+        fa_bl_alone = st_ms - 125000u;                  /* alone for two minutes and more */
+        run(8000);                                      /* (a look that had begun ends) */
+        was = fa_sy.scans;
+        run(90000);
+        ok(fa_sy.scans - was == 3u, "after two minutes alone: a look every half minute", (long)(fa_sy.scans - was), 3);
+        fa_bl_alone = fa_bl_t = st_ms;
+    }
+#if FA_SY_MEASURE
+    printf("(SYNC, a measuring build) what the computer asks of the radio, and which ID connects out\n");
+    {
+        uint32_t was;
+        sy_ask(1);                                      /* never looks */
+        fa_bl_alone = fa_bl_t = st_ms;
+        run(3000);                                      /* (a look that had begun ends) */
+        was = fa_sy.scans;
+        run(15000);
+        ok(fa_sy.scans == was && st_ble_dev == BLE_DEV_OFF, "asked never to look: none, stopped", (long)(fa_sy.scans - was), 0);
+        sy_ask(2);                                      /* looks while the song plays too */
+        tap(B_PLAY);
+        run(200);
+        was = fa_sy.scans;
+        run(20000);
+        ok(FL.run == 2 && fa_sy.scans - was >= 3u, "asked to look while it plays: it does", (long)(fa_sy.scans - was), 3);
+        tap(B_PLAY);
+        sy_ask(3);                                      /* Bluetooth off */
+        run(200);
+        was = fa_sy.scans;
+        run(12000);
+        ok(st_ble_off == 1 && fa_sy.scans == was && fa_link_to == 0, "asked off: off, nothing looked for", st_ble_off, 1);
+        sy_ask(0);
+        run(8000);
+        ok(st_ble_off == 0 && fa_sy.scans > was, "as released again: on, and it looks", st_ble_off, 0);
+        was = fa_sy.tries;
+        sy_ask(0x11);                                   /* the higher ID connects out: this one is 1234 */
+        fa_bl_alone = fa_bl_t = st_ms;
+        strcpy(st_ble_peer, "FM-1 5678");
+        run(25000);
+        ok(fa_sy.tries == was && fa_link_to == 0, "the higher ID connects out: to a higher one, never (not after 10 s either)",
+           (long)(fa_sy.tries - was), 0);
+        strcpy(st_ble_peer, "FM-1 0FFF");
+        run(8000);
+        ok(fa_sy.tries == was + 1u && fa_link_to == TO_BLE_DEV, "to a lower one, at once", (long)(fa_sy.tries - was), 1);
+        st_ble_dev = BLE_DEV_OFF;
+        st_ble_peer[0] = 0;
+        sy_ask(0x10);
+        run(100);
+        fa_ms_strict = 0;                               /* (and the released rule for what follows) */
+        ok(fa_ms_flip == 0 && fa_ms_radio == 0 && fa_link_to == 0, "the lower ID again", fa_ms_flip, 0);
+        fa_bl_alone = fa_bl_t = st_ms;
+    }
+#endif
 
     printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
     {

@@ -70,10 +70,18 @@ extern long st_mout_all, st_mclocks;
 enum { BLE_OFF, BLE_STARTING, BLE_READY, BLE_FAILED };
 enum { BLE_DEV_OFF, BLE_DEV_SCANNING, BLE_DEV_CONNECTING, BLE_DEV_SEARCHING, BLE_DEV_READY };
 struct plat_ble_rec { uint8_t b[64]; };
-extern int st_ble_conn, st_ble_dev, st_dev_id;
+extern int st_ble_conn, st_ble_dev, st_dev_id, st_ble_off;
 extern uint32_t st_ble_t, st_mout_to[4096];
 extern char st_ble_peer[24];
-static inline int plat_ble_state(void) { return BLE_READY; }
+static inline int plat_ble_state(void) { return st_ble_off ? BLE_OFF : BLE_READY; }
+static inline void plat_ble_enable(int on)   /* (switched off: every link ends, nothing is looked for) */
+{
+    st_ble_off = !on;
+    if (!on) {
+        st_ble_conn = 0;
+        st_ble_dev = BLE_DEV_OFF;
+    }
+}
 static inline int plat_ble_connected(void) { return st_ble_conn; }
 static inline int plat_ble_linked(void) { return st_ble_conn; }
 static inline int plat_ble_device(void)
@@ -84,6 +92,8 @@ static inline int plat_ble_device(void)
 }
 static inline void plat_ble_scan(int on)
 {
+    if (st_ble_off)
+        return;
     if (on && st_ble_dev == BLE_DEV_OFF) {
         st_ble_dev = BLE_DEV_SCANNING;
         st_ble_t = st_ms;
