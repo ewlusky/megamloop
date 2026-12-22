@@ -51,6 +51,9 @@ void fl_eng_knob_mem_set(int part, int idx, const uint8_t *k4); /* 0: as made */
 void fl_eng_knob_forget(void);
 void fl_eng_knob(int part, int k, float v);      /* knob k of the part, 0..1 */
 float fl_eng_knob_now(int part, int k);
+#ifdef FL_VIBE
+float fl_eng_knob_home(int part, int k);    /* (VIBE 2.9.3) where the part's sound has the knob as it was made */
+#endif
 /* Each sound has four knobs of its own: what knob k of the part's sound now does, as the screen names it, and as a
  * word where its value is one of a list (an arpeggio, a ratio; 0: a plain amount). A job is one of the catalogue. */
 const char *fl_eng_knob_name(int part, int k);

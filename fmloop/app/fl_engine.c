@@ -1194,6 +1194,13 @@ static float knob_default(fl_part *pp, int part, int k)
     }
     return (float)best * (1.0f / 256.0f);
 }
+#ifdef FL_VIBE
+float fl_eng_knob_home(int part, int k)
+{
+    fl_part tmp = P[part];               /* (worked out on a copy: the part plays on as it is) */
+    return tmp.kr ? knob_default(&tmp, part, k & 3) : tmp.knob[k & 3];
+}
+#endif
 /* Each sound keeps where its knobs were (Evan, from his second playtest): back to a sound, its knobs are as they
  * were left. A byte a knob, 0 for a knob as the sound was made; the song keeps them too (fl_seq.c, "KN"). */
 static uint8_t kmem[FL_NPART][FL_KMEM][FL_NKNOB];

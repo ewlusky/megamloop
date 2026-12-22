@@ -18,7 +18,7 @@ voice for the FM-1's own speaker, the song and the arps as files on the computer
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
 
-**On the VIBE FM:** FMLOOP 2.9.0, the same band (2.2's, new bands included, in stereo) with a TAPE that loops IN 1, INTENSITY
+**On the VIBE FM:** FMLOOP 2.9.3, the same band (2.2's, new bands included, in stereo) with a TAPE that loops IN 1, INTENSITY
 (one control that builds the band up from the kick alone) and the rear jacks (the bass on a modular from CV and GATE
 OUT, CLK IN leading the tempo), is in [vibe/](vibe/README.md).
 
