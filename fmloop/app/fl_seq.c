@@ -4695,6 +4695,87 @@ static void turn(int e, int d)
     }
 }
 
+#ifdef FL_VIBE
+/* Knob i (0..3) pushed: the value it turns right now, as turn() finds it, goes back to how it was made: a sound's to the
+ * sound's own, an effect key's and a style's to where they start, SPACE's to the echo and room of a new song, a part's
+ * IMPROVISE to 0, its level to a new song's. Pushed again, what you had is back. With an effect key held the fourth is
+ * its lock: on, and off again. The note editor's knobs have nothing to go back to */
+void fl_seq_push(int i)
+{
+    static struct { uint32_t what; float v; } had[4];   /* what a push put back, and the value it had */
+    int part = FL.part, home = 0, k = 0;
+    uint8_t *v = 0, h[4];
+    uint32_t what;
+    float now, made, to;
+    i &= 3;
+    if (FL.fx_focus) {
+        fl_fxslot *sl = &FL.fx_slot[k = FL.fx_focus - 1];
+        if (i == 3) {
+            turn(FL_E_K4, FL.fx_latch >> k & 1u ? -1 : 1);
+            return;
+        }
+        v = &sl->v[i];                   /* (the three REPEATs came with lengths of their own: fx_home) */
+        home = k < 3 && !i && sl->type == FL_FX_REPEAT ? 1 + 2 * k : fl_eng_fx_def(sl->type)->p[i].def;
+        what = 1u << 24 | (uint32_t)k << 16 | sl->type;
+    } else if ((bdown >> FL_B_ARP & 1u) && !FL.setup) {
+        int ch = part == FL_CHORDS, st = FL.tr[part].style, row = fl_seq_style_row(part);
+        bfired |= 1u << FL_B_ARP;        /* (letting it go is not a tap) */
+        if (row != FL_ROW_VALUES) {
+            v = &arow(ch, st, row)[i];
+            fl_row_home(row, h);
+        } else if (fl_seq_style_engine(part) != FL_SE_NONE) {
+            v = &sval(ch, st)[i];        /* (a kept arp's: as the machine's style it was made from) */
+            fl_style_home(ch, base_style(ch, st), h);
+        } else
+            return;
+        home = h[i];
+        what = 2u << 24 | (uint32_t)part << 16 | (uint32_t)row << 8 | (uint32_t)st;
+    } else if (FL.edit && !FL.setup && !FL.fx_layer) {
+        return;
+    } else if (FL.setup == 3) {
+        k = FL.space_row * 4 + i;
+        v = &FL.space[k];
+        home = k < FL_NSPACE ? fl_eng_space_home(k) : FL_SP_SEND_HOME;
+        what = 3u << 24 | (uint32_t)k;
+    } else if (FL.setup == 2) {
+        v = &FL.imp[i];
+        what = 4u << 24;
+    } else if (FL.setup || FL.fx_layer) {
+        v = &FL.level[i];
+        home = FL_LEVEL_HOME;
+        what = 5u << 24;
+    } else
+        what = 6u << 24 | (uint32_t)part << 16 | (uint32_t)fl_eng_patch_now(part);
+    now = v ? (float)*v : fl_eng_knob_now(part, i);
+    made = v ? (float)home : fl_eng_knob_home(part, i);
+    to = made;
+    FL.msg_fx = 0;
+    if (now - made > 0.002f || made - now > 0.002f) {
+        had[i].what = what;
+        had[i].v = now;
+    } else if (had[i].what == what) {
+        to = had[i].v;
+        had[i].what = 0;
+        FL.msg_fx = 1;
+    }
+    if (!v)
+        fl_eng_knob(part, i, to);
+    else if (what >> 24 == 3u) {
+        FL.space_k = (uint8_t)k;
+        fl_seq_set_space(k, (int)to);
+    } else if (what >> 24 == 5u)
+        fl_seq_set_level(i, (int)to);
+    else {
+        *v = (uint8_t)to;
+        if (what >> 24 == 1u) {
+            fx_stamp[k] = ++fx_clock;    /* (the key being turned leads its effect) */
+            fx_apply();
+        }
+    }
+    say(FL_MSG_KNOB);
+}
+#endif
+
 /* -------------------------------------------------------------- the lights --- */
 static void lights(void)
 {
@@ -5081,6 +5162,8 @@ const char *fl_seq_msg_text(char *buf)
     case FL_MSG_ERASE: return "ERASING";
     case FL_MSG_ERASED: return "ERASED";
     case FL_MSG_ERASEBACK: return "ERASED NOTES BACK";
+#else
+    case FL_MSG_KNOB: return FL.msg_fx ? "YOURS AGAIN" : "KNOB AS MADE";
 #endif
     case FL_MSG_UNLATCH: return "KEYS LET GO";
     case FL_MSG_SVAL: {                  /* a value of the style: "STROKE 9 MS", "DICE 4"; of a row: "GATE 76 %" */
@@ -5708,7 +5791,7 @@ void fl_seq_init(void)
         tap_ms[k] = 0x80000000u;
     for (p = 0; p < FL_NPART; p++) {
         ring_w[p] = 0;
-        FL.level[p] = 22;
+        FL.level[p] = FL_LEVEL_HOME;
         FL.tr[p].oct = HOME_OCT[p];
         FL.tr[p].done = -1;
         imp_pass[p] = -1;

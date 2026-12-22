@@ -12,14 +12,16 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
 (DISCO) with a fill, a guitar into the TAPE (synthesised for the video), the effects and DICE.
 
-**Status: version 2.9.0.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
+**Status: version 2.9.3.** This is FMLOOP 2.2 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
-**New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line (eighteen of them); REC held
-brings the band before back. What changed in every version is in [Version history](#version-history) at the end.
+**New in 2.9.3:** push an encoder (on the web player: click the knob) and its value goes back to how the sound was
+made; push it again and yours is back. **New in 2.9.0:** hold PLAY and a whole new band comes in at the next bar line
+(eighteen of them); REC held brings the band before back. What changed in every version is in
+[Version history](#version-history) at the end.
 
 **On one page:** every control and page is in [cheatsheet.md](cheatsheet.md).
 
@@ -80,6 +82,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 | a pad held + **encoder 4** | the lock: right, it stays on when you let go; left, it is free |
 | a pad held + **A** | another effect on that pad, round a pool of twenty-four, heard at once |
 | **Encoders 1 to 4** | the chosen sound's four values, its own (each sound has four of its own), named on the screen |
+| **Encoders 1 to 4** pushed (clicked, on the web player) | the value as the sound was made; pushed again: yours. The same for whatever the encoders turn just then: an effect's lock, the levels, DICE, SPACE, the TAPE |
 | **A** · **B** | the part · its sound. **SHIFT + A**: the tempo |
 | **SHIFT + B** | **INTENSITY**: the band from the kick alone (left) up to all of it (right), in eight steps; the screen shows the step for a moment, and a small meter of eight beside the part's name while the band is thinned |
 | **DATA** | the chord progression |
@@ -271,8 +274,9 @@ the engine calls the TAPE after the four parts. INTENSITY (`fl_seq.c`) is in bot
 `FL_VIBE` the FM-1's own ways to it (SEQ + SELECT, its words on the screen, the quiet parts' looks) are left out, so
 this edition's code and data are 2.8.0's, byte for byte.
 
-`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs three tests
-of its own: INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords
+`check` also builds the Vibe for this machine with the address and undefined-behaviour sanitizers and runs four tests
+of its own: encoders 1 to 4 pushed (`test/vibe_push_test.c`: every knob of every sound as made and back again, and no
+pad played for a push), INTENSITY (`test/vibe_inten_test.c`: at each step only that step's drums are struck and the bass, chords
 and lead come in where they should, the bass on the beat alone at BASS; the keys sound at KICK; SHIFT + B, the DAW,
 the pedal and the stage set it and the DAW hears it back), the TAPE's tap near a bar line (`test/vibe_tape_test.c`),
 and a host that leads (`test/vibe_host_test.c`): the
@@ -301,6 +305,12 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.9.3: a push on encoders 1 to 4** puts the value back to how it was made, and a second push brings yours
+again. The web player sends a push for a click on a knob since December 2026, the iPad page for a tap, and the VIBE's
+own encoders are buttons. FMLOOP did not take them, so the host played pads 1 to 4 for them: a click on a knob chose
+another part, and a second one put it to sleep. Nothing else changed; what FMLOOP plays is 2.9.0's, sample for sample.
+(2.9.1 and 2.9.2 were releases of the FM-1 edition.)
 
 **New in 2.9.0: a new band on PLAY held** (FMLOOP 2.2's, see [its changes](../README.md#changes-in-22-a-new-band-midi-out-the-speaker-the-song-on-the-computer)).
 Hold PLAY (Space) and a whole new band comes in at the next bar line, with a fill up to it: a beat, a bass line and a

@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -78,6 +78,7 @@ static void drain(void)                  /* the audio flow */
         case Q_TAPE: tape_cmd(c->id, c->v); break;
         case Q_PARAM: param_apply(c->id, c->v); break;
         case Q_CLK: clk_in(c->id, c->v); break;
+        case Q_PUSH: fl_seq_push(c->id); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -1154,6 +1155,43 @@ static void stage_touch(const vibe_event *e)
     }
 }
 
+/* 2.9.3: encoders 1-4 pushed (they are buttons on a VIBE; on the web player a click on a knob, on the iPad page a tap):
+   the value goes back to how it was made, pushed again to what you had (fl_seq_push says it for each page; the TAPE's
+   three, K3 held, are here). Two pushes close together (a double click) are one, and a detent that comes with a push is
+   the push's own. (Not taken by the firmware, a host plays pads 1-4 for them, vibe_extras_own: a click on a knob chose
+   another part, the next one put it to sleep.) */
+static uint32_t kp_ms[4];                /* when each was last pushed (eng_ms + 1; 0: never) */
+static int kp_just(int k, uint32_t ms) { return kp_ms[k] && eng_ms + 1u - kp_ms[k] < ms; }
+static void knob_push(int k)
+{
+    static float had[3] = {-1.0f, -1.0f, -1.0f};
+    float now, to;
+    if (help || kp_just(k, 350u))
+        return;
+    kp_ms[k] = eng_ms + 1u;
+    if (!k3_down) {
+        put(Q_PUSH, k, 0);
+        return;
+    }
+    k3_turned = 1;                       /* (letting K3 go is not a tap) */
+    if (k > 2)
+        return;
+    now = k == 0 ? TP.level : k == 1 ? TP.mon : (float)TP.kind;
+    to = k == 0 ? TAPE_LEVEL_HOME : k == 1 ? TAPE_MON_HOME : 0.0f;
+    if (now != to)
+        had[k] = now;
+    else if (had[k] >= 0.0f) {
+        to = had[k];
+        had[k] = -1.0f;
+    }
+    if (k == 0) TP.level = to;
+    else if (k == 1) TP.mon = to;
+    else {
+        TP.kind = (int)to;
+        input_on();
+    }
+}
+
 void vibe_on_event(const vibe_event *e)
 {
     int id, r = vf_event(e, &id);
@@ -1187,7 +1225,7 @@ void vibe_on_event(const vibe_event *e)
     }
     case VIBE_EV_ENCODER: {
         int k = e->id, c;
-        if (k >= VE_COUNT)
+        if (k >= VE_COUNT || (k <= VE_4 && kp_just(k, 150u)))
             break;
         acc[k] += e->value;
         c = (int)acc[k];
@@ -1256,6 +1294,8 @@ void vibe_on_event(const vibe_event *e)
         default:
             if (e->id >= VB_F1 && e->id <= VB_F6)
                 fkey(e->id - VB_F1, e->down);
+            else if (e->down && e->id >= VB_X1 && e->id < VB_X1 + 4)
+                knob_push(e->id - VB_X1);    /* (A's and B's pushes have no job) */
             break;
         }
         break;
@@ -1268,7 +1308,8 @@ void vibe_on_event(const vibe_event *e)
         break;
     case VIBE_EV_TOUCH: {
         int x = VIBE_TOUCH_X(e), y = VIBE_TOUCH_Y(e);
-        if (help) {
+        if (help && e->id != VIBE_TOUCH_UP) {   /* a tap closes the controls (a finger's end always counts: a pad held
+                                                   as HOME came is let go) */
             if (e->id == VIBE_TOUCH_DOWN) help = 0;
             break;
         }
@@ -1356,6 +1397,7 @@ void vibe_on_init(float sample_rate)
     params_init();
     vibe_clock_out(1);                   /* (silent while a DAW or a MIDI clock leads) */
     vf_mode(VF_ON_HOLD);                 /* DATA is the progression: ENTER held is FOCUS */
+    vibe_extras_own(1);                  /* the encoders' pushes come here (knob_push), not as pads 1-4 */
     vibe_stage(stage_fb, STW, STH, 0x0B1020u, 0);
     for (k = 0; k < 6; k++)
         vibe_label(VB_K1 + k, (const char *const[]){"KEEP", "SETUP", "TAPE", "STYLE", "FX", "SEQ"}[k]);
@@ -1368,7 +1410,7 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "PADS 1-4", "part; held: wipe",
     "PADS 5-16", "effects; +A: swap",
     "PAD + ENC 1-4", "its values; 4: lock",
-    "ENC 1-4", "the part's values",
+    "ENC 1-4", "value; push: reset",
     "A / B", "part / its sound",
     "SHIFT + A / B", "tempo / intensity",
     "DATA", "chord progression",
