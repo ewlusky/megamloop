@@ -56,12 +56,13 @@
 #define FA_SY_LAG_HOST_US 7660u          /* the clock of the one that connected to this FM-1 (TO_BLE_HOST) */
 #endif
 /* FA_SY_MEASURE 1 (a measuring build only, never a release): the computer that reads the FM-1's clock can ask two
- * things of it, by a SONG POSITION no song has (F2 nn 7F: bar 1,000 and on), so that one package measures what took
- * several:
- *   F2 00 7F  Bluetooth as released              F2 01 7F  it never looks for another FM-1 (it is only seen)
- *   F2 02 7F  it looks while the song plays too, and as often after two minutes (as the first SYNC build did)
- *   F2 03 7F  Bluetooth off (a link ends)
- *   F2 10 7F  the lower ID connects out (as released)        F2 11 7F  the HIGHER ID connects out
+ * things of it, by controller 119 on channel 16 (BF 77 nn: no MIDI controller of that number is defined, and FMLOOP
+ * hears no other on that channel; USB brings the FM-1 channel messages and the clock's only, no SONG POSITION), so
+ * that one package measures what took several:
+ *   BF 77 00  Bluetooth as released              BF 77 01  it never looks for another FM-1 (it is only seen)
+ *   BF 77 02  it looks while the song plays too, and as often after two minutes (as the first SYNC build did)
+ *   BF 77 03  Bluetooth off (a link ends)
+ *   BF 77 10  the lower ID connects out (as released)        BF 77 11  the HIGHER ID connects out
  * The first four tell what the radio costs a block of sound, and which of its jobs costs it. The last swaps the two
  * directions of the link between the same two FM-1s on the same two USB ports, which tells each direction's delay
  * apart from what the two USB ports add when a computer reads both units' clocks (no cable has to be swapped; off and
@@ -140,11 +141,9 @@ static void fa_sy_from(uint32_t from)
 static int fa_sy_in(uint32_t pkt)
 {
     uint32_t st = (pkt >> 8) & 0xFFu, from;
-    if (st != 0xF8u && st != 0xFAu && st != 0xFBu && st != 0xFCu && st != 0xF2u)
-        return 0;
 #if FA_SY_MEASURE
-    if (st == 0xF2u && ((pkt >> 24) & 0x7Fu) == 0x7Fu) {     /* (a measuring build's asks: FA_SY_MEASURE) */
-        uint32_t a = (pkt >> 16) & 0x7Fu;
+    if (st == 0xBFu && ((pkt >> 16) & 0x7Fu) == 119u) {      /* (a measuring build's asks: FA_SY_MEASURE) */
+        uint32_t a = (pkt >> 24) & 0x7Fu;
         if (a <= 3u)
             fa_ms_radio = (uint8_t)a;
         else if ((a & 0x7Eu) == 0x10u) {
@@ -154,6 +153,8 @@ static int fa_sy_in(uint32_t pkt)
         return 1;
     }
 #endif
+    if (st != 0xF8u && st != 0xFAu && st != 0xFBu && st != 0xFCu && st != 0xF2u)
+        return 0;
     from = plat_midi_in_from();
     if (fa_ck_src == FA_SY_NONE || !fa_ck.live) {
         if (from != fa_ck_src)

@@ -26,10 +26,11 @@ static void sy_midi(int port, int cable, uint32_t st)
     st_midi_n++;
 }
 #if FA_SY_MEASURE
-static void sy_ask(uint32_t a)           /* a measuring build's ask (fa_sync.h): SONG POSITION a, 7F from the computer */
+static void sy_ask(uint32_t a)           /* a measuring build's ask (fa_sync.h): controller 119 on channel 16 from the
+                                            computer */
 {
     st_midi_port[st_midi_n] = PORT_USB;
-    st_midi[st_midi_n] = 0x03u | 0xF2u << 8 | a << 16 | 0x7Fu << 24;
+    st_midi[st_midi_n] = 0x0Bu | 0xBFu << 8 | 119u << 16 | a << 24;
     st_midi_t[st_midi_n] = st_ms * 24000u;
     st_midi_n++;
     run(20);
