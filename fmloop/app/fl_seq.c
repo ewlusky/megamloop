@@ -4947,12 +4947,12 @@ void fl_seq_render(int32_t *lr, uint32_t n, float gain, uint32_t now_ms)
             qa_r++;
         }
         step();
-        FL_FAR(fl_eng_render)(lr + 2u * off, CH, gain);     /* (2.5.1: it runs from RAM on the FM-1) */
+        FL_SND_FAR(fl_eng_render)(lr + 2u * off, CH, gain);     /* (2.5.1: it runs from RAM on the FM-1) */
         if (fl_seq_chunk)
             fl_seq_chunk(off);
     }
     if (off < n)
-        FL_FAR(fl_eng_render)(lr + 2u * off, n - off, gain);
+        FL_SND_FAR(fl_eng_render)(lr + 2u * off, n - off, gain);
     lights();
 }
 void (*fl_seq_chunk)(uint32_t off);
