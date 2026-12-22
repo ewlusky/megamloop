@@ -16,6 +16,8 @@ typedef struct {
     int lrt;                            /* frames at the host's rate from a sound heard to the same sound played back in */
 } tape_t;
 extern tape_t TP;
+#define TAPE_LEVEL_HOME 0.8f
+#define TAPE_MON_HOME 1.0f
 
 void tape_init(float host_sr, double step, double c0, int pass);
 void tape_input(const float *in, int frames);   /* the audio flow, first in each block: IN 1 (0 when off) */
