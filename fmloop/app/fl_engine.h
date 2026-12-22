@@ -9,7 +9,9 @@
  * (2.5's no longer fitted it: about 1,860 misses a block of 256 frames, a quarter of the block's time). FL_SND_RAM
  * marks such a function (fm1-base's section .app_ram: copied to RAM at the start; it may call only other RAM code,
  * which the FM-1 build checks over the disassembly); FL_SND_FAR(fn) is how code in the flash calls one, through a
- * pointer (a direct call does not reach from the flash to RAM). app/fm1.toml asks for both with -DFL_SND_IN_RAM=1.
+ * pointer (a direct call does not reach from the flash to RAM). Every helper those functions use carries FL_SND_RAM
+ * too (should the compiler keep one out of line, it is in RAM with its callers), or FL_SND_INL when the flash's code
+ * uses it as well. app/fm1.toml asks for all three with -DFL_SND_IN_RAM=1.
  * Everywhere else (the simulator, the tests, the VIBE) both are nothing: the same code as before. */
 #if defined(FL_SND_IN_RAM) && !defined(PLAT_HOST) && !defined(FL_VIBE)
 #define FL_SND_RAM __attribute__((section(".app_ram")))
@@ -19,9 +21,12 @@ static inline __attribute__((always_inline)) void *fl_snd_far_ptr(void *fn)
     return held;
 }
 #define FL_SND_FAR(fn) ((__typeof__(&(fn)))fl_snd_far_ptr((void *)&(fn)))
+#define FL_SND_INL __attribute__((always_inline))   /* a small helper that code in RAM and code in the flash both
+                                                     * use: part of each caller, so neither calls across */
 #else
 #define FL_SND_RAM
 #define FL_SND_FAR(fn) fn
+#define FL_SND_INL
 #endif
 
 #define FL_SR 44100
