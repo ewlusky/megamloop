@@ -137,6 +137,8 @@ int fl_eng_space_n(int k);              /* how many values */
 int fl_eng_space_home(int k);           /* as a new song has it: the echo and room of 1.8 */
 const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
+#define FL_ENG_LATE 32                  /* (2.5) frames from a sound made to the sound given out: the master's limiter holds
+                                           a chunk back to see the next one's peak */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */
 /* (FM-1 2.0) The FM-1's second core. kick hands it fn(0) and returns 1, or 0 when it cannot take it; join waits for it

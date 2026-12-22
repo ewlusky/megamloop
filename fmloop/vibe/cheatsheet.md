@@ -1,6 +1,6 @@
 # FMLOOP on one page
 
-A chip band in a loop pedal. Version 2.9.4 for the VIBE FM. The full manual: [README](README.md); the music in full
+A chip band in a loop pedal. Version 2.10.1 for the VIBE FM. The full manual: [README](README.md); the music in full
 (chords, styles, sections, every effect's values): [the FM-1 edition's manual](../README.md).
 
 ## The first minute
@@ -8,7 +8,8 @@ A chip band in a loop pedal. Version 2.9.4 for the VIBE FM. The full manual: [RE
 1. **PLAY**: the band starts (drums, bass, chords on a progression).
 2. **Pad 4** is the LEAD: play it on the keys over the band; the lit keys fit the chord.
 3. **REC**, play, **REC**: the loop closes on the bar line by itself. Hold **REC** to take the last layer back.
-4. **Hold PLAY**: a whole new band comes in at the next bar line. Hold **REC** and the band before is back.
+4. Click **NEW BAND** on the picture, or **hold PLAY**: a whole new band comes in at the next bar line. Drag along the
+   button to pick one by name. Hold **REC** and the band before is back.
 5. **SHIFT + B** to the left: the band thins down to the kick (INTENSITY); to the right, it builds back up.
 
 ## Play
@@ -33,13 +34,14 @@ A chip band in a loop pedal. Version 2.9.4 for the VIBE FM. The full manual: [RE
 | | |
 |---|---|
 | PLAY · STOP | from the top (PLAY tapped while it plays stops it as it comes up) · stop |
-| PLAY held | NEW BAND at the next bar line, one of eighteen; a part with its own loop keeps it |
+| PLAY held, or NEW BAND clicked | a new band at the next bar line, one of eighteen; a part with its own loop keeps it |
+| PLAY held + DATA, or NEW BAND dragged | the band by name |
 | REC | record on the chosen part; held: the last layer back (again: forward); after a new band: the band before |
 | F1 F2 F3 | sections A, B and C, from the next bar line |
 | F4 · F5 · F6 | a FILL · MUTE the part · HELP |
 | K6 | the other section, with a fill; K6 held + F1 to F3 in turn: a chain |
 | K1 KEEP | the last pass you played with REC off, added as a layer; K1 held: the note editor |
-| K3 TAPE | loops IN 1: tap to arm, tap to close, then each tap adds a layer; held: wipe; SHIFT + K3: mute |
+| K3 TAPE | loops IN 1: tap to arm, tap to close, then each tap adds a layer; held: the last layer back, held again: wipe (and again: there it is); SHIFT + K3: mute |
 | RETURN | every lock off; held 2 s: a new, empty song |
 | HOME | every control, on the screen |
 
@@ -59,4 +61,5 @@ A chip band in a loop pedal. Version 2.9.4 for the VIBE FM. The full manual: [RE
 - **Pedal**: the switch is REC (tap to loop, hold to take back); an expression pedal is INTENSITY.
 - **MIDI out**: drums on channel 10, bass on 2, chords on 3, the lead on 4, the clock with START and STOP.
 - **CV OUT and GATE OUT**: the bass, the lead or the kicks to a modular, 1 V an octave (the `cv_out` parameter).
-- **CLK IN**, a DAW or a MIDI clock lead the tempo; in a DAW, 49 parameters sit on twelve Editor cards.
+- **CLK IN**, a DAW or a MIDI clock lead the tempo; in a DAW, 49 parameters sit on twelve Editor cards, and the project
+  keeps the song, the TAPE and what is locked.

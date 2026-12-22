@@ -9,6 +9,8 @@
  *   the picture, on the screen and three times as large on the stage: PLAY, the tempo, the next section, SETUP, DICE,
  *   SPACE and back, the progression, a creature, a lane, the sound, the style, the four values;
  *   a page's rows are chosen by a click, and no click there reaches the creature behind them (it put a part to sleep);
+ *   NEW BAND in the picture's sky (2.10): there while the band plays, with its name; a click deals another, a drag goes
+ *   through the eighteen by name, the stage's wheel too; PLAY held and DATA; REC held brings back the one before;
  *   the stage's A, B, C and FILL; the screen's small keys, its captions over F1 to F6 and its TAPE box;
  *   a value follows a drag, right or up for more, the bar with the pointer;
  *   the stage put away while a finger holds something: let go, and no click;
@@ -23,6 +25,7 @@
 #include <sys/wait.h>
 #include "vibe.h"
 #include "fl_seq.h"
+#include "fl_view.h"
 #include "tape.h"
 void vibe_wasm_init(float sr);
 void vibe_wasm_event(int type, int id, int down, float value, int midi);
@@ -299,6 +302,94 @@ static int touches(void)                 /* the picture, on the screen or on the
     tap(VB_STOP);
     return 1;
 }
+static void new_band(void)               /* NEW BAND's button, on the screen or on the stage */
+{
+    const char *w = stage ? "stage: " : "screen: ";
+    int i, a, b, asl, part, n = fl_seq_nband(), k = stage ? 3 : 1;
+    CHECK(!fl_view_band_btn(20, 30), "%sstopped: no NEW BAND", w);
+    tap(VB_PLAY);
+    run(0.8);
+    a = fl_seq_band_now();
+    CHECK(fl_view_band_btn(20, 30) && a == 0, "%sthe first band plays: NEW BAND is there, and names it (%s)", w, fl_seq_band_name(a));
+    asl = asleep();
+    part = FL.part;
+    for (i = 0; i < 4; i++) {
+        a = fl_seq_band_now();
+        pic(20, 30);
+        b = fl_seq_band_now();
+        CHECK(fl_seq_band_waits() && b != a, "%sa click: another one waits for its bar line (%s)", w, fl_seq_band_name(b));
+        if (i == 1) {                    /* another click before the line: another one instead */
+            pic(20, 30);
+            CHECK(fl_seq_band_waits() && fl_seq_band_now() != a && fl_seq_band_now() != b, "%sclicked again: a third (%s)", w, fl_seq_band_name(fl_seq_band_now()));
+            b = fl_seq_band_now();
+        }
+        run(2.3);
+        CHECK(!fl_seq_band_waits() && fl_seq_band_now() == b && FL.run == 2 && FL.tr[FL_DRUMS].style, "%sand plays", w);
+    }
+    a = fl_seq_band_now();
+    drag(20 * k, 30 * k, 25 * k, 0);
+    CHECK(fl_seq_band_waits() && fl_seq_band_now() == (a + 2) % n, "%sdragged to the right: two on (%s, then %s)", w, fl_seq_band_name(a), fl_seq_band_name(fl_seq_band_now()));
+    drag(30 * k, 30 * k, -25 * k, 0);
+    CHECK(!fl_seq_band_waits() && fl_seq_band_now() == a, "%sand back to the one that plays: nothing waits", w);
+    drag(20 * k, 30 * k, 13 * k, 0);
+    run(2.3);
+    CHECK(fl_seq_band_now() == (a + 1) % n && !fl_seq_band_waits(), "%sone on, and it plays (%s)", w, fl_seq_band_name(fl_seq_band_now()));
+    ev(VIBE_EV_BUTTON, VB_REC, 1, 0, 0);
+    run(0.8);
+    ev(VIBE_EV_BUTTON, VB_REC, 0, 0, 0);
+    CHECK(fl_seq_band_now() == a, "%sREC held: the one before is back (%s)", w, fl_seq_band_name(fl_seq_band_now()));
+    b = FL.prog;
+    ev(VIBE_EV_BUTTON, VB_PLAY, 1, 0, 0);
+    ev(VIBE_EV_ENCODER, VE_DATA, 0, 3, 0);
+    CHECK(fl_seq_band_waits() && fl_seq_band_now() == (a + 3) % n && FL.prog == b, "%sPLAY held and DATA: three on, and no other progression yet", w);
+    run(1.2);
+    ev(VIBE_EV_BUTTON, VB_PLAY, 0, 0, 0);
+    run(2.0);
+    CHECK(FL.run == 2 && fl_seq_band_now() == (a + 3) % n, "%sPLAY let go: the song goes on, and no other band is dealt", w);
+    if (stage) {
+        a = fl_seq_band_now();
+        pic(20, 30);
+        b = fl_seq_band_now();
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, 0.5f, 0);
+        CHECK(fl_seq_band_now() == b, "stage: half a step of the wheel: nothing yet");
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, 0.5f, 0);
+        CHECK(fl_seq_band_now() == (b + 1) % n, "stage: the wheel after a click on it: the next by name");
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, -1, 0);
+        CHECK(fl_seq_band_now() == b, "stage: and back");
+        run(2.3);
+        i = FL.tempo;
+        pic(90, 10);
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, 2, 0);
+        CHECK(FL.tempo == i + 2 && fl_seq_band_now() == b, "stage: the wheel after a click on the tempo: the tempo");
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, -2, 0);
+        click(790, 250);                 /* (REPEAT 4) */
+        ev(VIBE_EV_STAGE, VIBE_STAGE_WHEEL, 0, 2, 0);
+        CHECK(FL.tempo == i && fl_seq_band_now() == b && FL.part == part, "stage: after a click on a pad: nothing");
+    }
+    CHECK(asleep() == asl && FL.part == part, "%sno click there reached the drummer behind it", w);
+    a = fl_seq_band_now();
+    tap(VB_REC);
+    run(0.3);
+    CHECK(!fl_view_band_btn(20, 30), "%swhile recording: no NEW BAND", w);
+    tap(VB_REC);
+    tap(VB_STOP);
+    run(0.3);
+    CHECK(!FL.run && !fl_view_band_btn(20, 30), "%sstopped: gone", w);
+}
+static int new_band_ok(void) { int f = fails; new_band(); return fails == f; }      /* (in a visit of its own) */
+static int again_named(void)             /* a song that comes back with its band: the button still names it; its bass line
+                                            changed by hand: no name any more, and the button is there all the same */
+{
+    int r;
+    tap(VB_PLAY);
+    run(1.0);
+    r = fl_seq_band_now();
+    ev(VIBE_EV_PAD, FL_BASS, 1, 1, 0);
+    ev(VIBE_EV_PAD, FL_BASS, 0, 0, 0);
+    tap(VB_K4);
+    printf("     (%s, then %d)\n", r < 0 ? "no name" : fl_seq_band_name(r), fl_seq_band_now());
+    return r >= 0 && fl_seq_band_now() < 0 && fl_view_band_btn(20, 30);
+}
 static int stage_only(void)
 {
     static const char *const S[3] = {"A", "B", "C"};
@@ -407,46 +498,58 @@ static int anywhere(void)                /* a thousand clicks and drags, on both
     return FL.part < FL_NPART && FL.setup <= 3 && FL.tempo >= 40 && FL.tempo <= 240;
 }
 
-int main(void)
+static int on_the_screen(void) { int f = fails; stage = 0; touches(); screen_only(); return fails == f; }
+static int on_the_stage(void) { int f = fails; stage = 1; touches(); stage_only(); return fails == f; }
+
+/* All of it, or one part, as vibe/build.sh runs them side by side: 1 the visits and the big PLAY, 2 NEW BAND, 3 the screen,
+ * 4 the stage, 5 to 7 the clicks anywhere */
+int main(int argc, char **argv)
 {
-    int i;
+    int i, part = argc > 1 ? atoi(argv[1]) : 0;
     ST = mmap(0, 2 * sizeof *ST, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-    CHECK(visit(looks) && ST[0].n > 0, "a first visit that only looks: the song is kept (%d bytes)", ST[0].n);
-    CHECK(visit(looks), "a second one that only looks");
-    CHECK(visit(plays_stops), "the third: PLAY is the band");
-    CHECK(visit(plays), "the fourth: and so again");
-    memset(ST, 0, 2 * sizeof *ST);
-    visit(looks);
-    ST[0].b[14] &= 0x7Fu;                /* (as 2.9.3 and before kept it) */
-    CHECK(visit(plays), "an older version's untouched song: PLAY is the band");
-    memset(ST, 0, 2 * sizeof *ST);
-    CHECK(visit(empties) && visit(silent), "a song emptied by hand stays empty");
-    memset(ST, 0, 2 * sizeof *ST);
-    CHECK(visit(own_band) && visit(own_again), "a song with a band of its own keeps it");
-    memset(ST, 0, 2 * sizeof *ST);
-    CHECK(visit(twice), "the first PLAY pressed twice in a hurry plays; after that PLAY stops and starts as ever");
-    memset(ST, 0, 2 * sizeof *ST);
-    CHECK(visit(in_the_dark), "and with the plugin's window closed");
-    for (stage = 0; stage < 2; stage++) {
-        memset(ST, 0, 2 * sizeof *ST);
-        CHECK(visit(big_play), "%s: PLAY's light breathes, the big PLAY starts the band and is gone", stage ? "stage" : "screen");
+    if (!part || part == 1) {
+        CHECK(visit(looks) && ST[0].n > 0, "a first visit that only looks: the song is kept (%d bytes)", ST[0].n);
+        CHECK(visit(looks), "a second one that only looks");
+        CHECK(visit(plays_stops), "the third: PLAY is the band");
+        CHECK(visit(plays), "the fourth: and so again");
         memset(ST, 0, 2 * sizeof *ST);
         visit(looks);
-        CHECK(visit(big_play), "%s: and for whoever comes back", stage ? "stage" : "screen");
+        ST[0].b[14] &= 0x7Fu;            /* (as 2.9.3 and before kept it) */
+        CHECK(visit(plays), "an older version's untouched song: PLAY is the band");
+        memset(ST, 0, 2 * sizeof *ST);
+        CHECK(visit(empties) && visit(silent), "a song emptied by hand stays empty");
+        memset(ST, 0, 2 * sizeof *ST);
+        CHECK(visit(own_band) && visit(own_again), "a song with a band of its own keeps it");
+        CHECK(visit(again_named), "and NEW BAND knows its name, until it is changed by hand");
+        memset(ST, 0, 2 * sizeof *ST);
+        CHECK(visit(twice), "the first PLAY pressed twice in a hurry plays; after that PLAY stops and starts as ever");
+        memset(ST, 0, 2 * sizeof *ST);
+        CHECK(visit(in_the_dark), "and with the plugin's window closed");
+        for (stage = 0; stage < 2; stage++) {
+            memset(ST, 0, 2 * sizeof *ST);
+            CHECK(visit(big_play), "%s: PLAY's light breathes, the big PLAY starts the band and is gone", stage ? "stage" : "screen");
+            memset(ST, 0, 2 * sizeof *ST);
+            visit(looks);
+            CHECK(visit(big_play), "%s: and for whoever comes back", stage ? "stage" : "screen");
+        }
     }
+    if (!part || part == 2)
+        for (stage = 0; stage < 2; stage++) {
+            memset(ST, 0, 2 * sizeof *ST);
+            CHECK(visit(new_band_ok), "%s: NEW BAND", stage ? "stage" : "screen");
+        }
     memset(ST, 0, 2 * sizeof *ST);
-    vibe_wasm_init((float)RATE);
-    run(0.2);
-    for (stage = 0; stage < 2; stage++)
-        touches();
-    stage = 1;
-    stage_only();
-    stage = 0;
-    screen_only();
-    for (i = 1; i <= 3; i++) {
-        rs = (uint32_t)i;
-        CHECK(visit(anywhere), "a thousand clicks and drags anywhere, %d", i);
-    }
+    if (!part || part == 3)
+        CHECK(visit(on_the_screen), "the screen");
+    memset(ST, 0, 2 * sizeof *ST);
+    if (!part || part == 4)
+        CHECK(visit(on_the_stage), "the stage");
+    for (i = 1; i <= 3; i++)
+        if (!part || part == 4 + i) {
+            memset(ST, 0, 2 * sizeof *ST);
+            rs = (uint32_t)i;
+            CHECK(visit(anywhere), "a thousand clicks and drags anywhere, %d", i);
+        }
     printf(fails ? "click: %d FAILED\n" : "click: all passed\n", fails);
     return fails != 0;
 }
