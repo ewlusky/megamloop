@@ -1635,7 +1635,7 @@ static void voice_release(fl_voice *v, int fast)
 }
 /* the voice cap: one voice cut short (quickly let go) to make room, the oldest let go first, else the oldest held
  * (of part `own` first, -1 any). 1 when one was */
-static int voice_shed(int own)
+static FL_RAM_CODE int voice_shed(int own)
 {
     int i, best = -1, pass;
     uint32_t oldest = 0xFFFFFFFFu;
@@ -1725,7 +1725,7 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
         if (V[i].on == 1 && V[i].note == note && V[i].src == src)
             voice_release(&V[i], 1);
     if (vcap < NV && voices_live() >= vcap)
-        voice_shed(part);                /* (the voice cap: room made first) */
+        FL_FAR(voice_shed)(part);        /* (the voice cap: room made first) */
     for (i = pp->first; i < pp->first + pp->cap; i++) {
         if (!V[i].on) {
             best = i;
@@ -2159,7 +2159,7 @@ static inline float blep(float t, float d, float inv)
     return 0.0f;
 }
 /* CH samples of one oscillator into out; ph is kept in 0..1 */
-static float osc_run(int wave, float ph, float d, float pw, float *out)
+static FL_RAM_CODE float osc_run(int wave, float ph, float d, float pw, float *out)
 {
     int i;
     float inv = 1.0f / d;
@@ -2356,7 +2356,7 @@ static float ssg_att(int mode, float t)
 /* the shape on voice v now. One that repeats in time is the song's, the same on every note; one that runs once
  * counts from the note's start, or from when the effect came on if that was later. At the CHIP pace a sound that is
  * not the chip's takes the pace of its own decay */
-static float ssg_voice(const fl_voice *v, const fl_part *pp)
+static FL_RAM_CODE float ssg_voice(const fl_voice *v, const fl_part *pp)
 {
     uint32_t from = now_chunk - v->age;
     float t, cyc_ch;
@@ -3876,7 +3876,7 @@ static void room_out(void)
 /* (FM-1 2.5) the room's far half, a chunk (the second core's), at half the rate: what the eight lines give back now,
  * damped, through the mirror into what each takes back, out to the two sides (four lines a side, two of them turned
  * over, as FINGERPAINT's) and through the shimmer; kept for room_in */
-static void room_out(void)
+static FL_RAM_CODE void room_out(void)
 {
     float g = rv_g, dmp = fx.rv_damp * (2.0f - fx.rv_damp);    /* (TONE at half the rate) */
     float l1 = rv_hl[0], l2 = rv_hl[1], l3 = rv_hl[2], r1 = rv_hr[0], r2 = rv_hr[1], r3 = rv_hr[2];
@@ -4001,7 +4001,7 @@ static void room_in(float *l, float *r, const float *verb_in)
  * adds to the two sides and to the two sends). Either core can make a part: each writes only that part's voices, bus,
  * state and po, and chunk() adds the four parts' po up in their order, the same sums as one loop made */
 static float po[FL_NPART][4][CH];
-static void part_run(int p)
+static FL_RAM_CODE void part_run(int p)
 {
     fl_part *pp = &P[p];
     float *b = bus[p], *br = dbus_r, *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
@@ -4203,7 +4203,7 @@ static void part_run(int p)
  * plain one's two, a sampled drum half a played one, the shimmer as much as the room): the dearest first, each to the
  * core with less to do so far */
 static uint8_t on2[FL_NPART + 1];
-static void chunk2(uint32_t arg)
+static FL_RAM_CODE void chunk2(uint32_t arg)
 {
     int k;
     (void)arg;
@@ -4285,7 +4285,7 @@ static void chip_prep(void)              /* (FM-1 2.4) SSG-EG and BAND LFO for t
         chip.pm = chip.am = 0.0f;
 }
 #endif
-static void chunk(float *l, float *r)
+static FL_RAM_CODE void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
     int i, p, on2c;
@@ -4301,8 +4301,14 @@ static void chunk(float *l, float *r)
         fl_part *pp = &P[p];
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;
-        if (p == FL_DRUMS)
+        if (p == FL_DRUMS) {
+#ifdef FL_VIBE
             memset(dbus_r, 0, sizeof dbus_r);
+#else
+            for (i = 0; i < CH; i++)     /* (2.5.1: no call: this runs from RAM on the FM-1, memset is in the flash) */
+                dbus_r[i] = 0.0f;
+#endif
+        }
         /* WOBBLE: the chip's LFO, slow and pitch at first, then a wobble on the tone, then fast as a growl */
         if (pp->wob > 0.002f) {
             float w = pp->wob, hz, pm, am;
@@ -4545,7 +4551,7 @@ static void chunk(float *l, float *r)
         fanfare(l, r);
 }
 
-void fl_eng_render(int32_t *lr, uint32_t n, float gain)
+FL_RAM_CODE void fl_eng_render(int32_t *lr, uint32_t n, float gain)
 {
     uint32_t k = 0;
     float g = gain * 8388000.0f, pk = 0.0f;     /* (a hair under full scale: the limit's 1.0 may round a bit up) */
