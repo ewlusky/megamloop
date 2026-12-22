@@ -6,8 +6,14 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.5: a new room, a master that no longer lets the kick bend the band, and every sound, kit and
-drum set to its level again (listed at the end, "Changes in 2.5").** The room is eight delay lines where there were
+**Status: version 2.5.1: 2.5 in much less of the FM-1's time ("Changes in 2.5.1" at the end).** The code that makes
+every sample now runs from RAM. On a real FM-1 the band's blocks take 2,079 µs where 2.5's took 3,558, and the
+worst block 46.2 % of the time a block has, where it took 72.5 %: less than any version since 2.0. The sound is
+2.5's, sample for sample, and no control has moved. One old fault is mended with it: with a computer on USB,
+bringing the last song back stopped the FM-1 for five seconds (every version since 2.2).
+
+**What 2.5 brought: a new room, a master that no longer lets the kick bend the band, and every sound, kit and
+drum set to its level again ("Changes in 2.5").** The room is eight delay lines where there were
 four: it answers every key alike, where the old one rang on a handful of notes. The music now ends in a limiter that
 looks ahead, with the bass and the drums each saturated on their own, so a loud kick turns a held chord down for a
 moment and no longer distorts it. Measured through both, the chord and lead sounds are within 0.1 dB of each other
@@ -1122,7 +1128,7 @@ with its input monitored and its output to the FM-1) and play nothing; a keyboar
 | Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): in the FM-1 emulator at most 53 % (the longest block 3.1 ms of its 5.8); on a real FM-1 (10 December 2026, the release package) at most 80 % (4.6 ms), 67 % on average, seventeen voices at most; the chords arpeggiating instead, 70 %; eight effects held on top of that, 82 % (4.8 ms); no late block. That heaviest case leaves a fifth of a block, not the quarter the design asks for. The hardware reads about 1.5 times the emulator. Version 2.0, the same heaviest band made on both cores: in the FM-1 emulator at most 35 %; on a real FM-1 (11 December 2026, the release package) at most 68 % (4.0 ms), 56 % on average, 17 voices at most; the chords arpeggiating, 58 %; eight effects held on top, 68 %; no late block and no voice let go |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop. Version 1.9 on a real FM-1: never more than 104 microseconds while the heaviest band played with eight effects held; once 17 ms, eight seconds after the stop, while an arp kept in U1 was written to the flash with everything silent (the audio's blocks 18 ms apart that once, and none late) |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1). Version 2.0: 455 KB used, 20 KB free (the sampled kits, the parts' arrays for the two cores, the stereo) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1). Version 2.0: 455 KB used, 20 KB free (the sampled kits, the parts' arrays for the two cores, the stereo). Version 2.5.1: 455 KB used, 19.8 KB free: 46 KB of code in RAM (the sound's, 42 KB, and the flash driver's), paid for by fm1-base's canvas, cut from 144 rows to the 64 FMLOOP uses |
 
 ### What the FM-1 says about itself
 
@@ -1190,6 +1196,12 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 ## Versions in brief
 
 Newest first; the sections after this one list each version's changes in full.
+
+Version 2.5, the release before 2.5.1: a new room, a master that keeps the kick off the band, levels set again
+("Changes in 2.5"). FINGERPAINT's room of eight delay lines in place of the four that rang on a handful of notes;
+the bass and the drums each saturated on their own and a limiter that looks ahead, where one soft limit had bent
+the whole band under each kick; every sound, kit and drum set to its level again through both. On a real FM-1
+(22 December 2026) it ran silent with no late block, its worst block at 72.5 % of a block's time.
 
 Version 2.4, the release before 2.5: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two effects in the
 FM-1's pool ("Changes in 2.4"). SSG-EG runs the YM2612's eight envelope shapes inside every note of the bass, the
@@ -1282,6 +1294,46 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.5.1 (the sound's code runs from RAM: 2.5 in much less of the FM-1's time)
+
+22 December 2026, the same day as 2.5. Nothing to hear and nothing to learn: the sound is 2.5's sample for sample
+(fourteen seconds of the band out of the FM-1 emulator's converter, 2.5 against 2.5.1: every one of 1.2 million
+samples the same), no control moves, no song changes, and the VIBE FM edition is as released.
+
+- **Why**: each version since 2.2.1 took more of the FM-1's time than its new work explains. On a real FM-1 the
+  band's blocks took 2,719 µs in 2.2.1, 3,111 in 2.4 and 3,558 in 2.5, of the 5,805 a block has. The FM-1 runs its
+  program out of the flash through a cache of 32 KB, and the code that makes the sound had outgrown it: the FM-1
+  emulator, counting as the chip does, saw the first core go back to the flash about 930 times a block in 2.2.1,
+  1,480 in 2.4 and 1,860 in 2.5, each time for a thousandth of a millisecond and more. Half of those were in two
+  functions of 19 KB each, the voices and the mix with its effects, whose busy stretches fall on the same places
+  of the cache and push each other out. Where the code lands in the flash decides how badly, so a build could be a
+  tenth slower or faster than one with the same work in it (two builds of the SYNC work, 572 bytes apart, were 320 µs
+  apart on the same FM-1).
+- **What**: the eight functions that make every sample (the voices, the drums, the room's far half, the mix, the
+  effects, the limiter: 42 KB) are copied to RAM when the FM-1 starts and run there, on both cores, where nothing
+  pushes them out. The emulator's count falls from 1,860 to 168 a block on the first core and from 330 to 2 on the
+  second; what is left is the screen's drawing, which is not in a block's time, and about 60 a block in the player.
+- **Measured on a real FM-1** (silent, 22 December 2026, µs a block of 5,805, each after a fresh start): stopped
+  1,252 (2.5: 1,352); the first band 2,079 (3,558); its worst block 46.2 % of a block's time (72.5 %); with
+  layers, SSG-EG and BAND LFO locked and RATE CHIP, the heaviest case we have, 45.5 % (74.6 %). No block late.
+- **A fault mended that every version since 2.2 had**: with a computer listening on USB, bringing the last song
+  back (HOME held with nothing in the song) or sending a song from the computer stopped the FM-1 for five to six
+  seconds, and the computer lost its MIDI port to it. The song put in place starts its clock at nothing; MIDI out
+  took that for a clock gone all the way round and had 26 million ticks to send, inside the sound's own time. A
+  clock that steps further than it can in a chunk is now a new song's, and no tick is sent for it. Found in this
+  version's own run on a real FM-1 (the kept song brought back with the computer attached) and seen again in the
+  FM-1 emulator in 2.2.1, 2.4 and 2.5. The app's test now holds HOME with a computer listening and counts the
+  clock's ticks. Without a computer there was no fault.
+- **Where the memory came from**: fm1-base keeps a canvas of 240 by 144 pixels for an app to draw on (69 KB).
+  FMLOOP draws on its own and used that one for nothing but its name at the start and the system's lines of text,
+  64 rows at the most. It is 64 rows now, and the 38 KB given back hold the code. 19.8 KB of the FM-1's 475 KB are
+  free (2.5: 23.8), 8 KB of them kept spare as before.
+- **For whoever builds it**: `FL_SND_RAM`, `FL_SND_FAR` and `FL_SND_INL` in `app/fl_engine.h` mark what runs from RAM,
+  how the flash's code calls it, and the nine small helpers both sides use (part of each caller). `app/fm1.toml`
+  asks for them with `-DFL_SND_IN_RAM=1`; the simulator, the tests and the VIBE FM edition see none of it (their
+  sources are the same text after the preprocessor). fm1-base's own check reads the image's disassembly and stops
+  the build if code in RAM calls code in the flash. A new helper used by the sound's code needs one of the marks.
 
 ## Changes in 2.5 (a new room, a master that keeps the kick off the band, levels set again)
 
