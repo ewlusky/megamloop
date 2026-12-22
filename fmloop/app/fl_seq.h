@@ -73,6 +73,8 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
        FL_MSG_NEWBAND, FL_MSG_BANDBACK, FL_MSG_FROMPC
 #ifndef FL_VIBE
        , FL_MSG_ERASE, FL_MSG_ERASED, FL_MSG_ERASEBACK  /* (FM-1 2.3) the erase head: down, let go, brought back */
+#else
+       , FL_MSG_KNOB     /* (VIBE 2.9.3) a knob pushed: its value as it was made, or yours again */
 #endif
 };
 /* the SPACE page's values: the engine's eight (FL_SP_*), then each part's ECHO send and its ROOM send (0..10, 5 as the
@@ -80,6 +82,7 @@ enum { FL_MSG_NONE, FL_MSG_KEPT, FL_MSG_NOKEEP, FL_MSG_UNDO, FL_MSG_REDO, FL_MSG
  * as its ECHO send says). Four rows of four (SELECT) */
 #define FL_NSPV (FL_NSPACE + 2 * FL_NPART)
 #define FL_SP_SEND_HOME 5
+#define FL_LEVEL_HOME 22                /* a part's level in a new song, of 32 */
 #define FL_SP_ROOMONLY 11
 /* The user arps: ARP held and SAVE keeps the part's style, its four values, its FEEL and ECHO rows, PATTERN's run and
  * MUTATE's figure as they play now, in U1..U8. The eight are the machine's, shared by every song (the app keeps them
@@ -227,6 +230,10 @@ void fl_seq_init(void);
 void fl_seq_key(int key, int down, uint32_t ms);
 void fl_seq_button(int button, int down, uint32_t ms);
 void fl_seq_turn(int enc, int clicks);
+#ifdef FL_VIBE
+void fl_seq_push(int i);                /* (VIBE 2.9.3) knob i (0..3) pushed: the value it turns now goes back to how it
+                                           was made; pushed again: to what you had (the audio flow) */
+#endif
 void fl_seq_latency(int ms);            /* key to ear on this machine, 0..40 ms (the setup page's LATENCY; 12 by default) */
 void fl_seq_say(int msg);               /* a word on the screen for a moment (FL_MSG_*): the app's own, as FL_MSG_SAVED */
 /* n stereo frames (a multiple of 32), interleaved, 24-bit; gain 0..1; now_ms: the clock the presses were stamped with */
