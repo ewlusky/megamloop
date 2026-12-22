@@ -1331,12 +1331,26 @@ static void pic_take(int f, int x, int y, int px, int py, int k)
             tap(FL_B_ARP);
     }
 }
+static int big_play(int x, int y, int k) /* a press there is the big PLAY's; a double click's second one is nothing (it put
+                                            the part under it to sleep) */
+{
+    static uint32_t at;                  /* when it was pressed (br_ms + 1; 0: never) */
+    if (!in_box(x, y, k * OF_X, k * OF_Y, k * OF_W, k * OF_H))
+        return 0;
+    if (at && br_ms + 1u - at < 600u)
+        return 1;
+    if (!offer())
+        return 0;
+    at = br_ms + 1u;
+    tap(FL_B_PLAY);
+    return 1;
+}
 static void screen_take(int x, int y)    /* a finger, or a click, on the screen */
 {
     int n;
-    if (offer() && in_box(x, y, OF_X, OF_Y, OF_W, OF_H))
-        tap(FL_B_PLAY);
-    else if (y >= FK_Y) {                /* the captions over F1 to F6 */
+    if (big_play(x, y, 1))
+        return;
+    if (y >= FK_Y) {                /* the captions over F1 to F6 */
         if (in_box(x, y, 0, FK_Y, 480, 320 - FK_Y))
             take(SCR, H_FKEY, x / 80);
     } else if (y >= VAL_Y)
@@ -1356,10 +1370,8 @@ static void screen_take(int x, int y)    /* a finger, or a click, on the screen 
 static void stage_take(int f, int x, int y)
 {
     int n, b;
-    if (offer() && in_box(x, y, 3 * OF_X, 3 * OF_Y, 3 * OF_W, 3 * OF_H)) {
-        tap(FL_B_PLAY);
+    if (big_play(x, y, 3))
         return;
-    }
     for (b = 0; b < 3; b++)
         if (in_box(x, y, SG_BTNX[b], SG_BTNY, SG_BTNW, SG_BTNH)) {
             take(f, H_BTN, b);

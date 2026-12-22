@@ -147,7 +147,7 @@ static int own_band(void)                /* a new band of one's own, stopped: ke
 static int own_again(void) { tap(VB_PLAY); run(0.5); return band() && FL.tr[FL_DRUMS].style == ST[1].b[59999]; }
 static int big_play(void)                /* the big PLAY, on the screen or the stage */
 {
-    int lit, ok;
+    int lit, ok, asl;
     float lo = 9.0f, hi = -1.0f, lo0 = 9.0f, hi0 = -1.0f;
     for (lit = 0; lit < 70; lit++) {     /* PLAY's light in pictures alone: a browser before the first click has no sound */
         float v;
@@ -163,13 +163,17 @@ static int big_play(void)                /* the big PLAY, on the screen or the s
         lo = v < lo ? v : lo;
         hi = v > hi ? v : hi;
     }
-    if (stage) click(360, 130); else click(120, 42);
+    asl = asleep();
+    if (stage) click(600, 130); else click(200, 42);     /* (its right end: LEAD's place, the chosen part) */
+    run(0.1);
+    if (stage) click(600, 130); else click(200, 42);     /* a double click is one */
     run(0.3);
-    ok = band() && hi > 0.9f && lo < 0.4f && hi0 > 0.9f && lo0 < 0.4f;
+    ok = band() && asleep() == asl && FL.part == FL_LEAD && hi > 0.9f && lo < 0.4f && hi0 > 0.9f && lo0 < 0.4f;
     if (!ok)
-        printf("     (light %g to %g, with no sound yet %g to %g, run %d)\n", (double)lo, (double)hi, (double)lo0, (double)hi0, FL.run);
+        printf("     (light %g to %g, with no sound yet %g to %g, run %d, part %d, asleep %d)\n", (double)lo, (double)hi, (double)lo0, (double)hi0,
+               FL.run, FL.part, asleep());
     tap(VB_STOP);
-    run(0.3);
+    run(0.6);
     if (stage) click(360, 130); else click(120, 42);     /* gone: the sky over a creature is its pad now */
     return ok && !FL.run;
 }
