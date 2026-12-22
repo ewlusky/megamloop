@@ -930,6 +930,44 @@ int main(void)
     }
 #endif
 
+    printf("(SYNC) a START that came 30 ms late: the clock this FM-1 sends on loses no tick\n");
+    {
+        uint32_t room = st_mroom, tops = fa_sy.tops;
+        int i, fa = -1, with = 0, pos;
+        if (FL.run)
+            tap(B_PLAY);
+        st_mroom = 64;                                  /* (a computer listens to MIDI out) */
+        run(1500);
+        for (i = 0; i < 24; i++) {                      /* the leader at 125 BPM, each message 30 ms on its way */
+            sy_midi(PORT_USB, 0, 0xF8u);
+            st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+            run(20);
+        }
+        st_mout_n = 0;
+        sy_midi(PORT_USB, 0, 0xFAu);
+        st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+        for (i = 0; i < 24; i++) {
+            sy_midi(PORT_USB, 0, 0xF8u);
+            st_midi_t[st_midi_n - 1] -= 30u * 24000u;
+            run(20);
+        }
+        for (i = 0; i < st_mout_n && fa < 0; i++)
+            if ((st_mout_to[i] & TO_USB) && (st_mout[i] >> 8 & 0xFFu) == 0xFAu)
+                fa = i;
+        for (i = fa + 1; fa >= 0 && i < st_mout_n; i++)
+            if ((st_mout_to[i] & TO_USB) && (st_mout[i] >> 8 & 0xFFu) == 0xF8u && st_mout_ms[i] == st_mout_ms[fa])
+                with++;
+        ok(fa_sy.tops == tops + 1u && fa_sy.gap_us >= 22000u && fa_sy.gap_us <= 50000u && FL.run == 2,
+           "the song plays from its top, the leader 30 ms and a block or two in (a clock tick and more), us",
+           fa_sy.gap_us, 30000);
+        pos = (int)(fa_sy.gap_us / 500u);               /* (125 BPM: a song tick is 500 us, a clock tick 40 of them) */
+        ok(fa >= 0 && with >= 2 && (with == 1 + pos / 40 || with == 1 + (pos + 3) / 40),
+           "MIDI out: START, its tick, and each tick already passed, at once", with, 1 + pos / 40);
+        sy_midi(PORT_USB, 0, 0xFCu);
+        run(1500);
+        st_mroom = room;
+    }
+
     printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
     {
         uint32_t gu, gh, gd;

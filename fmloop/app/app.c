@@ -199,6 +199,14 @@ static void fa_mo_chunk(uint32_t off)   /* (the render, after each 32 frames of 
             fa_mpush(due, 0xFC, 0, 0);
         fa_mpush(due, 0xFA, 0, 0);
         fa_mpush(due, 0xF8, 0, 0);
+        if (fa_fol_jump) {               /* (SYNC) a follow that began a little behind the leader's START played the
+                                            song's first ticks at once: their clock ticks go out at once too, or what
+                                            is clocked from this FM-1 stays that many ticks behind it */
+            int32_t k;
+            for (k = FL.tick / 40; k > 0; k--)
+                fa_mpush(due, 0xF8, 0, 0);
+            fa_fol_jump = 0;
+        }
         fa_mo_run = 1;
         fa_mo_starts = s;
         fa_mo_acc = fa_mod40(FL.tick);

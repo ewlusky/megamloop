@@ -95,6 +95,8 @@ static mck_in fa_ck;                     /* the clock that comes in */
 static uint8_t fa_ck_src = FA_SY_NONE;   /* where from: plat_midi_in_from()'s TO_USB, TO_BLE_HOST, TO_BLE_DEV, 0 the jack */
 static uint32_t fa_ck_lag;               /* taken off its stamps (timer ticks): Bluetooth's least delay */
 static uint8_t fa_fol_top;               /* the follow that begins now began with the leader's START */
+static uint8_t fa_fol_jump;              /* this block's start plays the song's first ticks at once (fl_seq_follow_top):
+                                            MIDI out sends their clock ticks at once too (app.c fa_mo_chunk) */
 static uint32_t fa_sy_settle;            /* frames still to go before the song's place is measured */
 static uint8_t fa_fol;                   /* 1: the song follows that clock */
 static uint8_t fa_fol_want;              /* its START came while there was no tempo yet: start once there is */
@@ -195,6 +197,7 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
 #endif
     fa_lk_t0 = t0;
     fa_lk_n = n;
+    fa_fol_jump = 0;
     mck_in_poll(&fa_ck, t0);
     ev = mck_in_take(&fa_ck);
     mck_in_view(&fa_ck, &v);
@@ -246,6 +249,7 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
                     fa_sy.tops++;
                     fa_sy.gap_us = (uint32_t)((float)pos * 6.0e7f / ((float)FL_PPQ * bpm));
                     fl_seq_follow_top(top);
+                    fa_fol_jump = 1;
                 }
                 fa_sy_settle = FA_SY_SETTLE;
             }
