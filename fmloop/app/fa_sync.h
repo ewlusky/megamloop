@@ -268,7 +268,10 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
                 fa_sy.err_sum += ms;
                 fa_sy.err_n++;
             }
-            fl_seq_follow(1, bpm, pos, bar);
+            /* (A leader at the song's fastest or slowest tempo, 240 or 40, reads a hair over or under it in half the
+             * blocks, by the noise and the two crystals' difference; fl_seq_follow holds the place only at a tempo
+             * the song can play, so within half a BPM of either it is given that tempo, and its place is held.) */
+            fl_seq_follow(1, bpm > 240.0f && bpm < 240.5f ? 240.0f : bpm < 40.0f && bpm > 39.5f ? 40.0f : bpm, pos, bar);
         }
     }
     fa_sy_was_run = FL.run;

@@ -42,6 +42,10 @@ static uint32_t sy_gap(int port, int cable)
 {
     uint32_t tops = fa_sy.tops, gap;
     int i;
+    /* (begun at the same place in a block each time: a START is taken up with the block it lands in, so the gap would
+     * swing by a block with wherever in one the tests before this happened to leave the time) */
+    while (samples - st_ms * 44.1 >= 44.1)
+        run(1);
     for (i = 0; i < 24; i++) {
         sy_midi(port, cable, 0xF8u);
         run(20);
@@ -968,6 +972,42 @@ int main(void)
         st_mroom = room;
     }
 
+    printf("(SYNC) a leader a hair over the fastest tempo, or under the slowest: its place is held all the same\n");
+    {
+        static const double real[2] = {240.2, 39.95};   /* (read as 240.10 and 39.93: FA_SY_TEMPO_K) */
+        int k;
+        for (k = 0; k < 2; k++) {
+            double per = 60.0 * 24.0e6 / (real[k] * 24.0), next;   /* a clock tick, in the timer's ticks */
+            uint32_t tops = fa_sy.tops, ms, end;
+            int started = 0;
+            if (FL.run)
+                tap(B_PLAY);
+            run(1500);
+            next = (double)st_ms * 24000.0;
+            end = st_ms + (k ? 9000u : 4500u);
+            for (ms = st_ms; st_ms < end; ms = st_ms) {  /* each message 20 ms on its way, stamped as it was sent */
+                while (next + 20.0 * 24000.0 <= (double)ms * 24000.0) {
+                    if (!started && st_ms + (k ? 4500u : 2500u) >= end) {
+                        sy_midi(PORT_USB, 0, 0xFAu);
+                        st_midi_t[st_midi_n - 1] = (uint32_t)next;
+                        started = 1;
+                        fa_sy.err_max = 0.0f;
+                    }
+                    sy_midi(PORT_USB, 0, 0xF8u);
+                    st_midi_t[st_midi_n - 1] = (uint32_t)next;
+                    next += per;
+                }
+                run(1);
+            }
+            ok(fa_sy.tops == tops + 1u && fa_fol && FL.run == 2 && FL.tempo == (k ? 40 : 240),
+               k ? "under 40: it follows, at 40" : "over 240: it follows, at 240", FL.tempo, k ? 40 : 240);
+            ok(fa_sy.err_n > 100u && fa_sy.err_max < 3.0f, "in the leader's place (not left the START's delay behind), us",
+               (long)(fa_sy.err_max * 1000.0f), 3000);
+            sy_midi(PORT_USB, 0, 0xFCu);
+            run(1500);
+        }
+    }
+
     printf("(SYNC) a Bluetooth clock's stamps are late by the link's least delay: taken off, in both directions\n");
     {
         uint32_t gu, gh, gd;
@@ -978,8 +1018,9 @@ int main(void)
         gh = sy_gap(PORT_BLE, 0);
         gd = sy_gap(PORT_BLE, 1);
         ok(gu > 0 && gu < 15000u && !FL.run, "USB: the song starts from its top with the clock's START", gu, 0);
-        /* (the same ticks: the leader is taken to be the lag further in, give or take the block the START was read
-         * in, 2.9 ms, and a song tick, 0.5 ms; with no lag taken off the three would be within a block of each other) */
+        /* (the same ticks, each begun within a millisecond of the same place in a block: the leader is taken to be
+         * the lag further in, give or take that millisecond and a song tick, 0.5 ms; with no lag taken off the three
+         * would be within 1.5 ms of each other) */
         ok(gh > gu && gh - gu + 3500u >= FA_SY_LAG_HOST_US && gh - gu <= FA_SY_LAG_HOST_US + 3500u,
            "from the FM-1 that connected to this one: the lag further in", (long)gh - (long)gu, FA_SY_LAG_HOST_US);
         ok(gd > gu && gd - gu + 3500u >= FA_SY_LAG_DEV_US && gd - gu <= FA_SY_LAG_DEV_US + 3500u,
