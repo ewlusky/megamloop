@@ -28,8 +28,8 @@ static float sin_tab[1025];
 static float note_hz[128];
 static uint32_t rng_state = 0x1234567u;
 
-static inline float fl_abs(float x) { return x < 0.0f ? -x : x; }
-static inline float fl_rsqrt(float x)   /* 1 / sqrt(x), x > 0: the bit trick and two Newton steps */
+static inline FL_SND_RAM float fl_abs(float x) { return x < 0.0f ? -x : x; }
+static inline FL_SND_RAM float fl_rsqrt(float x)   /* 1 / sqrt(x), x > 0: the bit trick and two Newton steps */
 {
     union { float f; uint32_t u; } c;
     float y;
@@ -39,12 +39,12 @@ static inline float fl_rsqrt(float x)   /* 1 / sqrt(x), x > 0: the bit trick and
     y = y * (1.5f - 0.5f * x * y * y);
     return y * (1.5f - 0.5f * x * y * y);
 }
-static inline float fl_sqrt(float x) { return x > 1e-12f ? x * fl_rsqrt(x) : 0.0f; }
-static inline float fl_clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
-static inline uint32_t rng(void) { rng_state = rng_state * 1664525u + 1013904223u; return rng_state; }
+static inline FL_SND_RAM float fl_sqrt(float x) { return x > 1e-12f ? x * fl_rsqrt(x) : 0.0f; }
+static inline FL_SND_INL float fl_clamp(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
+static inline FL_SND_INL uint32_t rng(void) { rng_state = rng_state * 1664525u + 1013904223u; return rng_state; }
 
 /* sin(2 pi x), x in cycles, any sign up to a few thousand */
-static inline float sin01(float x)
+static inline FL_SND_RAM float sin01(float x)
 {
     float f;
     int32_t i;
@@ -57,7 +57,7 @@ static inline float sin01(float x)
 }
 /* the same for the FM operators, quicker: x from -64 up (a phase that runs on a while, plus what bends it), one
  * conversion where sin01 has two (an offset that leaves eight bits of the step to smooth between) */
-static inline float sin_op(float x)
+static inline FL_SND_RAM float sin_op(float x)
 {
     float f = x * 1024.0f + 65536.0f;
     int32_t i = (int32_t)f;
@@ -67,7 +67,7 @@ static inline float sin_op(float x)
 }
 
 /* e^-x for x >= 0, to about 1e-6: a series for small x, squared up for the rest */
-static float exp_neg(float x)
+static FL_SND_INL float exp_neg(float x)
 {
     float y;
     int k = 0;
@@ -83,14 +83,14 @@ static float exp_neg(float x)
     return y;
 }
 /* the factor a one-pole takes each step to fall to 1/e in t seconds at rate steps a second */
-static float coef(float t, float rate)
+static FL_SND_RAM float coef(float t, float rate)
 {
     if (t < 0.0002f)
         return 0.0f;
     return exp_neg(1.0f / (t * rate));
 }
 /* 2^(x / 12): x in semitones, -128 .. 128 */
-static float semi_ratio(float x)
+static FL_SND_INL float semi_ratio(float x)
 {
     float r = 1.0f, f;
     int32_t n = (int32_t)x;
@@ -102,7 +102,7 @@ static float semi_ratio(float x)
     while (n > 0) { r *= 1.0594630944f; n--; }
     return r * (1.0f + f * (0.057762265f + f * (0.0016682f + f * 0.0000321f)));
 }
-static float pitch_hz(float p)           /* a MIDI note with a fraction, in Hz */
+static FL_SND_RAM float pitch_hz(float p)           /* a MIDI note with a fraction, in Hz */
 {
     int32_t n;
     float f;
@@ -111,7 +111,7 @@ static float pitch_hz(float p)           /* a MIDI note with a fraction, in Hz *
     f = p - (float)n;
     return note_hz[n] * (1.0f + f * (0.057762265f + f * (0.0016682f + f * 0.0000321f)));
 }
-static inline float soft(float x)        /* a soft limit: straight near 0, never past +-1 */
+static inline FL_SND_RAM float soft(float x)        /* a soft limit: straight near 0, never past +-1 */
 {
     float x2;
     if (x > 3.0f) return 1.0f;
@@ -121,7 +121,7 @@ static inline float soft(float x)        /* a soft limit: straight near 0, never
     x2 = x * x;
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
-static inline float tan_pi(float x)      /* tan(pi x) for x up to 0.36 (16 kHz), Pade: within 0.3 % */
+static inline FL_SND_RAM float tan_pi(float x)      /* tan(pi x) for x up to 0.36 (16 kHz), Pade: within 0.3 % */
 {
     float y = 3.14159265f * x, y2 = y * y;
     return y * (15.0f - y2) / (15.0f - 6.0f * y2);
@@ -912,7 +912,7 @@ static float rv_x1, rv_x2;              /* the last two samples in (the half rat
 static float rv_hl[3], rv_hr[3];        /* the last three steps out, each side (the full rate's in-between) */
 static float rv_g;                       /* the mirror's feedback this chunk */
 static float rv_out_l[CH], rv_out_r[CH], rv_fbt[RVN][RVH], rv_sht[RVH];
-static float rv_mirror(float fb)         /* fb^RV_RATIO: the four lines' feedback as a pass round the eight */
+static FL_SND_INL float rv_mirror(float fb)         /* fb^RV_RATIO: the four lines' feedback as a pass round the eight */
 {
     float u = 1.0f - fb;                 /* -ln(fb) from its series (fb 0.7 and up: to 3e-5) */
     float ln = u * (1.0f + u * (0.5f + u * (0.33333333f + u * (0.25f + u * (0.2f + u * 0.16666667f)))));
@@ -1616,7 +1616,7 @@ void fl_eng_init(void)
 
 /* ------------------------------------------------------------------ notes --- */
 static void opn_key_on(fl_voice *v, const uint8_t *opn);
-static void voice_release(fl_voice *v, int fast)
+static FL_SND_INL void voice_release(fl_voice *v, int fast)
 {
     if (v->on == 1 && v->part < FL_NPART)
         P[v->part].last_at[v->src] = now_chunk;   /* a slide waits from the end of the last note, not its start */
@@ -1635,7 +1635,7 @@ static void voice_release(fl_voice *v, int fast)
 }
 /* the voice cap: one voice cut short (quickly let go) to make room, the oldest let go first, else the oldest held
  * (of part `own` first, -1 any). 1 when one was */
-static int voice_shed(int own)
+static FL_SND_RAM int voice_shed(int own)
 {
     int i, best = -1, pass;
     uint32_t oldest = 0xFFFFFFFFu;
@@ -1658,7 +1658,7 @@ static int voice_shed(int own)
         V[best].fast = 1;
     return 1;
 }
-static int voices_live(void)            /* the synth voices sounding that are not being cut short */
+static FL_SND_INL int voices_live(void)            /* the synth voices sounding that are not being cut short */
 {
     int i, n = 0;
     for (i = 0; i < NV; i++)
@@ -1725,7 +1725,7 @@ void fl_eng_note_on(int part, int note, float vel, int src, int gate)
         if (V[i].on == 1 && V[i].note == note && V[i].src == src)
             voice_release(&V[i], 1);
     if (vcap < NV && voices_live() >= vcap)
-        voice_shed(part);                /* (the voice cap: room made first) */
+        FL_SND_FAR(voice_shed)(part);        /* (the voice cap: room made first) */
     for (i = pp->first; i < pp->first + pp->cap; i++) {
         if (!V[i].on) {
             best = i;
@@ -2002,7 +2002,7 @@ void fl_eng_fanfare(int root, int third, int fifth)
     fan.t = 0.0f;
     fan.env = 1.0f;
 }
-static void fanfare(float *l, float *r)
+static FL_SND_RAM void fanfare(float *l, float *r)
 {
     int i;
     for (i = 0; i < CH && fan.step < 7; i++) {
@@ -2146,7 +2146,7 @@ int fl_eng_voices(void)
 }
 
 /* ------------------------------------------------------------ oscillators --- */
-static inline float blep(float t, float d, float inv)
+static inline FL_SND_RAM float blep(float t, float d, float inv)
 {
     if (t < d) {
         t *= inv;
@@ -2159,7 +2159,7 @@ static inline float blep(float t, float d, float inv)
     return 0.0f;
 }
 /* CH samples of one oscillator into out; ph is kept in 0..1 */
-static float osc_run(int wave, float ph, float d, float pw, float *out)
+static FL_SND_RAM float osc_run(int wave, float ph, float d, float pw, float *out)
 {
     int i;
     float inv = 1.0f / d;
@@ -2265,7 +2265,7 @@ static float osc_run(int wave, float ph, float d, float pw, float *out)
 /* ------------------------------------------------------------- the YM2612 --- */
 /* the chip's key code for a note: its octave block times four, and where in the octave it is (C to F, F# to G#, A to
  * A#, B), which the envelope rates speed up by as KS says */
-static int opn_kc(float note)
+static FL_SND_INL int opn_kc(float note)
 {
     static const uint8_t PART[12] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3};
     int n = (int)note, b;
@@ -2276,7 +2276,7 @@ static int opn_kc(float note)
 }
 /* an operator's detune (DT, -3..3) at a key code, as the chip adds it to the note's frequency before the multiple:
  * a fixed number of the chip's frequency steps (53267 / 2^20 Hz), more as the key goes up (Nuked-OPN2's table) */
-static float opn_dt_hz(int kc, int dt)
+static FL_SND_RAM float opn_dt_hz(int kc, int dt)
 {
     static const uint8_t DET[8] = {16, 17, 19, 20, 22, 24, 27, 29};
     int l = dt < 0 ? -dt : dt, sum, det;
@@ -2287,13 +2287,13 @@ static float opn_dt_hz(int kc, int dt)
     det = DET[((sum & 1) << 2) | (kc & 3)] >> (9 - (sum >> 1));
     return (float)(dt < 0 ? -det : det) * (53267.0f / 1048576.0f);
 }
-static inline int opn_rate(int r5, int ks)
+static inline FL_SND_INL int opn_rate(int r5, int ks)
 {
     int r = r5 ? r5 + r5 + ks : 0;
     return r > 63 ? 63 : r;
 }
 /* an attenuation (1024ths of 96 dB) as a level */
-static inline float opn_lvl(float u)
+static inline FL_SND_RAM float opn_lvl(float u)
 {
     int32_t n;
     if (u >= 1023.0f)
@@ -2331,7 +2331,7 @@ static const float LFO_HZ[8] = {3.98f, 5.56f, 6.02f, 6.37f, 6.88f, 9.63f, 48.1f,
 /* (FM-1 2.4) SSG-EG in time. Where a shape that lasts cyc beats is now, 0..1, counted from the start of the player's
  * two bars (so a round of a bar or two starts on a bar line in every meter, and one that does not fit two bars evenly,
  * a half note in 7/8, starts again there) */
-static float chip_phase(float cyc)
+static FL_SND_RAM float chip_phase(float cyc)
 {
     float t = ((float)(beat_abs & 0xFFFFu) + beat_pos) / cyc;
     t -= (float)(int32_t)t;
@@ -2340,7 +2340,7 @@ static float chip_phase(float cyc)
 /* a shape at t (0..1 of its RATE) as what it takes off the level, in the chip's 1024ths of 96 dB (512: 48 dB down,
  * as far as the chip's SSG-EG goes; 1023: gone). The four that repeat: t is how far through one round, a SWAY being
  * down and up again in one; the four that run once: past 1 it has ended, as it stays */
-static float ssg_att(int mode, float t)
+static FL_SND_RAM float ssg_att(int mode, float t)
 {
     switch (mode & 7) {
     case 0: return 512.0f * t;                                                   /* REPEAT */
@@ -2356,7 +2356,7 @@ static float ssg_att(int mode, float t)
 /* the shape on voice v now. One that repeats in time is the song's, the same on every note; one that runs once
  * counts from the note's start, or from when the effect came on if that was later. At the CHIP pace a sound that is
  * not the chip's takes the pace of its own decay */
-static float ssg_voice(const fl_voice *v, const fl_part *pp)
+static FL_SND_RAM float ssg_voice(const fl_voice *v, const fl_part *pp)
 {
     uint32_t from = now_chunk - v->age;
     float t, cyc_ch;
@@ -2375,7 +2375,7 @@ static float ssg_voice(const fl_voice *v, const fl_part *pp)
 }
 #endif
 /* one chunk of a W_OPN voice into a[]: returns 0 once every carrier has died away */
-static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
+static FL_SND_RAM int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 {
     const uint8_t *pt = v->opn;
     int alg = pt[0] & 7, car = OPN_CAR[alg], k, i, alive = 0;
@@ -2649,7 +2649,7 @@ static int opn_run(fl_voice *v, const fl_part *pp, float da, float *a)
 }
 
 /* one voice's chunk, added to its part's bus */
-static void voice_run(fl_voice *v)
+static FL_SND_RAM void voice_run(fl_voice *v)
 {
     const fl_patch *p = v->p;
     fl_part *pp = &P[v->part];
@@ -2990,7 +2990,7 @@ static void voice_run(fl_voice *v)
 
 /* a sampled drum's chunk: the sample at its rate (PITCH moves it), held between its points as the DAC held them, a
  * pole above that rounds the steps as the console's output did; TONE past halfway sharpens the steps again */
-static void samp_run(fl_dvoice *v)
+static FL_SND_RAM void samp_run(fl_dvoice *v)
 {
     const fl_samp *s = v->s;
     fl_part *pp = &P[FL_DRUMS];
@@ -3025,7 +3025,7 @@ static void samp_run(fl_dvoice *v)
 }
 
 /* one drum voice's chunk */
-static void drum_run(fl_dvoice *v)
+static FL_SND_RAM void drum_run(fl_dvoice *v)
 {
     const fl_drum *d = v->d;
     fl_part *pp = &P[FL_DRUMS];
@@ -3137,12 +3137,12 @@ static void drum_run(fl_dvoice *v)
 }
 
 /* --------------------------------------------------------------- the mix --- */
-static inline int16_t to16(float x)
+static inline FL_SND_RAM int16_t to16(float x)
 {
     x *= 16384.0f;
     return (int16_t)(x > 32767.0f ? 32767.0f : x < -32767.0f ? -32767.0f : x);
 }
-static inline float tape_at(float pos)
+static inline FL_SND_RAM float tape_at(float pos)
 {
     int32_t i;
     float f;
@@ -3156,7 +3156,7 @@ static inline float tape_at(float pos)
 }
 
 /* ------------------------------------------------- the punch-in effects --- */
-static inline float line_at(float pos)
+static inline FL_SND_RAM float line_at(float pos)
 {
     int32_t i;
     float f, a;
@@ -3168,13 +3168,13 @@ static inline float line_at(float pos)
     return (a + f * ((float)line[(i + 1) & (int32_t)(LINE_N - 1u)] - a)) * (1.0f / 16384.0f);
 }
 /* a piece's ends faded over f samples (inv: 1 / f), so that no piece begins or ends with a click */
-static inline float edge(float seg, float len, float f, float inv)
+static inline FL_SND_RAM float edge(float seg, float len, float f, float inv)
 {
     float e = seg < len - seg ? seg : len - seg;
     return e >= f ? 1.0f : e <= 0.0f ? 0.0f : e * inv;
 }
 /* a piece no longer than the tape has room for, when a sample of it needs span samples of tape */
-static float tape_fit(float n, float span)
+static FL_SND_RAM float tape_fit(float n, float span)
 {
     while (n * span > (float)(TAPE_N - 512u))
         n *= 0.5f;
@@ -3183,7 +3183,7 @@ static float tape_fit(float n, float span)
 
 /* The tape's effects. The music is written on the tape all the time (unless an effect holds the tape still); the one
  * effect that runs reads it back its own way, and what it reads takes the music's place. */
-static void fx_tape(float *l, float *r)
+static FL_SND_RAM void fx_tape(float *l, float *r)
 {
     float y[CH], beat_len = 60.0f * SRF / tempo_bpm, mix_to = 1.0f, wpos;
     int i, mode = fx.mode, still;
@@ -3471,7 +3471,7 @@ static void fx_tape(float *l, float *r)
 }
 
 /* a filter's two states brought to nothing when they have all but died */
-static inline void svf_rest(float *a, float *b)
+static inline FL_SND_RAM void svf_rest(float *a, float *b)
 {
     if (fl_abs(*a) < 1e-12f) *a = 0.0f;
     if (fl_abs(*b) < 1e-12f) *b = 0.0f;
@@ -3479,7 +3479,7 @@ static inline void svf_rest(float *a, float *b)
 
 /* The effects that can all be on together, in this order: WOBBLE, HARMONY, FLANGE, SWEEP, LOW PASS, HIGH PASS,
  * BUILD, DRIVE, CRUSH, ROBOT, GATE, PUMP. One that is off costs nothing but the look at its switch. */
-static void fx_chain(float *l, float *r)
+static FL_SND_RAM void fx_chain(float *l, float *r)
 {
     uint32_t m = fx.mask, lw0 = fx.lw;
     float beat_len = 60.0f * SRF / tempo_bpm;
@@ -3876,7 +3876,7 @@ static void room_out(void)
 /* (FM-1 2.5) the room's far half, a chunk (the second core's), at half the rate: what the eight lines give back now,
  * damped, through the mirror into what each takes back, out to the two sides (four lines a side, two of them turned
  * over, as FINGERPAINT's) and through the shimmer; kept for room_in */
-static void room_out(void)
+static FL_SND_RAM void room_out(void)
 {
     float g = rv_g, dmp = fx.rv_damp * (2.0f - fx.rv_damp);    /* (TONE at half the rate) */
     float l1 = rv_hl[0], l2 = rv_hl[1], l3 = rv_hl[2], r1 = rv_hr[0], r2 = rv_hr[1], r3 = rv_hr[2];
@@ -3948,7 +3948,7 @@ static void room_out(void)
 /* (FM-1 2.5) the room's near half: this chunk in (the sends, and WASH's whole music), at half the rate (1 3 3 1:
  * most of what the half rate cannot hold, away), with the shimmer, through the two all-passes into the eight lines;
  * then what room_out worked out, into the two sides */
-static void room_in(float *l, float *r, const float *verb_in)
+static FL_SND_RAM void room_in(float *l, float *r, const float *verb_in)
 {
     float x1 = rv_x1, x2 = rv_x2, m = 0.0f, sc;
     int j, a, i;
@@ -4001,7 +4001,7 @@ static void room_in(float *l, float *r, const float *verb_in)
  * adds to the two sides and to the two sends). Either core can make a part: each writes only that part's voices, bus,
  * state and po, and chunk() adds the four parts' po up in their order, the same sums as one loop made */
 static float po[FL_NPART][4][CH];
-static void part_run(int p)
+static FL_SND_RAM void part_run(int p)
 {
     fl_part *pp = &P[p];
     float *b = bus[p], *br = dbus_r, *ol = po[p][0], *or_ = po[p][1], *ov = po[p][2], *oe = po[p][3];
@@ -4203,7 +4203,7 @@ static void part_run(int p)
  * plain one's two, a sampled drum half a played one, the shimmer as much as the room): the dearest first, each to the
  * core with less to do so far */
 static uint8_t on2[FL_NPART + 1];
-static void chunk2(uint32_t arg)
+static FL_SND_RAM void chunk2(uint32_t arg)
 {
     int k;
     (void)arg;
@@ -4213,7 +4213,7 @@ static void chunk2(uint32_t arg)
     if (on2[FL_NPART])
         room_out();
 }
-static void split_cores(void)
+static FL_SND_RAM void split_cores(void)
 {
     int cost[FL_NPART + 1], done[FL_NPART + 1], k, n, c1 = 0, c2 = 0;
     for (k = 0; k < FL_NPART; k++) {
@@ -4254,7 +4254,7 @@ void fl_eng_cores(int (*kick)(void (*fn)(uint32_t)), int (*join)(void))
 }
 
 #ifndef FL_VIBE
-static void chip_prep(void)              /* (FM-1 2.4) SSG-EG and BAND LFO for this chunk */
+static FL_SND_RAM void chip_prep(void)              /* (FM-1 2.4) SSG-EG and BAND LFO for this chunk */
 {
     uint32_t m = fx.mask;
     int ssg = (int)(m >> FL_FX_SSG & 1u), lfo = (int)(m >> FL_FX_CHIPLFO & 1u);
@@ -4285,7 +4285,7 @@ static void chip_prep(void)              /* (FM-1 2.4) SSG-EG and BAND LFO for t
         chip.pm = chip.am = 0.0f;
 }
 #endif
-static void chunk(float *l, float *r)
+static FL_SND_RAM void chunk(float *l, float *r)
 {
     float verb_in[CH], echo_in[CH];
     int i, p, on2c;
@@ -4301,8 +4301,14 @@ static void chunk(float *l, float *r)
         fl_part *pp = &P[p];
         for (i = 0; i < CH; i++)
             bus[p][i] = 0.0f;
-        if (p == FL_DRUMS)
+        if (p == FL_DRUMS) {
+#ifdef FL_VIBE
             memset(dbus_r, 0, sizeof dbus_r);
+#else
+            for (i = 0; i < CH; i++)     /* (2.5.1: no call: this runs from RAM on the FM-1, memset is in the flash) */
+                dbus_r[i] = 0.0f;
+#endif
+        }
         /* WOBBLE: the chip's LFO, slow and pitch at first, then a wobble on the tone, then fast as a growl */
         if (pp->wob > 0.002f) {
             float w = pp->wob, hz, pm, am;
@@ -4545,7 +4551,7 @@ static void chunk(float *l, float *r)
         fanfare(l, r);
 }
 
-void fl_eng_render(int32_t *lr, uint32_t n, float gain)
+FL_SND_RAM void fl_eng_render(int32_t *lr, uint32_t n, float gain)
 {
     uint32_t k = 0;
     float g = gain * 8388000.0f, pk = 0.0f;     /* (a hair under full scale: the limit's 1.0 may round a bit up) */

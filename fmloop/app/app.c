@@ -190,6 +190,13 @@ static void fa_mo_chunk(uint32_t off)   /* (the render, after each 32 frames of 
     due = fa_mo_ms0 + ((fa_mo_blk + off) * 1000u + 22050u) / 44100u;    /* (when these 32 frames are heard) */
     fa_mo_fr += 32u;
     d = (fl_seq_free_tick() - fa_mo_ft) & 0x3FFFFFFF;
+    if (d > 4096)                        /* (2.5.1) not the clock gone on, which is a few ticks a chunk: another song in
+                                            place of this one, its clock begun again at nothing (fl_seq_init: HOME held
+                                            brings the last song back, a song comes from the computer). No tick for
+                                            that. Before, it was a clock gone all the way round, 2^30 ticks less the
+                                            old one's: 26 million passes of the loop below, and the FM-1 stood still
+                                            for five seconds, the computer's port gone with it */
+        d = 0;
     fa_mo_ft = fl_seq_free_tick();
     s = fl_seq_starts();
     if (FL.run == 2 && (!fa_mo_run || s != fa_mo_starts)) {     /* from the top: START, and a clock tick on its one */

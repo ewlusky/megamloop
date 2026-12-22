@@ -7,6 +7,9 @@
 #define APP_NAME "FMLOOP"
 #define APP_SPLASH_RGB RGB(255, 209, 102)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
+#define APP_CANVAS_PX (240u * 64u)       /* (2.5.1) fm1-base's own canvas: FMLOOP draws on its own (fa_px) and uses this one
+                                          * only for the name at the start and the system's lines of text, 64 rows at
+                                          * the most. The 80 rows given back (38,400 bytes) hold the sound's code in RAM */
 #define APP_TICK                         /* 1 kHz, in the timer interrupt: the keys and the buttons are read there, each
                                           * press with its millisecond, so drawing never delays or smears a note */
 void app_tick(void);
