@@ -6,7 +6,7 @@ over it. The chord keys light up what fits, the band can play a progression on i
 and C with fills between them, and sixteen punch-in effects sit on the pads. On the VIBE FM there is a fifth part:
 the **TAPE**, a loop of whatever comes in at IN 1 (a guitar, a voice), kept in time with the band.
 
-![FMLOOP on the VIBE FM at six moments: the band, the lead, REPEAT, LOW PASS, section B, back to A](screens.png)
+![FMLOOP on the VIBE FM, the stage: a NEW BAND, DISCO, has just come in under a loop of the lead](stage.png)
 
 Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and picture straight from the 2.9.0
 firmware, no pads touched): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, a NEW BAND
@@ -261,6 +261,8 @@ as a muted one is.
 
 The pads and keys light up on the hardware the same way: each part in its colour, red while recording, the chord's
 notes on the keys.
+
+![The stage at six moments: the first screen, REC on the lead, INTENSITY down at the kick, a NEW BAND, TAPE STOP held, the TAPE playing round](screens.png)
 
 **The stage** (the larger window of the Playground or of VIBE FM Link) shows the picture three times as large, with
 PLAY, REC and STOP, the TAPE (K3), the pad map, INTENSITY's eight steps and two octaves of keys beside it; click or touch them to play (each finger its own
