@@ -71,6 +71,32 @@ static void make_loop(void)
         ms1();
 }
 
+/* the first effect key made this effect and locked, as by hand: FX held, the key, SELECT round the pool, KNOB 4 right */
+static void lock(int type)
+{
+    int i;
+    st_btn |= 1u << B_FX;
+    run(60);
+    st_keys |= 1u;
+    run(60);
+    for (i = 0; i < FL_NFXT && FL.fx_slot[0].type != type; i++) {
+        st_enc[EN_SELECT] = 1;
+        run(20);
+    }
+    st_enc[EN_K4] = 1;
+    run(20);
+    st_keys = 0;
+    run(20);
+    st_btn = 0;
+    run(60);
+}
+static double loudest(uint32_t ms)       /* of the next so many milliseconds, in dB */
+{
+    st_peak = 0.0f;
+    run(ms);
+    return 20.0 * log10((double)st_peak + 1e-10);
+}
+
 static double sp_lo, sp_all, sp_side; /* the speaker's voice: energy under ~150 Hz, all of it, left minus right */
 static float sp_lp[3];
 static long sp_n;
@@ -723,6 +749,61 @@ int main(void)
            (long)(st_peak * 1000), 223);
         tap(B_PLAY);
         st_master = m;
+        st_jack = 0;
+    }
+
+    printf("every effect locked: STOP is silence, PLAY is music (after 2.5.1; before, the last beat played on under REPEAT,\n"
+           "BOUNCE and SCRATCH, BUILD hissed, and PLAY held the silence from before it)\n");
+    {
+        int e, loud = 0, dumb = 0, first = 0, stuck;
+        st_jack = 1;
+        for (e = 0; e < FL_NFXT; e++) {
+            double stop, go, on, before;
+            restart();
+            run(50);
+            tap(B_PLAY);
+            run(1500);
+            lock(e);
+            run(1200);
+            ok(FL.run == 2 && FL.fx_latch == 1u && FL.fx_slot[0].type == e, "playing, the effect locked", FL.fx_slot[0].type, e);
+            tap(B_PLAY);
+            run(e == FL_FX_ECHO ? 10000 : 5000);         /* (ECHO's repeats die away: 16 dB in five seconds, as it comes) */
+            stop = loudest(500);
+            tap(B_PLAY);
+            go = loudest(1000);
+            on = loudest(2500);
+            tap(B_PLAY);
+            restart();                   /* locked before anything has played */
+            run(50);
+            lock(e);
+            before = loudest(500);
+            tap(B_PLAY);
+            if (stop > -60.0 || go < -30.0 || (on < -30.0 && e != FL_FX_STOP) || before > -60.0 || loudest(3000) < -30.0)
+                printf("    %s: %.0f dB after STOP; PLAY: %.0f dB, then %.0f; locked first: %.0f dB before PLAY\n",
+                       fl_eng_fx_name(e), stop, go, on, before);
+            loud += stop > -60.0;
+            dumb += go < -30.0 || (on < -30.0 && e != FL_FX_STOP);
+            first += before > -60.0 || st_peak < 0.03f;
+            tap(B_PLAY);
+        }
+        ok(!loud, "STOP is silence, whichever effect is locked (those it is not with)", loud, 0);
+        ok(!dumb, "and PLAY is music at once (those it is not with)", dumb, 0);
+        ok(!first, "locked before the first PLAY: silence, then music (those it is not so with)", first, 0);
+
+        restart();                       /* another song in place of this one: what was locked is off in the engine too */
+        run(50);
+        make_loop();
+        tap(B_PLAY);
+        run(12000);
+        ok(fa_sv.saves == 1, "a song kept", fa_sv.saves, 1);
+        restart();
+        run(50);
+        lock(FL_FX_CRUSH);
+        stuck = (int)fl_eng_fx_mask();
+        home_held();
+        ok(stuck == 1 << FL_FX_CRUSH && FL.msg == FL_MSG_LASTBACK && fl_eng_fx_mask() == 0 && FL.fx_latch == 0,
+           "CRUSH locked, then LAST SONG BACK: no effect is left on (it stayed for good, whatever HOME was asked)",
+           (long)fl_eng_fx_mask(), 0);
         st_jack = 0;
     }
 
