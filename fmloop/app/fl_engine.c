@@ -511,6 +511,94 @@ static const fl_drum KIT_METAL[FL_NDRUM] = {
     {"TUBE", W_SINE, 523, 523, 0, 1.40f, 0.150f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 1.6f},
     {"SWEEP", W_PULSE, 4000, 60, 0.20f, 0.25f, 0.163f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 };
+#ifndef FL_VIBE
+/* (2.6) four more kits, on the FM-1 alone (the VIBE edition is as it was entered). They keep the places the beats
+ * play (0 kick, 1 second kick, 2 snare, 3 clap, 4 rim, 5 hat, 6 open hat, 7 shaker, 8..10 toms, 11 crash, 12 cowbell)
+ * and are after the sampled kits in the list, so a kept song's kit is the one it had.
+ * The rhythm box of every early hip hop and electro record: a sine for a kick that goes on, two detuned squares for a
+ * cowbell, six squares through a high-pass for the hats (here two operators far from whole numbers, and noise) */
+static const fl_drum KIT_808[FL_NDRUM] = {
+    {"KICK", W_SINE, 130, 50, 0.030f, 0.26f, 0.410f, 0, 0, 0, 2500, 2500, 0, 0.003f, 0.041f, 0, 0, 0, 0, 0, 0},
+    {"LONG KICK", W_SINE, 110, 43, 0.040f, 0.50f, 0.405f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"SNARE", W_SINE, 238, 238, 0, 0.075f, 0.168f, 0, 0, 0, 22000, 22000, 0, 0.110f, 0.178f, 1600, 0, 0, 0, 2.0f, 0.7f},
+    {"CLAP", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 11000, 11000, 0, 0.170f, 0.236f, 1100, 0, 3, 0, 0, 0},
+    {"RIM", W_TRI, 455, 455, 0, 0.012f, 0.286f, 3.664f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"HAT", W_SINE, 7040, 7040, 0, 0.022f, 0.109f, 0, 0, 0, 44100, 44100, 0, 0.024f, 0.498f, 9000, 0, 0, 1, 1.4471f, 2.6f},
+    {"OPEN HAT", W_SINE, 7040, 7040, 0, 0.26f, 0.100f, 0, 0, 0, 44100, 44100, 0, 0.240f, 0.504f, 9000, 0, 0, 1, 1.4471f, 2.6f},
+    {"MARACAS", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.022f, 1.795f, 7500, 0.006f, 0, 0, 0, 0},
+    {"LOW TOM", W_SINE, 105, 82, 0.100f, 0.30f, 0.317f, 0, 0, 0, 2000, 2000, 0, 0.004f, 0.021f, 0, 0, 0, 0, 0, 0},
+    {"MID TOM", W_SINE, 150, 120, 0.100f, 0.26f, 0.315f, 0, 0, 0, 2000, 2000, 0, 0.004f, 0.020f, 0, 0, 0, 0, 0, 0},
+    {"HIGH TOM", W_SINE, 205, 170, 0.090f, 0.22f, 0.315f, 0, 0, 0, 2000, 2000, 0, 0.004f, 0.021f, 0, 0, 0, 0, 0, 0},
+    {"CYMBAL", W_SINE, 6100, 6100, 0, 1.00f, 0.114f, 0, 0, 0, 44100, 44100, 0, 1.100f, 0.344f, 6000, 0, 0, 0, 1.4471f, 4.5f},
+    {"COWBELL", W_PULSE, 540, 540, 0, 0.11f, 0.225f, 1.4815f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"CLAVE", W_SINE, 2500, 2500, 0, 0.022f, 0.268f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"LOW CONGA", W_SINE, 185, 170, 0.040f, 0.16f, 0.227f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"HI CONGA", W_SINE, 385, 360, 0.030f, 0.10f, 0.327f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+};
+/* hands on skins and sticks on wood: a surdo under the kick, timbales for a snare, a cabasa and a guiro where the hats
+ * are (the guiro's rasp is the clap's bursts, eight of them), congas for toms, two agogo bells and a conga's slap */
+static const fl_drum KIT_LATIN[FL_NDRUM] = {
+    {"KICK", W_SINE, 125, 58, 0.035f, 0.17f, 0.410f, 0, 0, 0, 3000, 3000, 0, 0.005f, 0.040f, 0, 0, 0, 0, 0, 0},
+    {"SURDO", W_SINE, 92, 68, 0.080f, 0.42f, 0.421f, 0, 0, 0, 2500, 2500, 0, 0.008f, 0.032f, 0, 0, 0, 0, 1.0f, 0.8f},
+    {"TIMBALE", W_SINE, 300, 300, 0, 0.15f, 0.136f, 0, 0, 0, 16000, 16000, 0, 0.030f, 0.268f, 1800, 0, 0, 0, 2.593f, 1.3f},
+    {"CLAP", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 7500, 7500, 0, 0.100f, 0.230f, 900, 0, 3, 0, 0, 0},
+    {"CLAVE", W_SINE, 2450, 2450, 0, 0.035f, 0.269f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"CABASA", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 44100, 44100, 0, 0.030f, 1.737f, 8000, 0.004f, 0, 1, 0, 0},
+    {"GUIRO", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 18000, 18000, 0, 0.050f, 0.135f, 3000, 0, 8, 1, 0, 0},
+    {"MARACAS", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 30000, 30000, 0, 0.045f, 0.536f, 6000, 0.006f, 0, 0, 0, 0},
+    {"LOW CONGA", W_SINE, 190, 172, 0.030f, 0.16f, 0.303f, 0, 0, 0, 5000, 5000, 0, 0.006f, 0.058f, 400, 0, 0, 0, 1.5f, 0.5f},
+    {"MID CONGA", W_SINE, 255, 235, 0.030f, 0.14f, 0.317f, 0, 0, 0, 5000, 5000, 0, 0.006f, 0.061f, 400, 0, 0, 0, 1.5f, 0.5f},
+    {"BONGO", W_SINE, 420, 390, 0.020f, 0.08f, 0.316f, 0, 0, 0, 7000, 7000, 0, 0.005f, 0.076f, 600, 0, 0, 0, 1.5f, 0.5f},
+    {"CRASH", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 22050, 22050, 0, 0.800f, 0.253f, 4000, 0, 0, 0, 0, 0},
+    {"COWBELL", W_PULSE, 587, 587, 0, 0.16f, 0.226f, 1.5f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"AGOGO HI", W_SINE, 1175, 1175, 0, 0.16f, 0.263f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.76f, 0.9f},
+    {"AGOGO LO", W_SINE, 784, 784, 0, 0.18f, 0.228f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.76f, 0.9f},
+    {"SLAP", W_SINE, 420, 420, 0, 0.040f, 0.192f, 0, 0, 0, 9000, 9000, 0, 0.012f, 0.142f, 1500, 0, 0, 0, 2.593f, 1.6f},
+};
+/* an orchestra's percussion, as a quest's overworld and its battles have it: a bass drum and a timpani, a field snare,
+ * castanets, a triangle damped and let ring where the hats are, a tambourine, an anvil, a tam-tam, and a cymbal that
+ * swells for half a second before it rings (SWELL: hit it early).
+ * A second operator at r times the tone adds partials at r - 1 and r + 1 times it: 2.593 for a skin (a drumhead's 1.59
+ * and 3.6), 2.5 for the timpani in A (its fifth, as a kettle tunes it), 3.76 for a bar or a bell (2.76 and 4.76) */
+static const fl_drum KIT_QUEST[FL_NDRUM] = {
+    {"BASS DRUM", W_SINE, 82, 52, 0.060f, 0.32f, 0.337f, 0, 0, 0, 900, 900, 0, 0.030f, 0.083f, 0, 0, 0, 0, 0, 0},
+    {"TIMPANI", W_SINE, 110, 110, 0, 0.45f, 0.396f, 0, 0, 0, 3000, 3000, 0, 0.010f, 0.064f, 200, 0, 0, 0, 2.5f, 0.8f},
+    {"SNARE", W_SINE, 200, 200, 0, 0.06f, 0.107f, 0, 0, 0, 30000, 30000, 0, 0.150f, 0.204f, 1300, 0, 0, 0, 2.593f, 0.9f},
+    {"CASTANET", W_SINE, 1900, 1700, 0.008f, 0.012f, 0.133f, 0, 0, 0, 9000, 9000, 0, 0.018f, 0.269f, 2200, 0, 2, 0, 0, 0},
+    {"WOODBLOCK", W_SINE, 1050, 990, 0.010f, 0.030f, 0.263f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2.6f, 0.7f},
+    {"TRIANGLE", W_SINE, 4400, 4400, 0, 0.05f, 0.145f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2.756f, 1.2f},
+    {"TRI OPEN", W_SINE, 4400, 4400, 0, 0.55f, 0.144f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2.756f, 1.2f},
+    {"TAMBOURIN", W_SINE, 6300, 6300, 0, 0.05f, 0.090f, 0, 0, 0, 36000, 36000, 0, 0.070f, 0.440f, 6500, 0.004f, 1, 0, 1.41f, 2.5f},
+    {"LOW TOM", W_SINE, 98, 85, 0.070f, 0.26f, 0.283f, 0, 0, 0, 3000, 3000, 0, 0.012f, 0.055f, 200, 0, 0, 0, 1.5f, 0.9f},
+    {"MID TOM", W_SINE, 130, 116, 0.070f, 0.24f, 0.261f, 0, 0, 0, 3000, 3000, 0, 0.012f, 0.050f, 200, 0, 0, 0, 1.5f, 0.9f},
+    {"HIGH TOM", W_SINE, 174, 155, 0.060f, 0.20f, 0.300f, 0, 0, 0, 3000, 3000, 0, 0.012f, 0.059f, 200, 0, 0, 0, 1.5f, 0.9f},
+    {"CRASH", W_SINE, 5200, 5200, 0, 1.30f, 0.054f, 0, 0, 0, 30000, 30000, 0, 1.300f, 0.169f, 3500, 0.012f, 0, 0, 1.4471f, 3.8f},
+    {"ANVIL", W_SINE, 1480, 1480, 0, 0.12f, 0.172f, 0, 0, 0, 12000, 12000, 0, 0.008f, 0.106f, 3000, 0, 0, 0, 3.76f, 1.7f},
+    {"SWELL", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 26000, 26000, 0, 0.550f, 0.770f, 3000, 0.750f, 0, 0, 0, 0},
+    {"CHIME", W_SINE, 1319, 1319, 0, 0.90f, 0.205f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3.5f, 1.2f},
+    {"TAM TAM", W_SINE, 92, 88, 0.90f, 1.60f, 0.202f, 0, 0, 0, 6000, 6000, 0, 0.900f, 0.050f, 800, 0.050f, 0, 0, 1.41f, 3.6f},
+};
+/* a home computer's one chip: every drum a pulse wave that falls, or its noise, hard-edged, the kick and the toms
+ * square (a triangle is the console's, CHIP KIT), the extras its games' own: a laser, a jump, a power-up of two notes */
+static const fl_drum KIT_SID[FL_NDRUM] = {
+    {"KICK", W_PULSE, 260, 48, 0.035f, 0.13f, 0.335f, 0, 0, 0, 12000, 12000, 0, 0.004f, 0.090f, 0, 0, 0, 0, 0, 0},
+    {"THUD", W_PULSE, 150, 36, 0.060f, 0.26f, 0.351f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"SNARE", W_PULSE, 330, 180, 0.040f, 0.05f, 0.088f, 0, 0, 0, 11000, 6000, 0.080f, 0.110f, 0.196f, 400, 0, 0, 0, 0, 0},
+    {"CRACK", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 16000, 3000, 0.060f, 0.080f, 0.219f, 700, 0, 2, 0, 0, 0},
+    {"TICK", W_PULSE, 1250, 1250, 0, 0.010f, 0.272f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 30000, 30000, 0, 0.018f, 1.606f, 7000, 0, 0, 1, 0, 0},
+    {"OPEN HAT", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 30000, 30000, 0, 0.220f, 1.041f, 6500, 0, 0, 1, 0, 0},
+    {"FIZZ", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 18000, 18000, 0, 0.050f, 0.280f, 5000, 0.008f, 0, 0, 0, 0},
+    {"LOW TOM", W_PULSE, 150, 80, 0.110f, 0.20f, 0.279f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"MID TOM", W_PULSE, 215, 115, 0.110f, 0.18f, 0.292f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"HIGH TOM", W_PULSE, 300, 160, 0.100f, 0.16f, 0.302f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"CRASH", W_TRI, 0, 0, 0, 0, 0, 0, 0, 0, 24000, 9000, 0.600f, 0.800f, 0.190f, 3000, 0, 0, 0, 0, 0},
+    {"BELL", W_PULSE, 1047, 1047, 0, 0.16f, 0.230f, 2.0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"LASER", W_PULSE, 3200, 180, 0.120f, 0.17f, 0.259f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"POWER UP", W_PULSE, 659, 659, 0, 0.30f, 0.222f, 0, 0.08f, 1.4983f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {"JUMP", W_PULSE, 220, 880, 0.180f, 0.14f, 0.294f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+};
+#endif
 /* (1.9) a drum the game itself played: 8-bit samples from its sound driver, at the rate it played them (FM-1 only) */
 typedef struct {
     const char *name;                    /* on screen, in place of the slot's synth drum's */
@@ -545,6 +633,12 @@ static const fl_kit KITS[] = {
 #ifdef FL_DAC_KITS
     FL_DAC_KITS,
 #endif
+#ifndef FL_VIBE
+    {"808 KIT",   KIT_808,   0, 1.0f, 0, 0.06f, 0, 0, K4(LENGTH, TONE, PITCH, DRIVE), 0},
+    {"LATIN KIT", KIT_LATIN, 0, 1.0f, 0, 0.10f, 0, 0, K4(PITCH, LENGTH, SNAP, TONE), 0},
+    {"QUEST KIT", KIT_QUEST, 0, 1.0f, 0, 0.16f, 0, 0, K4(TONE, LENGTH, PITCH, PUNCH), 0},
+    {"SID KIT",   KIT_SID,   0, 1.0f, 0, 0.04f, 0, 0, K4(PITCH, LENGTH, BITS, CRUNCH), 0},
+#endif
 };
 /* (2.5) drums whose level was set while the drum before them still rang: eng_test hit a kit's sixteen drums one
  * after another, three quarters of a second apart, and read each one's peak with the last one's tail under it (and
@@ -577,11 +671,14 @@ static const fl_samp *kit_samp(int kit, int drum)
 /* (2.0) each kit's level, so that a change of kit keeps the groove as loud: the drums are each set by their peak, and a
  * long kick or a ringing bell at the same peak is far louder than a short one (the kits were 9 LU apart). Matched by
  * eng_test's two standard beats, K-weighted (BS.1770), to CHIP KIT's; a quiet kit comes up 2.5 dB at most (its peaks) */
-static const float KIT_GAIN[13] = {
+static const float KIT_GAIN[] = {
     1.0000f, 1.1051f, 0.6596f, 0.5254f, 0.6997f, 0.4877f, 0.7852f,   /* CHIP MICRO SYNTH DUST SEGA TABLA METAL */
     1.3335f, 0.7871f, 1.1511f, 1.3272f, 1.2151f, 1.0179f            /* SONIC RAGE GUNSTAR SHINOBI NINJA MOTAVIA */
+#ifndef FL_VIBE
+    , 0.7530f, 0.8396f, 0.7015f, 0.7644f                            /* (2.6) 808 LATIN QUEST SID: the FM-1's alone */
+#endif
 };
-typedef char kit_gain_size[NKIT <= 13 ? 1 : -1];   /* (a new kit: its level here too) */
+typedef char kit_gain_size[NKIT == (int)(sizeof KIT_GAIN / sizeof KIT_GAIN[0]) ? 1 : -1];   /* (a new kit: its level here too) */
 float fl_eng_kit_gain(int kit) { return kit >= 0 && kit < NKIT ? KIT_GAIN[kit] : 1.0f; }
 /* (2.5) each chord and lead sound's level again, on top of its own: the sounds were each set to their part's loudness
  * by one chord (A minor) or one note (A) through the old room, which rang on just those notes, so a sound with much

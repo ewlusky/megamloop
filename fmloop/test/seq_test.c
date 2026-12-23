@@ -3353,7 +3353,7 @@ static void t_new_band(void)
     }
     ok(!dup, "eighteen, each once (and not the one that played)", dup, 0);
     ok(!bad, "each with a beat, a line and a progression", bad, 0);
-    ok(nk >= 13, "thirteen kits among them", nk, 13);
+    ok(nk >= 17, "all seventeen kits among them", nk, 17);
     printf("  dealt: %s, %s, %s, %s, %s, %s ...\n", first[0], first[1], first[2], first[3], first[4], first[5]);
     i = FL.tr[FL_DRUMS].style;
     past_line();
@@ -3404,6 +3404,40 @@ static void play_turn(int clicks, double hold_ms)        /* PLAY down, SELECT tu
     turn(FL_E_SELECT, clicks);
     add(world, 1, FL_B_PLAY, 0);
     run_ms(60);
+}
+/* (FM-1 2.6) four more kits, after the thirteen: a kept song's kit is the one it had; four bands bring them */
+static void t_kits_26(void)
+{
+    static const char *const NEW[4] = {"808 KIT", "LATIN KIT", "QUEST KIT", "SID KIT"};
+    static const struct { int clicks; const char *band, *kit; } B[4] = {
+        {12, "NEW BAND: MARCH", "QUEST KIT"}, {3, "NEW BAND: BOSSA", "LATIN KIT"},
+        {1, "NEW BAND: ONE DROP", "808 KIT"}, {1, "NEW BAND: THUNDER", "SID KIT"}};
+    char buf[32];
+    int i, k;
+    printf("2.6: four more kits\n");
+    fresh();
+    ok(fl_eng_npatch(FL_DRUMS) == 17, "seventeen kits", fl_eng_npatch(FL_DRUMS), 17);
+    is("the thirteenth is where it was", fl_eng_patch_name(FL_DRUMS, 12), "MOTAVIA KIT");
+    for (i = 0; i < 4; i++) {
+        is("a new kit, after them", fl_eng_patch_name(FL_DRUMS, 13 + i), NEW[i]);
+        fl_eng_patch(FL_DRUMS, 13 + i);
+        for (k = 0; k < FL_NKNOB; k++)
+            ok(fl_eng_knob_name(FL_DRUMS, k) && fl_eng_knob_name(FL_DRUMS, k)[0], "its knob has a name", k, k);
+        ok(fl_eng_kit_gain(13 + i) > 0.5f && fl_eng_kit_gain(13 + i) < 1.0f, "its level set",
+           (int)(fl_eng_kit_gain(13 + i) * 1000), 750);
+    }
+    fresh();
+    turn(FL_E_SELECT, 100 - FL.tempo);
+    fl_seq_band_offer();
+    tap(FL_B_PLAY);                      /* CASTLE */
+    past_line();
+    for (i = 0; i < 4; i++) {
+        play_turn(B[i].clicks, 100);
+        is("PICK A BAND names it", fl_seq_msg_text(buf), B[i].band);
+        past_line();
+        is("and it brings its kit", fl_eng_patch_name(FL_DRUMS, fl_eng_patch_now(FL_DRUMS)), B[i].kit);
+    }
+    tap(FL_B_PLAY);
 }
 static void t_pick_band(void)
 {
@@ -3783,6 +3817,7 @@ int main(void)
     t_band_offer();
     t_new_band();
     t_pick_band();
+    t_kits_26();
     t_fade();
     t_erase();
     t_daw_params();
