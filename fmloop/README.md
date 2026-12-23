@@ -6,7 +6,13 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.5.1: 2.5 in much less of the FM-1's time ("Changes in 2.5.1" at the end).** The code that makes
+**Status: version 2.5.2: STOP is silence, whatever is locked ("Changes in 2.5.2" at the end).** With REPEAT, BOUNCE,
+SCRATCH or FREEZE locked, the last moment of the band played on for good after STOP; a locked BUILD hissed by itself,
+and a locked TAPE STOP kept the next PLAY silent. Such a lock now rests while the song stands and takes hold again
+when there is music to hold. And a song that comes back (HOME held, or from the computer) leaves no effect sounding.
+Nothing else has changed: the sound, the controls and the time it takes are 2.5.1's.
+
+**What 2.5.1 brought: 2.5 in much less of the FM-1's time ("Changes in 2.5.1").** The code that makes
 every sample now runs from RAM. On a real FM-1 the band's blocks take 2,079 µs where 2.5's took 3,558, and the
 worst block 46.2 % of the time a block has, where it took 72.5 %: less than any version since 2.0. The sound is
 2.5's, sample for sample, and no control has moved. One old fault is mended with it: with a computer on USB,
@@ -654,7 +660,7 @@ key is down. Once a key is down you can let FX go.
   red on the screen and its key glows. Press the key again and twist to the left, and it is free. While the song
   stands, a locked effect that holds the music still (REPEAT, BOUNCE, SCRATCH, FREEZE, TAPE STOP) or that sounds by
   itself (BUILD) rests: STOP is silence. PLAY begins with music, and the lock takes hold again at the first bar line
-  with two beats of music before it. A finger on the key is the effect at any time. (After 2.5.1: "Since 2.5.1".)
+  with two beats of music before it. A finger on the key is the effect at any time. (From 2.5.2.)
 - **SELECT** puts another effect on the key, round a pool of twenty-four (on the FM-1, from 2.4, twenty-six: SSG-EG
   and BAND LFO join it). You hear it at once, so you can choose by ear.
 - **HOME** gives the key back the effect and the values it came with.
@@ -1201,6 +1207,11 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
+Version 2.5.1, the release before 2.5.2: 2.5 in much less of the FM-1's time ("Changes in 2.5.1"). The code that
+makes every sample runs from RAM, out of the way of the small cache the FM-1 runs its flash through: on a real FM-1
+the band's worst block fell from 72.5 % of a block's time to 46.2 %, with the sound the same sample for sample. And a
+kept song brought back with a computer on USB no longer stops the FM-1 for five seconds.
+
 Version 2.5, the release before 2.5.1: a new room, a master that keeps the kick off the band, levels set again
 ("Changes in 2.5"). FINGERPAINT's room of eight delay lines in place of the four that rang on a handful of notes;
 the bass and the drums each saturated on their own and a limiter that looks ahead, where one soft limit had bent
@@ -1299,10 +1310,10 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-## Since 2.5.1 (in the sources; no package yet)
+## Changes in 2.5.2 (STOP is silence whatever is locked; a song that comes back leaves no effect on)
 
-22 December 2026. Two faults that players who press anything at random ran into on the bench (15 of 200 before, none
-of 400 now; `test/app_random_test.c`):
+23 December 2026. Two faults that players who press anything at random ran into on the bench (15 of 200 before, none
+of 400 now; `test/app_random_test.c`). No control has moved, and the sound and the time it takes are 2.5.1's:
 
 - **STOP is silence, whatever is locked.** With REPEAT, BOUNCE, SCRATCH or FREEZE locked, the last moment of the band
   played on for good after STOP, as loud as the band (a locked BUILD hissed by itself), and at the next PLAY the old
