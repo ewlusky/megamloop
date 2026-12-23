@@ -11,7 +11,8 @@ rhythm box of early hip hop and electro), LATIN KIT (surdo, timbale, congas, cla
 orchestra's percussion: timpani, field snare, triangle, anvil, tam-tam) and SID KIT (a home computer's one chip, with
 a laser, a jump and a power-up). Each has sixteen drums and four knobs of its own, and all seventeen kits are as loud
 as one another. Four of the eighteen bands bring them: MARCH the QUEST KIT, BOSSA the LATIN KIT, ONE DROP the 808 KIT,
-THUNDER the SID KIT. No control has moved, your songs keep the kit they had, and the sound's code is 2.5.2's.
+THUNDER the SID KIT. No control has moved, your songs keep the kit they had, and the sound's code is 2.5.2's (on a
+real FM-1 the band's worst block takes 45.8 % of the time a block has, with any of the new kits no more).
 
 **What 2.5.2 brought: STOP is silence, whatever is locked ("Changes in 2.5.2").** With REPEAT, BOUNCE,
 SCRATCH or FREEZE locked, the last moment of the band played on for good after STOP; a locked BUILD hissed by itself,
@@ -1361,6 +1362,17 @@ CHIP KIT does. No control has moved. A song keeps the kit it had: the new ones c
   play all seventeen kits.
 - **Checked**: `sh fmloop/build.sh check` passes (the player's checks are 1,389 with the new ones: seventeen kits,
   MOTAVIA KIT still the thirteenth, each new kit's knobs and level, the four bands and their kits).
+- **In the FM-1 emulator**, which runs the package itself: the first band with CHIP KIT is 2.5's sound, sample for
+  sample (fourteen seconds, 1.2 million samples), so nothing that was there has moved. With each new kit in CHIP
+  KIT's place the band takes the same time within 2 % and is as loud within 0.7 dB.
+- **On a real FM-1** (silent, 22 December 2026, µs a block of 5,805; 2.5.2's in brackets): stopped 1,256 (1,256); the
+  first band 2,077 to 2,094 (2,078 to 2,097), its worst block 45.8 % of a block's time (46.3 %); the heaviest case we
+  have 46.2 % (46.3 %). No block late, nothing crashed, all 19 feature checks. PRESET turned to the right from CHIP
+  KIT names every kit up to SID KIT and stays there; the band with each new kit: 808 KIT 2,064 (worst 45.3 %), LATIN
+  KIT 2,104 (45.1 %), QUEST KIT 2,064 (44.3 %), SID KIT 2,069 (44.9 %). PICK A BAND brought BOSSA with the LATIN KIT,
+  ONE DROP with the 808 KIT and THUNDER with the SID KIT, and REC held the band before. The one longer block a band
+  change costs is as it was (63 to 67 % of a block's time; 2.5.2: 59 to 66 %). Nobody has listened to the kits on
+  the FM-1 yet.
 
 ## Changes in 2.5.2 (STOP is silence whatever is locked; a song that comes back leaves no effect on)
 
