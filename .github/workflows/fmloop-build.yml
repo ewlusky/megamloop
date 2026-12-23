@@ -144,6 +144,33 @@ jobs:
             echo "@@END"
           done
 
+      # (for the load work: which code the flash cache misses on is read against these, in the emulator's strict mode)
+      - name: The image's symbols in the log (gzip, base64)
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import base64, glob, gzip, struct
+          for path in sorted(glob.glob('fmloop/app/build/*.elf')):
+              b = open(path, 'rb').read()
+              shoff, = struct.unpack_from('<I', b, 32)
+              shentsize, shnum, shstrndx = struct.unpack_from('<HHH', b, 46)
+              sh = [struct.unpack_from('<IIIIIIIIII', b, shoff + i * shentsize) for i in range(shnum)]
+              name = lambda tab, off: b[tab + off:b.index(b'\0', tab + off)].decode('latin-1')
+              out = ['S %08x %8d %s' % (s[3], s[5], name(sh[shstrndx][4], s[0])) for s in sh if s[3]]
+              for s in sh:
+                  if s[1] != 2:                     # SHT_SYMTAB
+                      continue
+                  strtab = sh[s[6]][4]
+                  for o in range(s[4], s[4] + s[5], 16):
+                      st_name, value, size, info, other, shndx = struct.unpack_from('<IIIBBH', b, o)
+                      if info & 15 in (0, 1, 2) and st_name and shndx and shndx < 0xff00:
+                          out.append('%s %08x %6d %s' % ('NOF'[info & 15], value, size, name(strtab, st_name)))
+              z = base64.b64encode(gzip.compress('\n'.join(out).encode())).decode()
+              print('@@SYMS %s %d' % (path.split('/')[-1], len(out)))
+              print('\n'.join(z[i:i + 120] for i in range(0, len(z), 120)))
+              print('@@END')
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: fmloop-fm1-fwsc

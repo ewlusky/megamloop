@@ -281,7 +281,11 @@ static void t_latency(void)
         if (d > hi) hi = d;
     }
     printf("  from %.1f to %.1f ms after the press (the model's two blocks are %.1f ms)\n", lo, hi, 2000.0 * BLOCK / FL_SR);
+#ifdef FL_VIBE
     ok(lo > 10.5 && hi < 14.5, "key to sound, ms x10", (long)(hi * 10), 130);
+#else                                    /* (2.5) 0.7 ms more: the master's limiter sees a chunk of 32 samples ahead */
+    ok(lo > 11.2 && hi < 15.2, "key to sound, ms x10", (long)(hi * 10), 137);
+#endif
     ok(hi - lo < 2.6, "its spread, ms x10", (long)((hi - lo) * 10), 26);
 }
 

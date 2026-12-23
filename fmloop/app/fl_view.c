@@ -213,6 +213,9 @@ static char was_chord[12];
 static uint8_t was_msg;
 static uint32_t was_msg_ms;
 static uint8_t beat_glow, beats;
+#ifdef FL_VIBE
+static uint8_t nb_known;                /* NEW BAND: a new band has been asked for since the start */
+#endif
 static uint8_t was_imp[FL_NPART];       /* the variation each part played at the last look (fl_seq_imp_now) */
 static int cpu_pct, xruns;
 /* how each creature looks this frame, worked out once so that the drawing and "has it changed" agree */
@@ -488,6 +491,10 @@ void fl_view_tick(uint32_t ms)
         else if (FL.msg == FL_MSG_SEC)           /* another section: stars from all four */
             for (p = 0; p < FL_NPART; p++)
                 burst(p, 5, FL_ICON_STAR, FL_PARTCOL[p][3]);
+#ifdef FL_VIBE
+        else if (FL.msg == FL_MSG_NEWBAND)       /* (its button need not call any more) */
+            nb_known = 1;
+#endif
     }
     for (i = 0; i < 12 && FL.chord.name[i] == was_chord[i]; i++)
         if (!was_chord[i])
@@ -541,7 +548,11 @@ static char *putn(char *d, int v)
 }
 static int msg_live(void)                /* (the band's word, once, stays long enough to read what to do) */
 {
+#ifdef FL_VIBE
+    return FL.msg && now - FL.msg_ms < (FL.msg == FL_MSG_BAND || FL.msg == FL_MSG_NEWBAND ? 3000u : 1100u);
+#else
     return FL.msg && now - FL.msg_ms < (FL.msg == FL_MSG_BAND ? 4000u : FL.msg == FL_MSG_NEWBAND ? 3000u : 1100u);
+#endif
 }
 
 static void draw_head(void)
@@ -1025,6 +1036,47 @@ static void fx_picture(uint32_t m, int bp)
     }
 }
 
+#ifdef FL_VIBE
+/* (VIBE 2.10) NEW BAND: a button in the sky while the band plays, with the name of the one that plays under it. A click
+ * deals another, as PLAY held does, a drag goes through the eighteen by name (vibe/main.c asks fl_view_band_btn what is
+ * under the pointer). It lights up on the first beat of each bar until a band has been asked for once, and while one waits
+ * for its line. Something else that was just done takes its place for a moment; the chord's bubble keeps off it */
+#define NB_X 3
+#define NB_Y 2
+#define NB_W 67                          /* (the longest name, BOSS FIGHT, fits) */
+#define NB_H 23
+static int nb_there(void)
+{
+    int p, any = 0;
+    if (FL.run != 2 || FL.rec || FL.setup || fl_seq_countin())
+        return 0;
+    for (p = 0; p < FL_NPART; p++)
+        any |= plays(p);
+    return any;
+}
+static int nb_lit(void) { return fl_seq_band_waits() || (!nb_known && fl_seq_pulse() == 0); }
+static int nb_h(void) { return fl_seq_band_now() < 0 ? 13 : NB_H; }   /* (a band made by hand has no name) */
+static void nb_draw(void)
+{
+    int lit = nb_lit(), r = fl_seq_band_now();
+    pill(NB_X, NB_Y, NB_W, nb_h(), lit ? FL_COL_GOLD : FL_COL_LINE);
+    glyph(NB_X + 4, NB_Y + 3, FL_ICON_DICE, lit ? FL_COL_INK : FL_COL_GOLD, 1);
+    text(NB_X + 12, NB_Y + 3, "NEW BAND", lit ? FL_COL_INK : FL_COL_GOLD, 1);
+    if (r >= 0)
+        text(NB_X + 4, NB_Y + 13, fl_seq_band_name(r), lit ? FL_COL_INK : FL_COL_TEXT, 1);
+}
+int fl_view_band_btn(int x, int y)       /* (a little more than what is drawn: a finger's) */
+{
+    y -= FL_BANDS[FL_BAND_STAGE].y;
+    return x >= 0 && x < NB_X + NB_W + 4 && y >= 0 && y < NB_Y + nb_h() + 5 && nb_there();
+}
+#define BUB_X (nb_there() ? NB_X + NB_W + 5 : 4)   /* how far to the left the chord's bubble may go */
+#define BAND_HINT "KEYS PLAY OVER IT, REC LOOPS IT"
+#else
+#define BUB_X 4
+#define BAND_HINT (now - FL.msg_ms < 2000u ? "KEYS PLAY OVER IT, REC LOOPS IT" : "HOLD PLAY: ANOTHER BAND")
+#endif
+
 static void draw_stage(void)
 {
     char buf[24];
@@ -1103,33 +1155,52 @@ static void draw_stage(void)
         int nx = 5, ly = 5, nb = m && FL.msg == FL_MSG_NEWBAND;
         int more = m && FL.msg == FL_MSG_STYLE && !FL.style_page && FL_SE_ARPLIKE(fl_seq_style_engine(FL.msg_part));
         char wb[32];
+#ifdef FL_VIBE
+        int nbt = nb_there(), nb_free = 0;   /* NEW BAND's button; what is said keeps off its place */
+#endif
         /* a few words under it: a style's page is there to be found; what a move does; the band's first PLAY: what to
-         * do with it, then (2.2) that PLAY held brings another; what a new band brought, or that it waits for its line */
+         * do with it, then (2.2) that PLAY held brings another (the VIBE's button says so, and stays); what a new band
+         * brought, or that it waits for its line */
         const char *sub = more ? "HOLD ARP FOR MORE" : m && FL.msg == FL_MSG_MOVE ? fl_move_what(FL.msg_fx)
-                        : m && FL.msg == FL_MSG_BAND ? (now - FL.msg_ms < 2000u ? "KEYS PLAY OVER IT, REC LOOPS IT"
-                                                                                : "HOLD PLAY: ANOTHER BAND")
+                        : m && FL.msg == FL_MSG_BAND ? BAND_HINT
                         : nb ? (fl_seq_band_waits() ? "FROM THE NEXT BAR" : fl_seq_band_what(wb)) : 0;
         if (m && FL.chord_on) {          /* (the chord keeps its place: what was just done is said small beside it,
                                             and what will not fit beside it goes under it) */
-            int bw = text_w(FL.chord.name, text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3) + 14, bx = 150 - bw / 2;
+            int left = BUB_X, bw = text_w(FL.chord.name, text_w(FL.chord.name, 3) + 14 > 236 - left ? 2 : 3) + 14, bx = 150 - bw / 2;
             int my = 2;
             if (bx + bw > 236)
                 bx = 236 - bw;           /* (where the chord's bubble is: as it is placed below) */
-            if (bx < 4)
-                bx = 4;
+            if (bx < left)
+                bx = left;
             if (3 + text_w(m, 1) + 8 + 3 > bx)
                 my = 35;
+#ifdef FL_VIBE
+            nb_free = my == 35;
+            if (nbt && nb) {             /* (a band's name: the button has it) */
+                nb_free = 1;
+                my = NB_Y + NB_H - 13;
+            } else
+#endif
+            {
             pill(3, my, text_w(m, 1) + 8, 13, FL_COL_GOLD);
             text(7, my + 3, m, FL_COL_INK, 1);
+            }
             ly = my + 17;
             if (sub) {
-                if (my == 2 && 7 + text_w(sub, 1) + 3 > bx)
+                if (my < 35 && 7 + text_w(sub, 1) + 3 > bx)
                     ly = 35;             /* (the first PLAY's hint: whole, under the bubble) */
                 text(7, ly, sub, FL_COL_DIM, 1);
                 ly += 11;
             }
         } else if (m)
             ly = sub ? 40 : 30;
+#ifdef FL_VIBE
+        if (nbt && (!m || nb_free)) {
+            nb_draw();
+            if (!m)
+                ly = NB_Y + nb_h() + 4;
+        }
+#endif
 #ifndef FL_VIBE
         if (fl_seq_intensity() < FL_INTEN_MAX && !(m && FL.msg == FL_MSG_INTEN) &&
             (FL.run || FL.tr[0].bars || FL.tr[1].bars || FL.tr[2].bars || FL.tr[3].bars)) {
@@ -1174,12 +1245,12 @@ static void draw_stage(void)
             }
         if (FL.chord_on) {
             const fl_prog *pr = fl_prog_get(FL.prog);
-            int sc = text_w(FL.chord.name, 3) + 14 > 232 ? 2 : 3;     /* (a long slash chord: a size down) */
+            int left = BUB_X, sc = text_w(FL.chord.name, 3) + 14 > 236 - left ? 2 : 3;     /* (a long slash chord: a size down) */
             int w = text_w(FL.chord.name, sc) + 14, x = 150 - w / 2, y = pop < 3 ? 0 : 2, tail = 150;
             if (x + w > 236)
                 x = 236 - w;
-            if (x < 4)
-                x = 4;
+            if (x < left)
+                x = left;
             pill(x - 2, y, w + 4, 27, FL_COL_BG);
             pill(x, y, w, 27, FL_COL_TEXT);
             if (tail > x + w - 9)
@@ -1210,6 +1281,9 @@ static void draw_stage(void)
             } else {
                 text_mid(120, 6, "PRESS REC, WAIT FOR THE COUNT,", FL_COL_DIM, 1);
                 text_mid(120, 17, "PLAY, THEN PRESS REC AGAIN", FL_COL_DIM, 1);
+#ifdef FL_VIBE
+                text_mid(120, 30, "HOLD PLAY: A NEW BAND", FL_COL_GOLD, 1);
+#endif
             }
             if (FL.last_song && !fl_seq_has_loops())  /* (a new song at power-on: the last one is a press away; not
                                                            once another section has loops, when HOME held is a new song) */
@@ -1850,6 +1924,8 @@ static uint32_t sum_of(int band)
         h = mix(h, FL.mods_latch); h = mix(h, FL.moves_latch); h = mix(h, FL.key); h = mix(h, FL.scale); h = mix(h, FL.style_page); h = mix(h, FL.last_song && !fl_seq_has_loops());
 #ifndef FL_VIBE
         h = mix(h, (uint32_t)fl_seq_intensity());       /* (2.1: its line, the quiet ones' names) */
+#else
+        h = mix(h, nb_there() ? 1u + (uint32_t)nb_lit() : 0u); h = mix(h, (uint32_t)(fl_seq_band_now() + 1));
 #endif
         for (i = 0; i < 10 && FL.chord.name[i]; i++)
             h = mix(h, (uint8_t)FL.chord.name[i]);
