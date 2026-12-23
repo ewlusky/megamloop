@@ -128,18 +128,15 @@ jobs:
           fmloop/work/fm1-base/tools/setup_toolchain.sh --only uv,python,jieli,ac79-sdk
 
       - name: Build the package
-        continue-on-error: true    # TRIAL (this commit only): the first build of the SYNC work with 2.5.1's RAM code reports, it does not fail the run
         run: sh fmloop/build.sh package
 
       - name: The package and its SHA-256
-        continue-on-error: true    # TRIAL
         run: |
           ls -l fmloop/out/
           sha256sum fmloop/out/*.fwsc
           cat fmloop/firmware.json || cat fmloop/app/build/firmware.json || true
 
       - name: The package in the log (base64)
-        continue-on-error: true    # TRIAL
         run: |
           for f in fmloop/out/*.fwsc; do
             echo "@@FILE $(basename "$f") $(stat -c %s "$f")"
