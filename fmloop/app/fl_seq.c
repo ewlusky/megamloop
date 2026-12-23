@@ -3099,6 +3099,12 @@ static void band_in(void)
  * lead, the key, the tempo, the lead's style and INTENSITY stay as they are. While the song runs the band comes in at
  * the next bar line, with a fill up to it when the drums play; stopped, at once. REC held brings back the band there
  * was before (again: the new one), or calls off one that waits for its line */
+#ifdef FL_VIBE                          /* (2.6) four bands play the FM-1's four new kits, each in place of a kit that
+                                           another band has too; the VIBE FM edition has thirteen kits and stays as it is */
+#define KIT_FM1(fm1, vibe) vibe
+#else
+#define KIT_FM1(fm1, vibe) fm1
+#endif
 typedef struct {
     const char *name, *beat, *line;
     uint8_t cs;                         /* the chords' style (FL_CS_*) */
@@ -3118,12 +3124,12 @@ static const band_rcp RCP[] = {
     {"RUSH",       "RUSH",       "EIGHTHS",  FL_CS_ARP,      2, "BLUE BOMBER", "MOTAVIA KIT"},  /* UP DOWN */
     {"GALLOP",     "GALLOP",     "GALLOP",   FL_CS_STAB,    11, "CREEPER",     "METAL KIT"},    /* GALLOP */
     {"NEW JACK",   "NEW JACK",   "PUSH",     FL_CS_STAB,     5, "RIGHT PLACE", "RAGE KIT"},     /* POP */
-    {"MARCH",      "MARCH",      "ROOTS",    FL_CS_STAB,     2, "VICTORY",     "CHIP KIT"},     /* QUARTERS */
+    {"MARCH",      "MARCH",      "ROOTS",    FL_CS_STAB,     2, "VICTORY",     KIT_FM1("QUEST KIT", "CHIP KIT")},  /* QUARTERS */
     {"TAIKO",      "TAIKO",      "PEDAL",    FL_CS_SHAPES,  -1, "STARSHIP",    "SHINOBI KIT"},
     {"BOSS FIGHT", "BOSS FIGHT", "GALLOP",   FL_CS_CHIP,     0, "BOSS FIGHT",  "NINJA KIT"},    /* UP */
-    {"BOSSA",      "BOSSA",      "PUSH",     FL_CS_PICK,    10, "CIRCLE",      "SEGA KIT"},     /* TRAVIS */
-    {"ONE DROP",   "ONE DROP",   "CLIMB",    FL_CS_STAB,    10, "MINOR FOUR",  "DUST KIT"},     /* the skank */
-    {"THUNDER",    "THUNDER",    "CHIP ARP", FL_CS_PATTERN, -1, "DESCENT",     "NINJA KIT"},
+    {"BOSSA",      "BOSSA",      "PUSH",     FL_CS_PICK,    10, "CIRCLE",      KIT_FM1("LATIN KIT", "SEGA KIT")},  /* TRAVIS */
+    {"ONE DROP",   "ONE DROP",   "CLIMB",    FL_CS_STAB,    10, "MINOR FOUR",  KIT_FM1("808 KIT", "DUST KIT")},    /* the skank */
+    {"THUNDER",    "THUNDER",    "CHIP ARP", FL_CS_PATTERN, -1, "DESCENT",     KIT_FM1("SID KIT", "NINJA KIT")},
 };
 #define NRCP ((int)(sizeof RCP / sizeof RCP[0]))
 int fl_seq_nband(void) { return NRCP; }
