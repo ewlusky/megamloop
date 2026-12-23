@@ -10,7 +10,8 @@ noodle over it.
 SCRATCH or FREEZE locked, the last moment of the band played on for good after STOP; a locked BUILD hissed by itself,
 and a locked TAPE STOP kept the next PLAY silent. Such a lock now rests while the song stands and takes hold again
 when there is music to hold. And a song that comes back (HOME held, or from the computer) leaves no effect sounding.
-Nothing else has changed: the sound, the controls and the time it takes are 2.5.1's.
+Nothing else has changed: the sound, the controls and the time it takes are 2.5.1's (on a real FM-1 the band's worst
+block takes 46.3 % of the time a block has).
 
 **What 2.5.1 brought: 2.5 in much less of the FM-1's time ("Changes in 2.5.1").** The code that makes
 every sample now runs from RAM. On a real FM-1 the band's blocks take 2,079 µs where 2.5's took 3,558, and the
@@ -1312,8 +1313,9 @@ under "Timing" says which numbers were measured on the hardware, on which versio
 
 ## Changes in 2.5.2 (STOP is silence whatever is locked; a song that comes back leaves no effect on)
 
-23 December 2026. Two faults that players who press anything at random ran into on the bench (15 of 200 before, none
-of 400 now; `test/app_random_test.c`). No control has moved, and the sound and the time it takes are 2.5.1's:
+22 December 2026, in the evening. Two faults that players who press anything at random ran into on the bench (15 of
+200 before, none of 400 now; `test/app_random_test.c`). No control has moved, and the sound and the time it takes are
+2.5.1's:
 
 - **STOP is silence, whatever is locked.** With REPEAT, BOUNCE, SCRATCH or FREEZE locked, the last moment of the band
   played on for good after STOP, as loud as the band (a locked BUILD hissed by itself), and at the next PLAY the old
@@ -1321,6 +1323,15 @@ of 400 now; `test/app_random_test.c`). No control has moved, and the sound and t
   stands and takes hold again when there is music to hold ("Effects"). It is what the VIBE FM edition does since 2.10.1.
 - **A song that takes another's place leaves no effect on.** With an effect locked, HOME held for the last song (or a
   song from the computer) forgot the lock and left the effect sounding: nothing let it go but that effect pressed again.
+- **In the FM-1 emulator**, which runs the package itself: with REPEAT 4 locked and the band stopped, 2.5.1 plays the
+  last beat on at the band's own level (-15 dB) for as long as one listens; 2.5.2 is 90 dB down two seconds after
+  STOP and silent after four. Without a lock the band's sound is 2.5's, sample for sample (fourteen seconds, 1.2
+  million samples).
+- **On a real FM-1** (silent, the same evening, µs a block of 5,805): stopped 1,256 (2.5.1: 1,252); the first band
+  2,078 to 2,097 (2,070 to 2,088), its worst block 46.3 % of a block's time (46.2 %); the heaviest case we have
+  46.3 % (45.5 %). No block late, nothing crashed, all 19 feature checks. With REPEAT 4 locked, STOP leaves the FM-1
+  as it is when nothing is locked (no voice, 1,257 µs a block), PLAY is the band again, and the last song brought
+  back with HOME names no lock. A kept song comes back in an ordinary block, as in 2.5.1.
 
 ## Changes in 2.5.1 (the sound's code runs from RAM: 2.5 in much less of the FM-1's time)
 
