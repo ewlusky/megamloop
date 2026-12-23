@@ -75,7 +75,7 @@
  * connects out (no "any after 10 s alone"), so the direction is the one asked for. The readout's last line says what
  * was asked. */
 #ifndef FA_SY_MEASURE
-#define FA_SY_MEASURE 0
+#define FA_SY_MEASURE 1
 #endif
 #if FA_SY_MEASURE
 static volatile uint8_t fa_ms_radio, fa_ms_flip, fa_ms_strict;
