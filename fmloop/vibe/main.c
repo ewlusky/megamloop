@@ -39,7 +39,7 @@ static uint32_t rgb(uint16_t c) { return (uint32_t)(c >> 11 << 19 | (c >> 5 & 63
 #define C_INK 0x10121Cu
 
 /* =============================================================== the queue: control flow -> audio flow === */
-enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH };
+enum { Q_KEY, Q_BTN, Q_TURN, Q_SAY, Q_TAPE, Q_PARAM, Q_CLK, Q_PUSH, Q_BAND, Q_HUSH };
 typedef struct {
     uint8_t t, id;
     int16_t v;
@@ -62,14 +62,73 @@ static void put(int t, int id, int v)
 static int q_empty(void) { return __atomic_load_n(&q_r, __ATOMIC_ACQUIRE) == q_w; }
 static void param_apply(int i, int v);   /* (the DAW's parameters, below) */
 static int clk_play(int down);           /* (CLK IN, below: PLAY from a stop waits for the next pulse) */
-static void clk_in(int what, int v);
+static void clk_in(int v);
+static void clk_wait_no_more(void);
+/* 2.10.2: STOP while the song stands ends what still sounds: a long crash, an echo with all its REPEATS at a slow tempo
+   (half a minute), the lead's latched keys, a key still down or one whose end never came. The voices let go at once, all
+   that is heard fades over 30 ms, and then the echo and the room are emptied. Whatever is played while it fades ends the
+   fade, and is heard. */
+#define HUSH_FADE 40                     /* steps of 32 frames */
+#define HUSH_ALL 56                      /* and a little of nothing: a voice cut short takes 28 ms to be gone */
+static int hush;                         /* 0, or which step of it comes next */
+static void hush_begin(void)
+{
+    clk_wait_no_more();                  /* (PLAY waiting for CLK IN's next pulse: it waits no more) */
+    if (FL.run)
+        return;
+    fl_seq_hush(eng_ms);
+    hush = 1;
+}
+static void hush_end(void)
+{
+    if (hush)
+        fl_eng_hush();
+    hush = 0;
+}
+/* 2.10.2: a tap on a laptop's trackpad lets a key go a millisecond or two after it was pressed. Both fell into one step of
+   the sound, and nothing was heard. No finger is that quick: the end of a hand's key (UP_HAND: the VIBE's keys, the
+   stage's, an effect's pad) that comes within 30 ms of its beginning waits until the key has been down for 100. It waits
+   here, in the audio flow, so it needs no picture, and a loop keeps the note as it was heard. MIDI ends where it says. */
+#define TAP_QUICK 30u
+#define TAP_LEN 100u
+#define UP_HAND 2                        /* (Q_KEY's v: 1 down, 0 up, 2 up by a hand) */
+static int slid;                         /* the control flow: a pointer went on to the next key: this one ends here */
+static uint32_t tap_t0[FL_NKEY], tap_wait;       /* when each key went down (eng_ms), and whose end waits (a bit a key) */
+static void tap_ends(uint32_t ms)
+{
+    int k;
+    for (k = 0; tap_wait && k < FL_NKEY; k++)
+        if ((tap_wait >> k & 1u) && ms - tap_t0[k] >= TAP_LEN) {
+            tap_wait &= ~(1u << k);
+            fl_seq_key(k, 0, ms);
+        }
+}
+static void key_in(int k, int v, uint32_t ms)
+{
+    if (k < 0 || k >= FL_NKEY)
+        return;
+    if (v == UP_HAND && ms - tap_t0[k] < TAP_QUICK) {
+        tap_wait |= 1u << k;
+        return;
+    }
+    if (tap_wait >> k & 1u) {            /* (down again before that: the first one ends here) */
+        tap_wait &= ~(1u << k);
+        fl_seq_key(k, 0, ms);
+    }
+    if (v == 1) {
+        tap_t0[k] = ms;
+        hush_end();
+    }
+    fl_seq_key(k, v == 1, ms);
+}
 static void drain(void)                  /* the audio flow */
 {
     uint32_t w = __atomic_load_n(&q_w, __ATOMIC_ACQUIRE), r = q_r, ms = eng_ms;
+    tap_ends(ms);
     for (; r != w; r++) {
         const qcmd *c = &Q[r % QN];
         switch (c->t) {
-        case Q_KEY: fl_seq_key(c->id, c->v, ms); break;
+        case Q_KEY: key_in(c->id, c->v, ms); break;
         case Q_BTN:
             if (c->id != FL_B_PLAY || !clk_play(c->v))
                 fl_seq_button(c->id, c->v, ms);
@@ -77,8 +136,10 @@ static void drain(void)                  /* the audio flow */
         case Q_TURN: fl_seq_turn(c->id, c->v); break;
         case Q_TAPE: tape_cmd(c->id, c->v); break;
         case Q_PARAM: param_apply(c->id, c->v); break;
-        case Q_CLK: clk_in(c->id, c->v); break;
+        case Q_CLK: clk_in(c->v); break;
         case Q_PUSH: fl_seq_push(c->id); break;
+        case Q_BAND: fl_seq_band_ask(c->v); break;
+        case Q_HUSH: hush_begin(); break;
         default: fl_seq_say(c->id); break;
         }
     }
@@ -155,9 +216,12 @@ static void eng32(int n)                 /* 32 frames more from the engine (n: t
         bn = RN - 32;                    /* (never: what is used is let go after every block) */
     eng_n = n;
     drain();
+    if (FL.run)
+        hush_end();
     fl_seq_render(elr, 32, 1.0f, eng_ms);
-    {                                    /* buffer place bn comes out when the converter's place bpos reaches it */
-        double ahead = ((double)bn - bpos) / bstep;
+    {                                    /* buffer place bn comes out when the converter's place bpos reaches it, and what
+                                            these frames play is in the next ones (FL_ENG_LATE) */
+        double ahead = ((double)(bn + FL_ENG_LATE) - bpos) / bstep;
         midi_scan(hf + (uint64_t)(n + (ahead > 0.0 ? ahead : 0.0)));
     }
     efr += 32;
@@ -165,6 +229,15 @@ static void eng32(int n)                 /* 32 frames more from the engine (n: t
     for (i = 0; i < 32; i++) {
         bl[bn + i] = (float)elr[2 * i] * (1.0f / 8388608.0f);
         br[bn + i] = (float)elr[2 * i + 1] * (1.0f / 8388608.0f);
+    }
+    if (hush) {
+        for (i = 0; i < 32; i++) {
+            float g = 1.0f - ((float)(hush - 1) + (float)i * (1.0f / 32.0f)) * (1.0f / HUSH_FADE);
+            bl[bn + i] *= g > 0.0f ? g : 0.0f;
+            br[bn + i] *= g > 0.0f ? g : 0.0f;
+        }
+        if (++hush > HUSH_ALL)
+            hush_end();
     }
     bn += 32;
 }
@@ -393,6 +466,11 @@ static void used(void)                   /* what no output needs any more is let
         bpos -= d;
     }
 }
+static double made_ahead(void)           /* seconds from this block's first frame to where the player's next step is heard: the
+                                            engine's frames already made, the resampler's middle, the limiter's chunk */
+{
+    return ((double)(bn + FL_ENG_LATE) - bpos + (pass ? 0.0 : 7.5)) / ESR;
+}
 static volatile int ev_play;             /* the host's play and tempo as events (VIBE_EV_TRANSPORT: a host that gives no */
 static volatile float ev_bpm;            /*  place, vibe_transport().has 0) */
 /* ======================================================== CLK IN (2.8: the rear's clock input, audio flow) === */
@@ -415,6 +493,7 @@ static int clk_leads(void)
     return ci_on && !(tp && tp->has) && !(ev_bpm > 0.0f);
 }
 static float clk_tempo_out(void) { return clk_leads() ? ci_bpm : 0.0f; }
+static void clk_wait_no_more(void) { ci_arm = 0; }
 static void clk_start(void)              /* the song starts on this pulse */
 {
     uint32_t ms = eng_ms;
@@ -436,15 +515,10 @@ static int clk_play(int down)            /* PLAY (the audio flow): 1 = CLK IN to
     ci_eat = 1;
     return 1;
 }
-static void clk_in(int what, int v)      /* what 0: a pulse, v tenths of a ms since the one before (0: the first);
-                                            1: STOP while it waits: the wait ends */
+static void clk_in(int v)                /* a pulse, v tenths of a ms since the one before (0: the first) */
 {
     float s = (float)v * 1e-4f, avg = 0.0f, tol;
     int i, d;
-    if (what == 1) {
-        ci_arm = 0;
-        return;
-    }
     ci_at = hf + (uint64_t)eng_n;
     if (ci_run && FL.run)
         ci_cnt++;
@@ -490,6 +564,12 @@ static void clk_in(int what, int v)      /* what 0: a pulse, v tenths of a ms si
         ci_cnt = ((int64_t)FL.tick * ci_div + FL_PPQ / 2) / FL_PPQ;
     }
 }
+static void follow(int playing, float bpm, int32_t pos, int32_t bar)      /* (the TAPE turns at that tempo too, not at the whole
+                                                                      * number the screen shows) */
+{
+    TP.bpm = bpm > 0.0f ? vd_clamp(bpm, 40.0f, 240.0f) : 0.0f;
+    fl_seq_follow(playing, bpm, pos, bar);
+}
 static void clk_block(void)              /* once a block, before the song plays it: the clock leads, or it stopped */
 {
     float per, quiet;
@@ -502,7 +582,7 @@ static void clk_block(void)              /* once a block, before the song plays 
         ci_on = ci_run = ci_n = 0;
         if (!lead)
             return;
-        fl_seq_follow(0, 0.0f, -1, 0);
+        follow(0, 0.0f, -1, 0);
         if (t >= 40 && t <= 240) {
             FL.tempo = (uint16_t)t;
             fl_seq_latency(FL.lat_ms);   /* (which applies the tempo) */
@@ -524,12 +604,12 @@ static void clk_block(void)              /* once a block, before the song plays 
                                             engine has made already (as for a DAW) */
             frac = (double)(int64_t)(hf - ci_at) / fpp;
             frac = frac < 0.0 ? 0.0 : frac > 1.0 ? 1.0 : frac;   /* (a late pulse: the song waits, never runs past it) */
-            ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR;
+            ahead = made_ahead();
             q = ((double)ci_cnt + frac) * tpp + ahead * (double)ci_bpm / 60.0 * FL_PPQ;
             q -= (double)(int64_t)(q / m) * m;
             pos = (int32_t)q;
         }
-        fl_seq_follow(FL.run != 0, ci_bpm, pos, bar);
+        follow(FL.run != 0, ci_bpm, pos, bar);
     }
     if (!ci_said || (FL.tempo > ci_said + 1 || FL.tempo + 1 < ci_said)) {   /* the clock's tempo, on the screen */
         if (eng_ms - ci_said_ms > 1000u || !ci_said) {
@@ -544,12 +624,11 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
     int n;
     float mon = TP.mon * TP.mon;
     {                                    /* a DAW or a MIDI clock leads: its tempo, start and stop, bar lines. Its place is
-                                            this block's first frame; the player's next step plays the engine's frames
-                                            already made later (and the resampler's middle, 7.5 frames, earlier) */
+                                            this block's first frame, the player's next step made_ahead later */
         const vibe_transport_info *tp = vibe_transport();
         clk_block();                     /* (CLK IN: below a DAW and a MIDI clock, above FMLOOP's own) */
         if (tp && tp->has) {
-            double ahead = ((double)bn - bpos + (pass ? 0.0 : 7.5)) / ESR, q = tp->beat + ahead * (double)tp->bpm / 60.0;
+            double q = tp->beat + made_ahead() * (double)tp->bpm / 60.0;
             double bar = tp->sig_den > 0 ? (double)tp->sig_num * 4.0 / (double)tp->sig_den : 4.0, in, t;
             if ((int32_t)(bar * FL_PPQ + 0.5) == FL.bar) {
                 in = q - (tp->bar_start <= q ? tp->bar_start : 0.0);
@@ -565,9 +644,9 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
                 if (t < 0.0)
                     t += FL_PPQ;
             }
-            fl_seq_follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
+            follow(tp->playing, tp->bpm, (int32_t)t, (int32_t)(bar * FL_PPQ + 0.5));
         } else if (!clk_leads())
-            fl_seq_follow(ev_play, ev_bpm, -1, 0);
+            follow(ev_play, ev_bpm, -1, 0);
     }
     tape_input(in, frames);
     for (n = 0; n < frames; n++) {
@@ -593,8 +672,9 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
             }
         }
         if (in) {                        /* what comes in at IN 1, heard as it comes */
-            l += in[n] * mon;
-            r += in[n] * mon;
+            float x = tape_clean(in[n]) * mon;
+            l += x;
+            r += x;
         }
         out_l[n] = lim(l);
         out_r[n] = lim(r);
@@ -610,6 +690,8 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 
 /* ================================================================== the song (control flow) === */
 static uint8_t song[FL_SONG_MAX];
+#define SONG_PART 14                     /* its byte for the chosen part: the top bit, which no version's player reads,
+                                            says that the first PLAY's band is not on offer in it any more (2.9.4) */
 static uint32_t sv_sum, sv_touched;
 static int sv_checked;
 static uint32_t crc(const uint8_t *p, int n)
@@ -643,6 +725,8 @@ static void song_store(int now)          /* now: the host asks (VIBE_EV_SAVE); e
     uint32_t c;
     if (n <= 0)
         return;
+    if (!fl_seq_band_offered())
+        song[SONG_PART] |= 0x80u;
     c = crc(song, n);
     if (!now && c == sv_sum)
         return;
@@ -653,13 +737,19 @@ static void song_store(int now)          /* now: the host asks (VIBE_EV_SAVE); e
     }
 }
 
+/* what is locked and latched (now.fl): only as a DAW saves its project. In a browser the next visit begins with nothing on */
+static void now_store(void)
+{
+    uint8_t b[FL_NOW_MAX];
+    vibe_store_write("now.fl", b, fl_seq_now_save(b));
+}
+
 /* =============================================================== the controls (control flow) === */
 static int shift, help, ui_part, k6_down, k4_down, k5_down;
 static int WK[FL_NFXKEY];                /* effect key 0..15: the FM-1 key it is */
 static float acc[VE_COUNT];
 static uint8_t pad_on[16], fkind[6], key_on[VIBE_KEYS];
 static uint32_t midi_held;
-static int touch_pad = -1, touch_col = -1, touch_y;
 static void btn(int b, int d) { put(Q_BTN, b, d); }
 static void tap(int b) { btn(b, 1); btn(b, 0); }
 static int fl_key(int k);
@@ -685,7 +775,7 @@ static void key(int n, int d)            /* key n (0 the lowest C) down or up: t
         key_on[n] = (uint8_t)(d != 0);
         if (d)
             key_fk[n] = (int8_t)vibe_fm1_key(n);
-        put(Q_KEY, key_fk[n], d);
+        put(Q_KEY, key_fk[n], d ? 1 : slid ? 0 : UP_HAND);
     }
 }
 static int k3_down, k3_fired, k3_turned, k3_shift, input_asked;
@@ -699,7 +789,8 @@ static void input_on(void)
     }
     vibe_input_mode(0, TP.kind == 1 ? VIBE_IN_MIC : TP.kind == 2 ? VIBE_IN_HIZ : VIBE_IN_LINE);
 }
-static void k3(int d)                    /* the TAPE: tap = rec / close / layer on, off; held 1 s = wipe; SHIFT = mute */
+static void k3(int d)                    /* the TAPE: tap = rec / close / layer on, off; held 1 s = a layer back, then all of
+                                            it, then it is there again; SHIFT = mute */
 {
     if (d) {
         k3_down = 1;
@@ -727,6 +818,31 @@ static int fl_key(int k)                 /* a VIBE FM key (C to C) as an FM-1 ke
     int i = k + 7;
     return i < FL_NKEY ? i : i - 12;
 }
+static void fx_key(int i, int d)         /* effect key i (0..15), without holding FX: FX down, the key, FX up (the effect
+                                            stays while the key is down); with K5 held FX is down already */
+{
+    if (d && !k5_down) {
+        btn(FL_B_FX, 1);
+        put(Q_KEY, WK[i], 1);
+        btn(FL_B_FX, 0);
+    } else
+        put(Q_KEY, WK[i], d ? 1 : slid ? 0 : UP_HAND);
+}
+static void sec_key(int k, int d)        /* a section (0..2) or the fill (3): SEQ held and the part's button. With K6 held
+                                            SEQ is down already, and the sections in turn are a chain */
+{
+    static uint8_t seq[4];
+    if (d) {
+        seq[k] = !k6_down;
+        if (seq[k])
+            btn(FL_B_SEQ, 1);
+        btn(FL_B_SEL + k, 1);
+    } else {
+        btn(FL_B_SEL + k, 0);
+        if (seq[k])
+            btn(FL_B_SEQ, 0);
+    }
+}
 static void pad(int p, int d)
 {
     if (p < 0 || p >= 16 || pad_on[p] == (d != 0))
@@ -736,13 +852,7 @@ static void pad(int p, int d)
         btn(FL_B_SEL + p, d);
         return;
     }
-    if (d) {                             /* an effect key, without holding FX: FX down, the key, FX up (the effect
-                                            stays while the key is down) */
-        btn(FL_B_FX, 1);
-        put(Q_KEY, WK[p - 4], 1);
-        btn(FL_B_FX, 0);
-    } else
-        put(Q_KEY, WK[p - 4], 0);
+    fx_key(p - 4, d);
 }
 static void part_step(int c)
 {
@@ -761,17 +871,7 @@ static void fkey(int k, int d)           /* F1-F3 the sections A-C, F4 the fill;
         return;
     }
     if (k < 4) {
-        if (k6_down) {                   /* K6 held: F1-F3 in turn are a chain (SEQ is already down) */
-            btn(FL_B_SEL + k, d);
-            return;
-        }
-        if (d) {
-            btn(FL_B_SEQ, 1);
-            btn(FL_B_SEL + k, 1);
-        } else {
-            btn(FL_B_SEL + k, 0);
-            btn(FL_B_SEQ, 0);
-        }
+        sec_key(k, d);
         return;
     }
     if (k == 4 && d)                     /* MUTE: the chosen part's button again */
@@ -1026,23 +1126,20 @@ static int inten_out(int p)              /* the part is not heard at this INTENS
 #define PADS_Y 38
 #define TILE_W 60
 #define TILE_H 40
+#define TAPE_X 392
 #define KEYS_Y 200
+#define KEYS_H 38
 #define VAL_Y 242
-static int pad_at(int x, int y)
-{
-    if (x >= PADS_X && y >= PADS_Y && y < PADS_Y + 4 * TILE_H)
-        return (y - PADS_Y) / TILE_H * 4 + (x - PADS_X) / TILE_W;
-    if (x < 240 && y >= 22 && y < 122)   /* a creature on the picture: its part */
-        return x / 60;
-    return -1;
-}
+#define FK_Y 283
 
-/* The stage (1200 x 720): the FM-1's picture three times as large on the left (a creature is its part's pad); on the
- * right the title with PLAY, REC and STOP (the VIBE's own three: the same presses), the sixteen pads, the two octaves
- * of keys (slide along them: a glissando) and the computer's keys for all of it, written under them */
+/* The stage (1200 x 720): the FM-1's picture three times as large on the left; on the right the title with PLAY, REC and
+ * STOP (the VIBE's own three: the same presses), the sixteen pads with the sections and the fill beside them, INTENSITY,
+ * the two octaves of keys (slide along them: a glissando) and the computer's keys for all of it, written under them */
 #define SG_X 744                         /* the right side: pads, keys, buttons */
 #define SG_PADY 100
 #define SG_PAD 100
+#define SG_SECX (SG_X + 4 * SG_PAD)      /* A, B, C and FILL, one beside each row of pads */
+#define SG_SECW 48
 #define SG_INTY (SG_PADY + 4 * SG_PAD + 6)    /* INTENSITY under the pads: eight steps, KICK to ALL */
 #define SG_INTH 44
 #define SG_KEYY 560
@@ -1055,56 +1152,361 @@ static int pad_at(int x, int y)
 #define SG_TAPEW 200
 #define SG_TAPEH 32
 static const int SG_BTNX[3] = {SG_X + SG_KEYW - 3 * SG_BTNW - 16, SG_X + SG_KEYW - 2 * SG_BTNW - 8, SG_X + SG_KEYW - SG_BTNW};
-static int8_t st_key[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /* what each pointer holds: a key, a pad, */
-static int8_t st_pad[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /*  a button (0 PLAY, 1 REC, 2 STOP) */
-static int8_t st_btn[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-static int8_t st_int[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};     /*  or INTENSITY's strip */
+static int in_box(int x, int y, int bx, int by, int w, int h) { return x >= bx && x < bx + w && y >= by && y < by + h; }
 static int stage_int_at(int x, int y, int drag)  /* the step of INTENSITY under a point (drag: anywhere along it) */
 {
     int k;
-    if (!drag && (y < SG_INTY || y >= SG_INTY + SG_INTH || x < SG_X || x >= SG_X + SG_KEYW))
+    if (!drag && !in_box(x, y, SG_X, SG_INTY, SG_KEYW, SG_INTH))
         return -1;
     k = (x - SG_X) * (FL_INTEN_MAX + 1) / SG_KEYW;
     return k < 0 ? 0 : k > FL_INTEN_MAX ? FL_INTEN_MAX : k;
 }
-static int stage_key_at(int x, int y)    /* the note under a point of the stage's keys, -1 none (black keys lie on top) */
+static int keys_at(int x, int y, int x0, int y0, int w, int h)   /* the note under a point of draw_keys' keys, -1 none (the
+                                                                    black keys lie on top) */
 {
     static const int8_t WH[7] = {0, 2, 4, 5, 7, 9, 11};
-    int kw = SG_KEYW / 15, i;
-    if (x < SG_X || x >= SG_X + 15 * kw || y < SG_KEYY || y >= SG_KEYY + SG_KEYH)
+    int kw = w / 15, i;
+    if (!in_box(x, y, x0, y0, 15 * kw, h))
         return -1;
-    if (y < SG_KEYY + SG_KEYH * 3 / 5)
+    if (y < y0 + h * 3 / 5)
         for (i = 0; i < 14; i++) {
-            int deg = i % 7, k = SG_X + (i + 1) * kw - kw / 3;
+            int deg = i % 7, k = x0 + (i + 1) * kw - kw / 3;
             if (deg != 2 && deg != 6 && x >= k && x < k + kw * 2 / 3)
                 return i / 7 * 12 + WH[deg] + 1;
         }
-    i = (x - SG_X) / kw;
+    i = (x - x0) / kw;
     return i / 7 * 12 + WH[i % 7];
 }
-static int stage_btn_at(int x, int y)
-{
-    int b;
-    for (b = 0; b < 3; b++)
-        if (x >= SG_BTNX[b] && x < SG_BTNX[b] + SG_BTNW && y >= SG_BTNY && y < SG_BTNY + SG_BTNH)
-            return b;
-    if (x >= SG_X && x < SG_X + SG_TAPEW && y >= SG_TAPEY - 4 && y < SG_TAPEY + SG_TAPEH + 4)
-        return 3;
-    return -1;
-}
-static void k3(int d);
+static void play_btn(int d);
 static void stage_btn(int b, int d)      /* as the VIBE's PLAY, REC and STOP, and K3 (the TAPE) */
 {
     if (b == 3)
         k3(d);
     else if (b == 0)
-        btn(FL_B_PLAY, d);
+        play_btn(d);
     else if (b == 1)
         btn(FL_B_REC, d);
     else if (b == 2 && d && FL.run)
         tap(FL_B_PLAY);
     else if (b == 2 && d)
-        put(Q_CLK, 1, 0);
+        put(Q_HUSH, 0, 0);
+}
+/* Until the first PLAY a big button in the picture's sky says what it does (2.9.4), on the screen and on the stage, and
+ * PLAY's light breathes: a first open, or a song come back to that has a band and no loops. The button makes room for a
+ * word or a chord shown there for a moment */
+#define OF_X 20                          /* on the screen; on the stage three times as large */
+#define OF_Y 27
+#define OF_W 200
+#define OF_H 31
+static int played;                       /* the song has run since FMLOOP was opened */
+static int first_play(void)
+{
+    return !played && !FL.run && !FL.rec && !fl_seq_has_loops() &&
+           (fl_seq_band_offered() || FL.prog || FL.tr[FL_DRUMS].style || FL.tr[FL_BASS].style);
+}
+static int offer(void)
+{
+    return first_play() && !FL.setup && !FL.chord_on && !(FL.msg && FL.now_ms - FL.msg_ms < 1200u);
+}
+static uint32_t br_ms, br_seen;          /* the breathing's clock: the sound's own, and while that waits (a browser holds the
+                                            sound back until the first click) the pictures'; the sound's at the last picture */
+static void breath_tick(uint32_t ms)     /* once a picture */
+{
+    static int still;
+    still = ms == br_seen ? still + 1 : 0;
+    br_ms += still > 6 ? 33u : ms - br_seen;
+    br_seen = ms;
+}
+static uint32_t br_now(void)             /* (it goes on with no picture drawn: a plugin's closed window) */
+{
+    return br_ms + (__atomic_load_n(&eng_ms, __ATOMIC_ACQUIRE) - br_seen);
+}
+static float breath(void)                /* 0 to 1 and back, in 1.6 seconds */
+{
+    uint32_t t = br_ms % 1600u;
+    return (float)(t < 800u ? t : 1600u - t) * (1.0f / 800.0f);
+}
+/* PLAY. The first one since FMLOOP was opened counts once however it is pressed: many a hand clicks twice, and the
+ * second click stopped the band before it had played a bar. For 0.6 s it is nothing, on PLAY, on Space and on the big PLAY's
+ * place (where it fell on the creature under it and put it to sleep) */
+static uint32_t first_at;                /* when it was pressed (br_now + 1; 0: not yet) */
+static int first_just(void) { return first_at && br_now() + 1u - first_at < 600u; }
+static void play_btn(int d)
+{
+    static int skip;
+    if (d && first_just())
+        skip = 1;
+    else if (!d && skip)
+        skip = 0;
+    else {
+        if (d && !played && !FL.run)
+            first_at = br_now() + 1u;
+        btn(FL_B_PLAY, d);
+    }
+}
+
+static void turned(int k, int c)         /* encoder k turned c steps, whatever it turns now */
+{
+    if (k3_down && k <= VE_3) {          /* K3 held: the TAPE's level, what comes in heard, the input's kind */
+        k3_turned = 1;
+        if (k == VE_1) TP.level = vd_clamp(TP.level + (float)c / 32.0f, 0.0f, 1.0f);
+        else if (k == VE_2) TP.mon = vd_clamp(TP.mon + (float)c / 32.0f, 0.0f, 1.0f);
+        else {
+            TP.kind = ((TP.kind + c) % 3 + 3) % 3;
+            input_on();
+        }
+    } else if (k <= VE_4)
+        put(Q_TURN, FL_E_K1 + k, c);
+    else if (k == VE_B && shift)         /* SHIFT + B: INTENSITY (SHIFT + DATA is the SDK's: the soft keys) */
+        inten_set(ui_inten + c);
+    else if (k == VE_B)
+        put(Q_TURN, FL_E_PRESET, c);
+    else if (k == VE_DATA)
+        put(Q_TURN, FL_E_ALGO, c);
+    else if (shift || FL.setup || FL.fx_focus || FL.style_page || k4_down)   /* A: the tempo with SHIFT, the setup's row,
+                                                                   * another effect, another style (K4 down: at once,
+                                                                   * as on the FM-1) */
+        put(Q_TURN, FL_E_SELECT, c);
+    else
+        part_step(c);
+}
+
+/* ------------------------------------------- what the picture shows answers a click or a finger (2.9.4) --- */
+/* Each pointer (on the screen: the finger, number SCR) holds one thing at a time, and lets it go as it comes up. */
+#define SCR 10
+enum { H_NO, H_KEY, H_PAD, H_BTN, H_FKEY, H_SEC, H_FX, H_INTEN, H_DRAG };
+#define OWN(e) (VE_COUNT + (e))          /* H_DRAG: the player's own encoder (FL_E_*), whatever the VIBE's turns now */
+#define BAND OWN(FL_NE)                  /* H_DRAG: the picture's NEW BAND: a click another one, a drag one by name */
+typedef struct {
+    uint8_t what, moved;
+    int8_t id;                           /* the key, pad, button, F key, section or effect; H_DRAG: the encoder */
+    uint8_t click;                       /* H_DRAG: let go where it went down, it is one step (at the end: the first) */
+    int16_t x, y, px, n, done;           /* H_DRAG: where it went down; px of way are n steps; the steps turned so far */
+} hold;
+static hold hd[SCR + 1];
+static int wheel_k = -1;                 /* the stage's wheel turns what a click or a drag last turned there; -1 nothing */
+
+static void hold_turn(int k, int c)
+{
+    if (k == BAND)
+        put(Q_BAND, 0, c);
+    else if (k < VE_COUNT)
+        turned(k, c);
+    else
+        put(Q_TURN, k - VE_COUNT, c);
+}
+static void hold_click(int k)            /* a click on a list: the next in it, after the last the first */
+{
+    int n = 1;
+    if (k == BAND)                       /* (not the next: one off the deck) */
+        n = 0;
+    else if (k == VE_DATA && FL.prog >= fl_nprog() - 1)
+        n = -FL.prog;
+    else if (k == OWN(FL_E_PRESET) && !FL.setup && fl_eng_patch_now(FL.part) >= fl_eng_npatch(FL.part) - 1)
+        n = -fl_eng_patch_now(FL.part);
+    else if (k == OWN(FL_E_PRESET) && FL.setup == 3 && FL.space_pre == FL_NSPPRE - 1)
+        n = -FL_NSPPRE;
+    hold_turn(k, n);
+}
+static void hold_end(int f)
+{
+    hold *h = &hd[f];
+    int what = h->what, id = h->id;
+    h->what = H_NO;
+    if (what == H_KEY) key(id, 0);
+    else if (what == H_PAD) pad(id, 0);
+    else if (what == H_BTN) stage_btn(id, 0);
+    else if (what == H_FKEY) fkey(id, 0);
+    else if (what == H_SEC) sec_key(id, 0);
+    else if (what == H_FX) fx_key(id, 0);
+    else if (what == H_DRAG && h->click && !h->moved)
+        hold_click(id);
+}
+static void take(int f, int what, int id)
+{
+    slid = 1;
+    hold_end(f);                         /* (never two at once) */
+    slid = 0;
+    hd[f].what = (uint8_t)what;
+    hd[f].id = (int8_t)id;
+    if (f != SCR)
+        wheel_k = what == H_DRAG ? id : -1;
+    if (what == H_KEY) key(id, 1);
+    else if (what == H_PAD) pad(id, 1);
+    else if (what == H_BTN) stage_btn(id, 1);
+    else if (what == H_FKEY) fkey(id, 1);
+    else if (what == H_SEC) sec_key(id, 1);
+    else if (what == H_FX) fx_key(id, 1);
+}
+static void take_drag(int f, int k, int click, int x, int y, int px, int n)  /* right or up: more. px of way: n steps */
+{
+    hold *h = &hd[f];
+    take(f, H_DRAG, k);
+    h->moved = 0;
+    h->click = (uint8_t)click;
+    h->x = (int16_t)x;
+    h->y = (int16_t)y;
+    h->px = (int16_t)px;
+    h->n = (int16_t)n;
+    h->done = 0;
+}
+static int val_steps(int c)              /* the value over encoder c from end to end, in its own steps */
+{
+    int n = 32;
+    if (k3_down)
+        n = c == 2 ? 2 : 32;
+    else if (FL.fx_focus)
+        n = c < 3 ? fl_eng_fx_def(FL.fx_slot[FL.fx_focus - 1].type)->p[c].n - 1 : 1;
+    else if (FL.setup == 3)
+        n = fl_seq_space_n(FL.space_row * 4 + c) - 1;
+    else if (FL.setup == 2)
+        n = FL_IMP_MAX;
+    else if (FL.style_page && !FL.setup) {
+        int e = fl_seq_style_engine(FL.part), r = fl_seq_style_row(FL.part);
+        n = r != FL_ROW_VALUES ? fl_row_n(r, c) - 1 : e ? fl_style_n(e, c) - 1 : 8;
+    } else if (FL.edit && !FL.setup && !FL.fx_layer)
+        n = 16;
+    return n < 1 ? 1 : n;
+}
+static void take_value(int f, int c, int x, int y, int bar)   /* the value over encoder c: its bar, so many px long, goes
+                                                                 with the pointer (a short list: a step every third) */
+{
+    int n = val_steps(c);
+    if (n < 3)
+        take_drag(f, VE_1 + c, 0, x, y, bar / 3, 1);
+    else
+        take_drag(f, VE_1 + c, 0, x, y, bar, n);
+}
+static void hold_move(int f, int x, int y)
+{
+    hold *h = &hd[f];
+    int c;
+    if (h->what != H_DRAG)
+        return;
+    c = ((x - h->x) - (y - h->y)) * h->n / h->px;
+    if (c != h->done) {
+        hold_turn(h->id, c - h->done);
+        h->done = (int16_t)c;
+        h->moved = 1;
+    }
+}
+/* the FM-1's picture, drawn k times as large; x, y: in its own 240 x 240, px, py: as the pointer came (for a drag). What
+ * it shows is what it works:
+ *   its header: the play mark is PLAY (held: a new band); the tempo follows a drag; the section's letter is the next
+ *   section; the key is SETUP (again: DICE, SPACE, back); the progression the next one, or either way with a drag;
+ *   NEW BAND in the sky another band, a drag there one of the eighteen by name (2.10);
+ *   a creature is its part's pad, a lane chooses its part (while the lanes show the effects: the effect);
+ *   a page's rows are chosen, and the chosen row's value is the next one, or either way with a drag;
+ *   under them the sound's name (as the progression's), the style's (the next) and the four values (a drag) */
+static void pic_take(int f, int x, int y, int px, int py, int k)
+{
+    int page = FL.setup, plain = !page && !FL.fx_focus && !FL.fx_layer && !FL.style_page, c = x / 60, r;
+    if (!in_box(x, y, 0, 0, FL_VIEW_W, FL_VIEW_W))
+        return;
+    if (y < 22) {
+        if (x < 62)
+            take(f, H_BTN, 0);
+        else if (x < 121) {
+            if (plain)
+                take_drag(f, OWN(FL_E_SELECT), 0, px, py, 3 * k, 2);
+        } else if (x < 160)
+            take(f, H_SEC, (FL.sec_next ? FL.sec_next : FL.sec + 1) % FL_NSEC);
+        else if (y < 11)
+            tap(FL_B_GLO);
+        else
+            take_drag(f, VE_DATA, 1, px, py, 12 * k, 1);
+    } else if (fl_view_band_btn(x, y))
+        take_drag(f, BAND, 1, px, py, 12 * k, 1);
+    else if (y < 122 && !page)
+        take(f, H_PAD, c);
+    else if (y < 122 && page == 3) {     /* SPACE: its title is the other two rows, PRESETS the next space, a row the row */
+        r = (y - 35) / 36;
+        if (y >= 35 && r < 2)
+            put(Q_TURN, FL_E_SELECT, (FL.space_row & 2) + r - FL.space_row);
+        else if (y < 35 && x < 100)
+            put(Q_TURN, FL_E_SELECT, FL.space_row < 2 ? 2 : -2);
+        else if (y < 35)
+            take_drag(f, OWN(FL_E_PRESET), 1, px, py, 12 * k, 1);
+    } else if (y < 122) {                /* SETUP, DICE */
+        int at = page == 2 ? FL.dice_row : FL.setup_row;
+        r = (y - 34) / 8;
+        if (y < 34 || r >= (page == 2 ? FL_NDICE : FL_NSET))
+            return;
+        put(Q_TURN, FL_E_SELECT, r - at);
+        if (x >= 120)
+            take_drag(f, OWN(FL_E_PRESET), r == at, px, py, 12 * k, 1);
+    } else if (y < 186) {
+        r = (y - 122) / 16;
+        if (FL.fx_layer || FL.fx_focus)
+            take(f, H_FX, r * 4 + c);
+        else if (plain && r != ui_part) {
+            ui_part = r;
+            tap(FL_B_SEL + r);
+        }
+    } else if (FL.seq_held && plain)     /* K6 held: the four are A, B, C and the fill */
+        take(f, H_SEC, c);
+    else if (y >= 200 && y < 227)
+        take_value(f, c, px, py, 48 * k);
+    else if (y < 200 && plain && !FL.edit) {
+        if (x < 120)
+            take_drag(f, OWN(FL_E_PRESET), 1, px, py, 12 * k, 1);
+        else if (FL.tr[FL.part].style || FL.part == FL_CHORDS)
+            tap(FL_B_ARP);
+    }
+}
+static int big_play(int x, int y, int k) /* a press there is the big PLAY's */
+{
+    if (!in_box(x, y, k * OF_X, k * OF_Y, k * OF_W, k * OF_H) || (!offer() && !first_just()))
+        return 0;
+    play_btn(1);
+    play_btn(0);
+    return 1;
+}
+static void screen_take(int x, int y)    /* a finger, or a click, on the screen */
+{
+    int n;
+    if (big_play(x, y, 1))
+        return;
+    if (y >= FK_Y) {                /* the captions over F1 to F6 */
+        if (in_box(x, y, 0, FK_Y, 480, 320 - FK_Y))
+            take(SCR, H_FKEY, x / 80);
+    } else if (y >= VAL_Y)
+        take_value(SCR, x < 10 ? 0 : x >= 355 ? 3 : (x - 10) / 115, x, y, 95);
+    else if (x < PADS_X)
+        pic_take(SCR, x, y, x, y, 1);
+    else if (y < PADS_Y) {               /* the chosen part's sound, the TAPE */
+        if (x >= TAPE_X)
+            take(SCR, H_BTN, 3);
+        else
+            take_drag(SCR, OWN(FL_E_PRESET), 1, x, y, 12, 1);
+    } else if (y < PADS_Y + 4 * TILE_H)
+        take(SCR, H_PAD, (y - PADS_Y) / TILE_H * 4 + (x - PADS_X) / TILE_W);
+    else if ((n = keys_at(x, y, PADS_X, KEYS_Y, 240, KEYS_H)) >= 0)
+        take(SCR, H_KEY, n);
+}
+static void stage_take(int f, int x, int y)
+{
+    int n, b;
+    if (big_play(x, y, 3))
+        return;
+    for (b = 0; b < 3; b++)
+        if (in_box(x, y, SG_BTNX[b], SG_BTNY, SG_BTNW, SG_BTNH)) {
+            take(f, H_BTN, b);
+            return;
+        }
+    if ((n = keys_at(x, y, SG_X, SG_KEYY, SG_KEYW, SG_KEYH)) >= 0)
+        take(f, H_KEY, n);
+    else if (in_box(x, y, SG_X, SG_TAPEY - 4, SG_TAPEW, SG_TAPEH + 8))
+        take(f, H_BTN, 3);
+    else if ((n = stage_int_at(x, y, 0)) >= 0) {
+        take(f, H_INTEN, 0);
+        inten_set(n);
+    } else if (in_box(x, y, SG_X, SG_PADY, 4 * SG_PAD, 4 * SG_PAD))
+        take(f, H_PAD, (y - SG_PADY) / SG_PAD * 4 + (x - SG_X) / SG_PAD);
+    else if (in_box(x, y, SG_SECX, SG_PADY, SG_SECW, 4 * SG_PAD))
+        take(f, H_SEC, (y - SG_PADY) / SG_PAD);
+    else
+        pic_take(f, x / 3, y / 3, x, y, 3);
 }
 static uint32_t st_dirty = 0xFFFFFFFFu;  /* the picture's bands the stage has not drawn since they changed */
 static void stage_touch(const vibe_event *e)
@@ -1113,46 +1515,33 @@ static void stage_touch(const vibe_event *e)
     if (e->id == VIBE_STAGE_SHOWN)
         st_dirty = 0xFFFFFFFFu;          /* (shown again: all of the picture) */
     else if (e->id == VIBE_STAGE_DOWN) {
-        if ((n = stage_key_at(x, y)) >= 0) {
-            st_key[f] = (int8_t)n;
-            key(n, 1);
-        } else if ((n = stage_btn_at(x, y)) >= 0) {
-            st_btn[f] = (int8_t)n;
-            stage_btn(n, 1);
-        } else if ((n = stage_int_at(x, y, 0)) >= 0) {
-            st_int[f] = 1;
-            inten_set(n);
-        } else {
-            if (x < 3 * FL_VIEW_W)       /* a creature on the picture */
-                n = pad_at(x / 3, y / 3);
-            else if (x >= SG_X && y >= SG_PADY && x < SG_X + 4 * SG_PAD && y < SG_PADY + 4 * SG_PAD)
-                n = (y - SG_PADY) / SG_PAD * 4 + (x - SG_X) / SG_PAD;
-            if (n >= 0) {
-                st_pad[f] = (int8_t)n;
-                pad(n, 1);
-            }
-        }
-    } else if (e->id == VIBE_STAGE_MOVE && st_int[f] >= 0) {     /* along INTENSITY's strip */
+        hold_end(f);
+        stage_take(f, x, y);
+    } else if (e->id == VIBE_STAGE_MOVE && hd[f].what == H_INTEN)    /* along INTENSITY's strip */
         inten_set(stage_int_at(x, y, 1));
-    } else if (e->id == VIBE_STAGE_MOVE && st_key[f] >= 0) {     /* along the keys: the next one */
-        n = stage_key_at(x, y);
-        if (n >= 0 && n != st_key[f]) {
-            key(st_key[f], 0);
-            st_key[f] = (int8_t)n;
-            key(n, 1);
+    else if (e->id == VIBE_STAGE_MOVE && hd[f].what == H_KEY) {      /* along the keys: the next one */
+        n = keys_at(x, y, SG_X, SG_KEYY, SG_KEYW, SG_KEYH);
+        if (n >= 0 && n != hd[f].id)
+            take(f, H_KEY, n);
+    } else if (e->id == VIBE_STAGE_MOVE)
+        hold_move(f, x, y);
+    else if (e->id == VIBE_STAGE_UP)
+        hold_end(f);
+    else if (e->id == VIBE_STAGE_WHEEL) {    /* (its place is not told: it turns what was last clicked or dragged) */
+        static float part;
+        if (wheel_k >= 0) {
+            part += e->value;
+            n = (int)part;
+            if (n)
+                hold_turn(wheel_k, n);
+            part -= (float)n;
+        } else
+            part = 0.0f;
+    } else if (e->id == VIBE_STAGE_HIDDEN)
+        for (f = 0; f < 10; f++) {       /* (the stage gone: everything it held let go, and none of it a click) */
+            hd[f].moved = 1;
+            hold_end(f);
         }
-    } else if (e->id == VIBE_STAGE_UP || e->id == VIBE_STAGE_HIDDEN) {
-        int a = e->id == VIBE_STAGE_HIDDEN ? 0 : f, z = e->id == VIBE_STAGE_HIDDEN ? 10 : f + 1;
-        for (; a < z; a++) {             /* (the stage gone: everything it held let go) */
-            if (st_key[a] >= 0)
-                key(st_key[a], 0);
-            if (st_pad[a] >= 0)
-                pad(st_pad[a], 0);
-            if (st_btn[a] >= 0)
-                stage_btn(st_btn[a], 0);
-            st_key[a] = st_pad[a] = st_btn[a] = st_int[a] = -1;
-        }
-    }
 }
 
 /* 2.9.3: encoders 1-4 pushed (they are buttons on a VIBE; on the web player a click on a knob, on the iPad page a tap):
@@ -1195,6 +1584,8 @@ static void knob_push(int k)
 void vibe_on_event(const vibe_event *e)
 {
     int id, r = vf_event(e, &id);
+    if (FL.run)
+        played = 1;                      /* (here too: no picture is drawn in a closed window) */
     if (r != VF_NO)
         return;
     sv_touched = eng_ms;
@@ -1232,28 +1623,7 @@ void vibe_on_event(const vibe_event *e)
         if (!c)
             break;
         acc[k] -= (float)c;
-        if (k3_down && k <= VE_3) {      /* K3 held: the TAPE's level, what comes in heard, the input's kind */
-            k3_turned = 1;
-            if (k == VE_1) TP.level = vd_clamp(TP.level + (float)c / 32.0f, 0.0f, 1.0f);
-            else if (k == VE_2) TP.mon = vd_clamp(TP.mon + (float)c / 32.0f, 0.0f, 1.0f);
-            else {
-                TP.kind = ((TP.kind + c) % 3 + 3) % 3;
-                input_on();
-            }
-        } else if (k <= VE_4)
-            put(Q_TURN, FL_E_K1 + k, c);
-        else if (k == VE_B && shift)     /* SHIFT + B: INTENSITY (SHIFT + DATA is the SDK's: the soft keys) */
-            inten_set(ui_inten + c);
-        else if (k == VE_B)
-            put(Q_TURN, FL_E_PRESET, c);
-        else if (k == VE_DATA)
-            put(Q_TURN, FL_E_ALGO, c);
-        else if (shift || FL.setup || FL.fx_focus || FL.style_page || k4_down)   /* A: the tempo with SHIFT, the
-                                                                       * setup's row, another effect, another style
-                                                                       * (K4 down: at once, as on the FM-1) */
-            put(Q_TURN, FL_E_SELECT, c);
-        else
-            part_step(c);
+        turned(k, c);
         break;
     }
     case VIBE_EV_BUTTON:
@@ -1266,12 +1636,12 @@ void vibe_on_event(const vibe_event *e)
             } else
                 btn(FL_B_HOME, e->down);
             break;
-        case VB_PLAY: btn(FL_B_PLAY, e->down); break;
+        case VB_PLAY: play_btn(e->down); break;
         case VB_STOP:
             if (e->down && FL.run)
                 tap(FL_B_PLAY);
             else if (e->down)
-                put(Q_CLK, 1, 0);    /* (PLAY waiting for CLK IN's next pulse: it waits no more) */
+                put(Q_HUSH, 0, 0);
             break;
         case VB_REC: btn(FL_B_REC, e->down); break;
         case VB_OCT_DOWN: btn(FL_B_OCTDN, e->down); break;
@@ -1314,23 +1684,16 @@ void vibe_on_event(const vibe_event *e)
             break;
         }
         if (e->id == VIBE_TOUCH_DOWN) {
-            if (y >= VAL_Y && y < 282) { /* a value: drag up or down */
-                touch_col = x < 10 ? 0 : (x - 10) / 115 > 3 ? 3 : (x - 10) / 115;
-                touch_y = y;
-            } else {
-                touch_pad = pad_at(x, y);
-                pad(touch_pad, 1);
-            }
-        } else if (e->id == VIBE_TOUCH_MOVE && touch_col >= 0) {
-            int c = (touch_y - y) / 4;
-            if (c) {
-                put(Q_TURN, FL_E_K1 + touch_col, c);
-                touch_y -= c * 4;
-            }
-        } else if (e->id == VIBE_TOUCH_UP) {
-            pad(touch_pad, 0);
-            touch_pad = touch_col = -1;
-        }
+            hold_end(SCR);
+            screen_take(x, y);
+        } else if (e->id == VIBE_TOUCH_MOVE && hd[SCR].what == H_KEY) {
+            int n = keys_at(x, y, PADS_X, KEYS_Y, 240, KEYS_H);
+            if (n >= 0 && n != hd[SCR].id)
+                take(SCR, H_KEY, n);
+        } else if (e->id == VIBE_TOUCH_MOVE)
+            hold_move(SCR, x, y);
+        else if (e->id == VIBE_TOUCH_UP)
+            hold_end(SCR);
         break;
     }
     case VIBE_EV_STAGE:                  /* the stage: each finger (pointer) holds one thing at a time */
@@ -1338,6 +1701,8 @@ void vibe_on_event(const vibe_event *e)
         break;
     case VIBE_EV_SAVE:
         song_store(1);
+        tape_store(1);
+        now_store();
         break;
     case VIBE_EV_PARAM:
         param_in(e->id, e->value);
@@ -1390,8 +1755,15 @@ void vibe_on_init(float sample_rate)
     }
     if (n > 0)
         sv_sum = crc(song, n);
-    else
-        fl_seq_band_offer();             /* a first open: its first PLAY is the band */
+    if (n <= 0 || !(song[SONG_PART] & 0x80u))
+        fl_seq_band_offer();             /* a first open: its first PLAY is the band. And so again while nothing has been
+                                            played (2.9.4: the untouched song was kept after four seconds, and whoever
+                                            came back got the metronome alone; with anything in the song, no band) */
+    {
+        uint8_t b[FL_NOW_MAX];           /* a DAW's project: what was locked and latched */
+        fl_seq_now_load(b, vibe_store_read("now.fl", b, (int)sizeof b));
+    }
+    tape_load();
     fl_view_init();
     ui_part = FL.part;
     params_init();
@@ -1406,7 +1778,6 @@ void vibe_on_init(float sample_rate)
 /* ======================================================================= the picture (control flow) === */
 static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, the second column about eighteen
                                             letters: keep to both, or rows are dropped and words cut) */
-    "KEYS", "play the part",
     "PADS 1-4", "part; held: wipe",
     "PADS 5-16", "effects; +A: swap",
     "PAD + ENC 1-4", "its values; 4: lock",
@@ -1414,13 +1785,14 @@ static const char *const HELP[] = {      /* (the SDK's overview shows 22 rows, t
     "A / B", "part / its sound",
     "SHIFT + A / B", "tempo / intensity",
     "DATA", "chord progression",
+    "PLAY HELD", "a new band",
+    "PLAY + DATA", "a band by name",
     "REC, PEDAL", "loop; held: undo",
-    "F1 F2 F3", "sections A B C",
-    "F4 / F5", "a fill / mute",
+    "F1-F3 F4 F5", "A B C, fill, mute",
     "SHIFT + F1-F4", "the four parts",
     "K1 KEEP", "loop; held: edit",
     "K2 SETUP", "then DICE, SPACE",
-    "K3 TAPE: IN 1", "held: wipe",
+    "K3 TAPE: IN 1", "held: undo, wipe",
     "K3 + ENC 1-3", "level, hear, input",
     "K4 STYLE", "next; held: page",
     "K4 HELD + B / K1", "rows / keep arp",
@@ -1447,7 +1819,8 @@ static void lights(void)
     for (p = 0; p < 4; p++) a |= FL.tr[p].rec;
     vibe_led_button(VB_REC, 0xFF3040u, a || FL.rec ? 1.0f : 0.1f);
     vibe_led_button(VB_PLAY, FL.led_play & FL_LED_RED ? 0xFF3040u : 0x40FF70u,
-                    FL.run || (ci_arm && (FL.now_ms >> 7 & 1u)) ? 1.0f : 0.1f);   /* (blinks: PLAY waits for CLK IN) */
+                    FL.run || (ci_arm && (FL.now_ms >> 7 & 1u)) ? 1.0f :         /* (blinks: PLAY waits for CLK IN) */
+                    first_play() ? 0.25f + 0.75f * breath() : 0.1f);     /* (breathes: the band waits for it) */
     vibe_led_button(VB_K5, 0xFFD166u, FL.fx_layer ? 1.0f : 0.15f);
     vibe_led_button(VB_K6, 0xFFD166u, FL.seq_held ? 1.0f : 0.15f);
     vibe_led_button(VB_K2, FL.setup == 3 ? 0xB48CFFu : FL.setup == 2 ? 0x58C8FFu : 0xFFD166u, FL.setup ? 1.0f : 0.15f);
@@ -1670,12 +2043,18 @@ static void draw_fkeys(void)
 static void draw_inten(int x, int y, int w, int h)
 {
     int k, lv = fl_seq_intensity(), sw = w / (FL_INTEN_MAX + 1);
-    int f = vg_text_width("BASSLINE", VG_BOLD) <= sw - 6 ? VG_BOLD : VG_SMALL;
+    int fh = vg_font_height(VG_SMALL);
     for (k = 0; k <= FL_INTEN_MAX; k++) {
-        uint32_t c = k == lv ? C_GOLD : k < lv ? vg_mix(C_BG2, C_GOLD, 0.42f) : C_BG2;
+        uint32_t c = k == lv ? C_GOLD : k < lv ? vg_mix(C_BG2, C_GOLD, 0.42f) : C_BG2, ink = k <= lv ? C_INK : C_DIM;
+        const char *nm = fl_seq_intensity_name(k);
+        int cx = x + k * sw + sw / 2;
         vg_round(x + k * sw + 1, y, sw - 2, h, 6, c);
-        vg_text(fl_seq_intensity_name(k), x + k * sw + sw / 2, y + (h - vg_font_height(f)) / 2, f,
-                k <= lv ? C_INK : C_DIM, VG_CENTER);
+        if (vg_text_width(nm, VG_SMALL) > sw - 8) {      /* (BASSLINE, too long for its step: BASS over LINE) */
+            char a[5] = {nm[0], nm[1], nm[2], nm[3], 0};
+            vg_text(a, cx, y + h / 2 - fh + 1, VG_SMALL, ink, VG_CENTER);
+            vg_text(nm + 4, cx, y + h / 2 - 1, VG_SMALL, ink, VG_CENTER);
+        } else
+            vg_text(nm, cx, y + (h - fh) / 2, VG_SMALL, ink, VG_CENTER);
     }
 }
 static const char *const INTEN_SAY[FL_INTEN_MAX + 1] = {"the kick alone", "+ snare, clap, rim", "+ hats, shaker",
@@ -1696,15 +2075,34 @@ static void draw_inten_pop(void)         /* the screen: a moment after INTENSITY
     vg_text("SHIFT + B", x + 112, 148, VG_SMALL, C_DIM, VG_CENTER);
 }
 
+/* the first screen's big PLAY, k times as large as on the screen (offer) */
+static void draw_offer(int k)
+{
+    int x = OF_X * k, y = OF_Y * k, w = OF_W * k, h = OF_H * k, f = k > 1 ? VG_BIG | VG_X2 : VG_BIG;
+    int fh = vg_font_height(f), tw = vg_text_width("PLAY THE BAND", f), t = fh * 5 / 14, x0, y0 = k > 1 ? y + 8 : y + (h - fh) / 2;
+    float cy = (float)y0 + (float)fh * 0.5f;
+    x0 = x + (w - tw - 3 * t) / 2;
+    vg_round(x, y, w, h, 6 * k, vg_mix(0x1F8F45u, C_GREEN, breath()));
+    vg_tri((float)x0, cy - (float)t, (float)x0, cy + (float)t, (float)x0 + (float)t * 1.7f, cy, C_INK);
+    vg_text("PLAY THE BAND", x0 + 3 * t, y0, f, C_INK, VG_LEFT);
+    if (k > 1)
+        vg_text("click, or press SPACE", x + w / 2, y + h - vg_font_height(VG_BIG) - 8, VG_BIG, C_INK, VG_CENTER);
+}
+
 /* the TAPE in the corner: what it does now, where it is in its loop, what comes in */
 static void draw_tape(int x, int y, int w, int h)
 {
     static const char *const ST[6] = {"EMPTY", "ARMED", "REC", "CLOSING", "PLAY", "LAYER"};
+    static const char *const SAYS[4] = {"", "UNDONE", "BACK", "NO ROOM"};
     int st = TP.state, blink = (int)(FL.now_ms >> 7 & 1u);
     uint32_t col = st == TAPE_REC || st == TAPE_CLOSING || (st == TAPE_ARMED && blink) ? C_RED : st == TAPE_DUB ? 0xFF8A3Du : st == TAPE_PLAY ? C_GREEN : C_DIM;
+    int says = TP.says && FL.now_ms - TP.says_ms < 1500u;
+    const char *word = says ? SAYS[TP.says] : TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st];
     vg_round(x, y, w, h, 5, C_BG2);
-    vg_text("TAPE", x + 6, y + 2, VG_SMALL, C_DIM, VG_LEFT);
-    vg_text(TP.mute && st >= TAPE_PLAY ? "MUTED" : ST[st], x + w - 5, y + 2, VG_SMALL, col, VG_RIGHT);
+    if (vg_text_width("TAPE", VG_SMALL) + vg_text_width(word, VG_SMALL) + 12 <= w)   /* (a long word has the small box to
+                                                                                        itself) */
+        vg_text("TAPE", x + 5, y + 2, VG_SMALL, C_DIM, VG_LEFT);
+    vg_text(word, x + w - 3, y + 2, VG_SMALL, says ? C_GOLD : col, VG_RIGHT);
     vg_rect(x + 6, y + h - 10, w - 12, 4, C_LINE);
     if (st >= TAPE_PLAY)
         vg_rect(x + 6, y + h - 10, (int)((float)(w - 12) * TP.pos01), 4, col);
@@ -1721,6 +2119,9 @@ void vibe_on_draw(uint16_t *fb)
         ui_part = FL.part;
         ui_inten = fl_seq_intensity();
     }
+    if (FL.run)
+        played = 1;
+    breath_tick(ms);
     params_out();
     if (fl_seq_intensity() != inten_seen) {     /* INTENSITY moved (a knob, the pedal, the stage, the DAW): shown */
         inten_seen = fl_seq_intensity();
@@ -1729,8 +2130,8 @@ void vibe_on_draw(uint16_t *fb)
     } else if (inten_pop && ms - inten_t > 1600u)
         inten_pop = 0;
     if (k3_down && !k3_fired && !k3_turned && ms - k3_t0 >= 1000u) {
-        k3_fired = 1;                    /* K3 held a second: the TAPE wiped */
-        put(Q_TAPE, TAPE_WIPE, 0);
+        k3_fired = 1;                    /* K3 held a second: one step back (tape_cmd) */
+        put(Q_TAPE, TAPE_BACK, 0);
     }
     {                                    /* from a sound heard to the same sound back in: the host's, or twice LATENCY */
         int lo = vibe_latency_out(), li = vibe_latency_in();
@@ -1746,7 +2147,10 @@ void vibe_on_draw(uint16_t *fb)
     vibe_link_page(PART[FL.part]);
     lights();
     if (!FL.run && !FL.keys_down && !sv_checked && ms - sv_touched > 4000u) {
-        sv_checked = 1;                  /* stopped and untouched for four seconds: the song is kept */
+        int t = tape_store(0);           /* stopped and untouched for four seconds: the song is kept, and its TAPE */
+        sv_checked = t != 0;
+        if (t == 2)
+            put(Q_SAY, FL_MSG_SAVED, 0);
         song_store(0);
     } else if (!sv_checked && ms - sv_touched > 1000u)
         bank_store();                    /* (an arp kept while it plays: kept at once, a file of 420 bytes) */
@@ -1757,12 +2161,14 @@ void vibe_on_draw(uint16_t *fb)
     }
     vg_clear(C_BG);
     blit_pic(fb, VIBE_SCREEN_W, PIC_X, 0, 1);
+    if (offer())
+        draw_offer(1);
     /* right: the chosen part and its sound, big; the pad map; the keys that fit the chord */
     vg_text(PART[FL.part], PADS_X + 6, 4, VG_BOLD, rgb(PARTCOL[FL.part]), VG_LEFT);
     vg_text(fl_eng_patch_name(FL.part, fl_eng_patch_now(FL.part)), PADS_X + 6, 15, VG_BIG, C_TEXT, VG_LEFT);
-    draw_tape(392, 3, 84, 31);
+    draw_tape(TAPE_X, 3, 84, 31);
     draw_pads(PADS_X, PADS_Y, TILE_W, TILE_H, 0);
-    draw_keys(PADS_X, KEYS_Y, 240, 38);
+    draw_keys(PADS_X, KEYS_Y, 240, KEYS_H);
     if (inten_seen < FL_INTEN_MAX)       /* the band thinned: a small meter beside the part's name */
         for (b = 0; b <= FL_INTEN_MAX; b++)
             vg_rect(298 + b * 11, 6, 9, 7, b <= inten_seen ? C_GOLD : C_LINE);
@@ -1780,8 +2186,13 @@ void vibe_on_stage(uint16_t *fbs, int w, int h)
 {
     static const char *const BN[3] = {"PLAY", "REC", "STOP"};
     static const char KEYS[] = "SPACE: PLAY   O: REC   Z TO /: KEYS   1-8, Q-I: PADS";
-    int b, y, x, f;
+    static const char *const SEC[4] = {"A", "B", "C", "FILL"};
+    static int was;                      /* the big PLAY was drawn on the picture */
+    int b, y, x, f, now = offer();
     (void)w, (void)h;
+    if (was && !now)
+        st_dirty |= 1u << FL_BAND_STAGE;
+    was = now;
     for (b = 0; b < FL_NBAND; b++)       /* the picture, three times as large: only the bands that changed (the host
                                             keeps the stage between pictures) */
         if (st_dirty >> b & 1u)
@@ -1794,18 +2205,26 @@ void vibe_on_stage(uint16_t *fbs, int w, int h)
                 memcpy(d + 2 * STW, d, 3 * FL_VIEW_W * 2);
             }
     st_dirty = 0;
+    if (now)
+        draw_offer(3);
     vg_rect(3 * FL_VIEW_W, 0, STW - 3 * FL_VIEW_W, STH, C_BG);
     vg_text("FMLOOP", SG_X, 8, VG_BIG | VG_X2, C_GOLD, VG_LEFT);
     for (b = 0; b < 3; b++) {            /* PLAY lit while the song runs, REC while it records */
         int on = b == 0 ? FL.run != 0 : b == 1 ? FL.rec != 0 : 0;
         uint32_t c = b == 1 ? C_RED : C_GREEN;
         vg_round(SG_BTNX[b], SG_BTNY, SG_BTNW, SG_BTNH, 8, on ? c : C_BG2);
-        vg_frame(SG_BTNX[b], SG_BTNY, SG_BTNW, SG_BTNH, 2, on ? c : C_LINE);
+        vg_frame(SG_BTNX[b], SG_BTNY, SG_BTNW, SG_BTNH, 2, on ? c : !b && first_play() ? vg_mix(C_LINE, c, breath()) : C_LINE);
         vg_text(BN[b], SG_BTNX[b] + SG_BTNW / 2, SG_BTNY + (SG_BTNH - vg_font_height(VG_BIG)) / 2, VG_BIG,
                 on ? C_INK : C_TEXT, VG_CENTER);
     }
     draw_tape(SG_X, SG_TAPEY, SG_TAPEW, SG_TAPEH);
     draw_pads(SG_X, SG_PADY, SG_PAD, SG_PAD, 1);
+    for (b = 0; b < 4; b++) {            /* the sections and the fill, as F1 to F4 */
+        int on = b < FL_NSEC ? b == FL.sec : FL.fill, next = b < FL_NSEC && FL.sec_next == b + 1 && (FL.now_ms >> 7 & 1u);
+        int fs = b < FL_NSEC ? VG_BIG : VG_BOLD;
+        vg_round(SG_SECX + 1, SG_PADY + b * SG_PAD + 1, SG_SECW - 2, SG_PAD - 2, 5, on ? C_GOLD : next ? vg_mix(C_BG2, C_GOLD, 0.5f) : C_BG2);
+        vg_text(SEC[b], SG_SECX + SG_SECW / 2, SG_PADY + b * SG_PAD + (SG_PAD - vg_font_height(fs)) / 2, fs, on ? C_INK : C_TEXT, VG_CENTER);
+    }
     draw_inten(SG_X, SG_INTY, SG_KEYW, SG_INTH);
     draw_keys(SG_X, SG_KEYY, SG_KEYW, SG_KEYH);
     f = vg_text_width(KEYS, VG_BIG) <= SG_KEYW ? VG_BIG : VG_MED;

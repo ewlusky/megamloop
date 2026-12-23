@@ -220,11 +220,15 @@ static double freq_at(const int32_t *b, int from, int n)
     }
     return cross > 1 ? FL_SR * (cross - 1) / (t1 - t0) : 0;
 }
+/* (2.5) the master's limiter sees a chunk ahead, so what a note-on or a turned knob does comes out 32 samples (0.7 ms)
+ * after the render that follows it begins: the windows below, which count from a note's start, begin that much later */
+#define LAT 32
 /* the widest a note strays from want, in cents, over windows of 12 ms between two times */
 static double stray(const int32_t *b, double s0, double s1, int note)
 {
     double want = 440.0 * pow(2.0, (note - 69) / 12.0), worst = 0, t;
     int w = FL_SR * 12 / 1000;
+    b += 2 * LAT;
     for (t = s0; t + 0.012 <= s1; t += 0.006) {
         double f = freq_at(b, (int)(t * FL_SR), w), c = f > 0 ? 1200.0 * log2(f / want) : 9999;
         if (fabs(c) > fabs(worst)) worst = c;
@@ -236,6 +240,7 @@ static double swing(const int32_t *b, double s0, double s1)
 {
     double lo = 1e30, hi = 0, t;
     int w = FL_SR / 50, k;
+    b += 2 * LAT;
     for (t = s0; t + 0.02 <= s1; t += 0.01) {
         double sq = 0;
         for (k = 0; k < w; k++) {
@@ -478,8 +483,24 @@ int main(int argc, char **argv)
     for (part = FL_BASS; part <= FL_LEAD; part++)
         for (i = 0; i < fl_eng_npatch(part); i++) {
             stat s, t;
-            double loud;
-            int n = FL_SR * 5, tail = 0;
+            double loud, keys = 0;
+            int n = FL_SR * 5, tail = 0, tr;
+            /* (2.5) first over the twelve keys: a room answers each note its own way, so one chord's reading leans on
+             * the notes it holds (the old room rang on A, C and E: this very chord's). A sound's level is set by the
+             * mean of the twelve (FL_CAL's Q lines: what to add to it, in dB) */
+            for (tr = -6; tr < 6 && part != FL_BASS; tr++) {
+                fl_eng_init();
+                fl_eng_patch(part, i);
+                if (part == FL_CHORDS) {
+                    fl_eng_note_on(part, 57 + tr, 0.8f, 0, 0);
+                    fl_eng_note_on(part, 60 + tr, 0.8f, 0, 0);
+                    fl_eng_note_on(part, 64 + tr, 0.8f, 0, 0);
+                    fl_eng_note_on(part, 45 + tr, 0.8f, 0, 0);
+                } else
+                    fl_eng_note_on(part, NOTE[part] + tr, 0.8f, 0, 0);
+                render(buf, FL_SR);
+                keys += db(loud_of(buf, 0, FL_SR)) / 12.0;
+            }
             fl_eng_init();
             fl_eng_patch(part, i);
             if (part == FL_CHORDS) {
@@ -512,8 +533,9 @@ int main(int argc, char **argv)
             wav(dir, name, buf, FL_SR * 3);
             if (part != FL_BASS) {
                 if (cal)
-                    fprintf(cal, "P %d %d %.3f\n", part, i, TARGET[part] - loud);
+                    fprintf(cal, "P %d %d %.3f\nQ %d %d %.3f\n", part, i, TARGET[part] - loud, part, i, TARGET[part] - keys);
                 check(fabs(loud - TARGET[part]) < 1.5, "loudness, dB", name, loud, TARGET[part]);
+                check(fabs(keys - TARGET[part]) < 0.5, "loudness as the mean of the twelve keys, dB", name, keys, TARGET[part]);
             }
             check(s.peak < 0.9, "peak", name, s.peak, 0.9);
             check(fabs(s.dc) < 0.02, "dc", name, s.dc, 0.02);
@@ -543,6 +565,11 @@ int main(int argc, char **argv)
         printf("kit %-10s", fl_eng_patch_name(FL_DRUMS, i));
         for (d = 0; d < FL_NDRUM; d++) {
             stat s;
+            /* (2.5) each drum alone: the drum before it rings into the next one's three quarters of a second, and a
+             * quiet drum after a long one read as that one's tail. (The tabla's GONG after its TUN: 8 dB quieter
+             * than its line says since it was made; the old room, which rang on TUN's C, hid it) */
+            fl_eng_init();
+            fl_eng_patch(FL_DRUMS, i);
             fl_eng_drum(d, 1.0f);
             render(buf + 2 * n, FL_SR * 3 / 4);
             s = measure(buf, n, n + FL_SR * 3 / 4);
@@ -603,6 +630,7 @@ int main(int argc, char **argv)
                     int end;
                     for (end = 0; end < 2; end++) {
                         stat st;
+                        double lim;
                         int n;
                         fl_eng_init();
                         fl_eng_patch(part, i);
@@ -627,13 +655,15 @@ int main(int argc, char **argv)
                             n = 2 * FL_SR;
                         }
                         st = measure(buf, 0, n);
-                        if (st.peak > worst) {
-                            worst = st.peak;
+                        lim = fl_eng_limit() / 1000.0;      /* (2.5) the master only turns the music down: how far */
+                        if (st.peak / lim > worst) {
+                            worst = st.peak / lim;
                             worst_part = part; worst_i = i; worst_k = k; worst_end = end;
                         }
                         snprintf(name, sizeof name, "%s %s %s %s", PN[part], fl_eng_patch_name(part, i), fl_eng_knob_name(part, k),
                                  end ? "right" : "left");
-                        check(st.peak < 0.95, "peak with a knob at its end", name, st.peak, 0.95);
+                        check(st.peak < 0.971 && lim > 0.62, "what the master's limiter leaves of a sound with a knob at its end "
+                              "(0.62: turned down 4 dB, as far in as the soft limit's 0.95 was)", name, lim, 0.62);
                         check(st.peak > 0.002, "a sound with a knob at its end (not silence)", name, st.peak, 0.002);
                         check(fabs(st.dc) < 0.05, "dc with a knob at its end", name, st.dc, 0.05);
                     }
@@ -641,7 +671,7 @@ int main(int argc, char **argv)
             }
         fl_eng_init();
         fl_eng_patch(worst_part, worst_i);
-        printf("knobs: every sound's four knobs at both ends: loudest %.1f dB (%s %s, %s to the %s)\n", db(worst), PN[worst_part],
+        printf("knobs: every sound's four knobs at both ends: loudest %.1f dB before the master (%s %s, %s to the %s)\n", db(worst), PN[worst_part],
                fl_eng_patch_name(worst_part, worst_i), fl_eng_knob_name(worst_part, worst_k), worst_end ? "right" : "left");
     }
 
@@ -804,6 +834,11 @@ int main(int argc, char **argv)
 #define SLIDE_AT(x) (((x) + 0.02f) / 5.99f)  /* SLIDE: OFF SCOOP LEGATO STEPS FALL ALWAYS (each at its quick left edge) */
         fl_eng_init();
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO with its own knobs */
+        fl_eng_send(FL_LEAD, 0, 0.0f);                              /* (no echo or room: the voice's own pitch and level.
+                                                                       A room turns a vibrato into a swing of level, note
+                                                                       by note, and its tail of the note before pulls at
+                                                                       the count of the next one's zero crossings) */
+        fl_eng_send(FL_LEAD, 1, 0.0f);
         check(!strcmp(fl_eng_knob_name(FL_LEAD, 0), "VIB WAIT"), "KNOB 1 is VIB WAIT", "HERO knobs", 0, 0);
         fl_eng_note_on(FL_LEAD, 72, 0.9f, 0, 0);
         render(buf, S * 2);
@@ -1149,6 +1184,8 @@ int main(int argc, char **argv)
         fl_eng_init();
         fl_eng_tempo(120.0f);
         fl_eng_patch(FL_LEAD, 0);                                   /* HERO: a pulse that holds, its own vibrato late */
+        fl_eng_send(FL_LEAD, 0, 0.0f);                              /* (no echo or room, as above) */
+        fl_eng_send(FL_LEAD, 1, 0.0f);
         fl_eng_fx_par(FL_FX_CHIPLFO, 0, 2);                         /* 6.02 HZ */
         fl_eng_fx_par(FL_FX_CHIPLFO, 1, 7);                         /* 80 CENT */
         fl_eng_fx_par(FL_FX_CHIPLFO, 2, 0);
@@ -1162,6 +1199,8 @@ int main(int argc, char **argv)
         fl_eng_note_off(FL_LEAD, 72, 0);
         fl_eng_init();
         fl_eng_patch(FL_LEAD, 0);
+        fl_eng_send(FL_LEAD, 0, 0.0f);
+        fl_eng_send(FL_LEAD, 1, 0.0f);
         fl_eng_fx_par(FL_FX_CHIPLFO, 0, 2);
         fl_eng_fx_par(FL_FX_CHIPLFO, 1, 0);
         fl_eng_fx_par(FL_FX_CHIPLFO, 2, 6);                         /* LVL 11.8 */

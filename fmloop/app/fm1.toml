@@ -8,7 +8,10 @@ title = "FMLOOP"
 # the sound, the player, the harmony tables, the picture and the speaker's voice: units of their own at -O2, none of
 # which know the FM-1
 o2 = ["fl_engine.c", "fl_seq.c", "fl_music.c", "fl_view.c", "fl_spk.c"]
-o2_cflags = ["-DFL_LCD_SWAP=1"]  # the picture's colours as the screen takes them (high byte first)
+o2_cflags = ["-DFL_LCD_SWAP=1", "-DFL_SND_IN_RAM=1"]  # the picture's colours as the screen takes them (high byte first);
+                               # (2.5.1) the code that makes every sample in RAM, out of the flash cache's way (fl_engine.h)
+ram_code_allow = ["chunk"]     # its two calls through a pointer hand the second core its share and wait for it
+                               # (fa_kick, fa_join in app.c: a few instructions in the flash, once a chunk)
 words = "words.tsv"
 ble = true                     # (SYNC test build) Bluetooth MIDI: another FM-1's clock, and FMLOOP's to it (fa_sync.h)
 ble_stack = "own"              # fm1-base's own stack (smaller than JieLi's): one link at a time

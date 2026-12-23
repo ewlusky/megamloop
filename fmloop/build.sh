@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=a62027dd80f663e1bec8e22662c8343872d76cb8
 BSP_PIN=135fe4ba3ae1c7988a0c95e41eda4cf22d556844
-VERSION="${FMLOOP_FM1_VERSION:-2.4.90}"
+VERSION="${FMLOOP_FM1_VERSION:-2.5.90}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -103,6 +103,10 @@ check)
     echo "== the app, played adversarially (test/qa_app_test.c)"
     $CC $W -O1 -g -fsanitize=address,undefined -Itest/stub -Iapp -o "$T/qa_app_test" test/qa_app_test.c app/fl_view.c app/fl_spk.c $SRC -lm
     "$T/qa_app_test"
+    echo "== random hands on the app (test/app_random_test.c): forty players, four at a time"
+    $CC $W -O1 -g -fsanitize=address,undefined,float-cast-overflow -Itest/stub -Iapp -o "$T/app_random_test" \
+        test/app_random_test.c app/fl_view.c app/fl_spk.c $SRC -lm
+    printf '%s\n' 0 10 20 30 | xargs -P 4 -I@ "$T/app_random_test" @ 10 20
     echo "== the picture, through a played session"
     $CC $W -O1 -g -fsanitize=address,undefined -o "$T/view_shot" test/view_shot.c app/fl_view.c $SRC -lm
     "$T/view_shot" "$T/shots" | tail -1

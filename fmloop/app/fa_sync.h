@@ -303,6 +303,11 @@ static void fa_sy_chunk(uint32_t off)
     int playing = FL.run == 2, restarted = 0;
     unsigned s = fl_seq_starts();
     fa_lk_ft = fl_seq_free_tick();
+    if (d > 4096)                        /* (as fa_mo_chunk since 2.5.1) not the clock gone on: another song in place of
+                                            this one, its clock begun again at nothing (HOME held brings the last song
+                                            back, a song comes from the computer). No tick for that: taken as a clock
+                                            gone all the way round it was 26 million ticks to send to the other FM-1 */
+        d = 0;
     if (playing && s != fa_lk_starts) {  /* from its top */
         restarted = 1;
         fa_lk_tick = FL.tick - d < 0 ? 0 : FL.tick - d;

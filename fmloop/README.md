@@ -6,21 +6,36 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.4: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two new effects (listed at the
-end, "Changes in 2.4").** Put one on an effect key with SELECT, as any effect. SSG-EG runs the YM2612's eight
-envelope shapes, that repeat, sway, rise and hold, inside every note of the bass, the chords and the lead: at each
-sound's own pace, as the chip runs them, or in time with the song, from two bars to a thirty-second. BAND LFO is the
-chip's one LFO on all of them at once: its eight speeds, its vibrato and its tremolo depths. No control has moved.
-Everything of 2.3 is here as it was: loop layers that fade like tape (FADE, on the setup page), an erase head (FX
-held, REC down) and PICK A BAND (PLAY held, SELECT turned), with 2.2's new band on PLAY held, MIDI out over USB, a
-voice for the FM-1's own speaker, the song and the arps as files on the computer. Built on fm1-base a62027d.
+**Status: version 2.5.2: STOP is silence, whatever is locked ("Changes in 2.5.2" at the end).** With REPEAT, BOUNCE,
+SCRATCH or FREEZE locked, the last moment of the band played on for good after STOP; a locked BUILD hissed by itself,
+and a locked TAPE STOP kept the next PLAY silent. Such a lock now rests while the song stands and takes hold again
+when there is music to hold. And a song that comes back (HOME held, or from the computer) leaves no effect sounding.
+Nothing else has changed: the sound, the controls and the time it takes are 2.5.1's (on a real FM-1 the band's worst
+block takes 46.3 % of the time a block has).
+
+**What 2.5.1 brought: 2.5 in much less of the FM-1's time ("Changes in 2.5.1").** The code that makes
+every sample now runs from RAM. On a real FM-1 the band's blocks take 2,079 µs where 2.5's took 3,558, and the
+worst block 46.2 % of the time a block has, where it took 72.5 %: less than any version since 2.0. The sound is
+2.5's, sample for sample, and no control has moved. One old fault is mended with it: with a computer on USB,
+bringing the last song back stopped the FM-1 for five seconds (every version since 2.2).
+
+**What 2.5 brought: a new room, a master that no longer lets the kick bend the band, and every sound, kit and
+drum set to its level again ("Changes in 2.5").** The room is eight delay lines where there were
+four: it answers every key alike, where the old one rang on a handful of notes. The music now ends in a limiter that
+looks ahead, with the bass and the drums each saturated on their own, so a loud kick turns a held chord down for a
+moment and no longer distorts it. Measured through both, the chord and lead sounds are within 0.1 dB of each other
+over the twelve keys, the thirteen kits within 0.3 LU, and twelve drums that had been set too quiet (the tabla's
+GONG by 8 dB) are where they were meant to be. No control has moved. Everything of 2.4 is here as it was: the Mega
+Drive chip's SSG-EG envelopes and its LFO as two effects, with 2.3's loop layers that fade like tape, erase head and
+PICK A BAND, and 2.2's new band on PLAY held, MIDI out over USB, a voice for the FM-1's own speaker, the song and the
+arps as files on the computer. Built on fm1-base a62027d.
 
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
 
-**On the VIBE FM:** FMLOOP 2.9.3, the same band (2.2's, new bands included, in stereo) with a TAPE that loops IN 1, INTENSITY
-(one control that builds the band up from the kick alone) and the rear jacks (the bass on a modular from CV and GATE
-OUT, CLK IN leading the tempo), is in [vibe/](vibe/README.md).
+**On the VIBE FM:** FMLOOP 2.10.2, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
+builds the band up from the kick alone), the rear jacks (the bass on a modular from CV and GATE OUT, CLK IN leading the
+tempo) and a big picture that answers a click, with a button for a NEW BAND, is in [vibe/](vibe/README.md).
 
 This is the rebuild of LOOPTRON's FM-1 edition (the folder `fm1/` beside this one). The design it was built to is
 [docs/DESIGN.md](docs/DESIGN.md).
@@ -643,7 +658,10 @@ key is down. Once a key is down you can let FX go.
 
 - **KNOB 1, 2 and 3** are its three values. The screen names them and shows where each stands.
 - **KNOB 4 is the lock.** A twist to the right, and the effect stays on when you let the key go: it is listed in
-  red on the screen and its key glows. Press the key again and twist to the left, and it is free.
+  red on the screen and its key glows. Press the key again and twist to the left, and it is free. While the song
+  stands, a locked effect that holds the music still (REPEAT, BOUNCE, SCRATCH, FREEZE, TAPE STOP) or that sounds by
+  itself (BUILD) rests: STOP is silence. PLAY begins with music, and the lock takes hold again at the first bar line
+  with two beats of music before it. A finger on the key is the effect at any time. (From 2.5.2.)
 - **SELECT** puts another effect on the key, round a pool of twenty-four (on the FM-1, from 2.4, twenty-six: SSG-EG
   and BAND LFO join it). You hear it at once, so you can choose by ear.
 - **HOME** gives the key back the effect and the values it came with.
@@ -1024,7 +1042,10 @@ the space it came from. PRESETS leaves the sends as they are. **HOME held two se
 and a song saved before SPACE opens with AS MADE, as it was made. On the bench, the tail of a lead note 0.6 to 1.4 s
 after it had 45 times the energy in CATHEDRAL as in SLAPBACK.
 
-How it is made: SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
+How it is made: since 2.5 (VIBE 2.10.0) the room is eight delay lines, 30 to 58 ms long, that feed each other through
+a Householder matrix (each takes the others' sum, less its own share), behind two all-passes; it runs at half the
+rate and keeps its lines as 16-bit numbers scaled chunk by chunk, so it takes less memory than the four lines it
+replaces and its quietest tail is not cut short. SHIMMER is a pitch shifter an octave up inside the room's feedback loop (after the Eventide H8000 and
 Valhalla Shimmer), high-passed, kept to 80 % of what the room can take back before its tail would stop falling (ten
 times what the room loses each pass: measured at every SIZE and ROOM TONE), with a gentle limiter on what goes into it,
 so the tail always dies away. On the bench, after ten seconds of all four parts played as loud as they go into the
@@ -1117,7 +1138,7 @@ with its input monitored and its output to the FM-1) and play nothing; a keyboar
 | Processor load | a quarter of a block spare at the heaviest, so a late block never happens | on a real FM-1 (version 1.0, read off the setup page): 37 % with the band, ten voices and two effects on; no late block. In the FM-1 emulator: 28 % with fifteen voices and effects. Version 1.1 in the FM-1 emulator: 17 % with the band alone (seven voices), 29 % with eleven effects locked on top of it (a tape effect and ten of the others), no late block. Version 1.2 in the FM-1 emulator: 26 % with the whole band playing by itself (seventeen voices), no late block. Version 1.3 in the FM-1 emulator, in 7/8: 30 % with the whole band playing by itself (sixteen to nineteen voices), no late block. On a PC one effect adds at most a ninth to the time the music itself takes, and a tape effect with all fifteen others on adds three quarters. That heaviest case has not been measured on the hardware. Version 1.8 on a real FM-1, the chords strumming VANIA HARP (up to ten voices): at most 53 %, the longest block 3.2 ms of its 5.8; the lead's arpeggio alone: at most 23 %. Version 1.9, its heaviest band (every part on a Mega Drive FM sound, the FM drum kit, the chords strumming, the shimmer, room and echo at their fullest): in the FM-1 emulator at most 53 % (the longest block 3.1 ms of its 5.8); on a real FM-1 (10 December 2026, the release package) at most 80 % (4.6 ms), 67 % on average, seventeen voices at most; the chords arpeggiating instead, 70 %; eight effects held on top of that, 82 % (4.8 ms); no late block. That heaviest case leaves a fifth of a block, not the quarter the design asks for. The hardware reads about 1.5 times the emulator. Version 2.0, the same heaviest band made on both cores: in the FM-1 emulator at most 35 %; on a real FM-1 (11 December 2026, the release package) at most 68 % (4.0 ms), 56 % on average, 17 voices at most; the chords arpeggiating, 58 %; eight effects held on top, 68 %; no late block and no voice let go |
 | The key timer | the timer that scans the keys and the lights runs ten thousand times a second, and FMLOOP takes the keys from it every millisecond | on a real FM-1 while the band played with effects on: never more than 102 microseconds from one turn to the next (100 is exact), none late. Once, 17 ms: while the song was being written to the flash, which happens only after a stop. Version 1.9 on a real FM-1: never more than 104 microseconds while the heaviest band played with eight effects held; once 17 ms, eight seconds after the stop, while an arp kept in U1 was written to the flash with everything silent (the audio's blocks 18 ms apart that once, and none late) |
 | The song in the flash | written four seconds after a stop, never while anything sounds | on a real FM-1: SONG SAVED 4.7 s after the stop, twice |
-| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1). Version 2.0: 455 KB used, 20 KB free (the sampled kits, the parts' arrays for the two cores, the stereo) |
+| Memory | 475 KB of RAM, 8 KB kept spare | 432 KB used, 43 KB free (the build's own report, versions 1.2 and 1.3: the three sections' loops and the longer song take 66 KB more than 1.1). Version 2.0: 455 KB used, 20 KB free (the sampled kits, the parts' arrays for the two cores, the stereo). Version 2.5.1: 455 KB used, 19.8 KB free: 46 KB of code in RAM (the sound's, 42 KB, and the flash driver's), paid for by fm1-base's canvas, cut from 144 rows to the 64 FMLOOP uses |
 
 ### What the FM-1 says about itself
 
@@ -1126,7 +1147,8 @@ FMLOOP keeps its own measurements, and gives them to a computer that asks over U
 come last:
 
 ```
-fmloop 1.3 load 28 peak 31               the load in percent of a block's time, now and the most since the last readout
+fmloop 2.5 load 28 peak 31 lim 912       the load in percent of a block's time, now and the most since the last readout;
+                                         (2.5) the lowest the master's limiter went since then, in thousandths (1000: idle)
 block us avg 1630 max 2410 n 13780       microseconds to make one block of sound (it has 5805), and how many blocks
 gap us min 5790 max 5820                 microseconds from one block's start to the next: how evenly they are asked for
 voices 15 peak 17 late 0 over 0          voices sounding, the most since the last readout, late blocks, blocks over 90 %
@@ -1151,7 +1173,8 @@ The numbers in this example are made up to show the form; the measured ones are 
 | `test/tail_check.c` | every sound ends cleanly with every knob anywhere: nothing held up after the sound's own release and then cut off, no voice cut dead, none that hangs on; a voice taken while it still sounds starts without a click |
 | `test/knob_check.c` | every sound's four knobs, each turned end to end: the check fails on a knob that changes its sound's spectrum by under 3 dB (2 dB for a vibrato, a slide and the like), or on one that starts mid-turn and does nothing one way |
 | `test/seq_test.c` | the player: count-in, loop closing, layers, take back, KEEP, chords, progressions, the effect keys, the sections and the fill, the meters (what the bass, the drums and the click play in each, by the tick), lights, where notes land, songs of older versions |
-| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words; MIDI out (the channels, the clock against the kicks, every note let go, a computer that comes mid-song, little room); the speaker's voice; the song and the arps as the computer's files |
+| `test/app_test.c` | the song in flash: written once, back after a restart, a write given up half way loses nothing, a song where an older version kept it; the screen reader's words; MIDI out (the channels, the clock against the kicks, every note let go, a computer that comes mid-song, little room); the speaker's voice; every effect locked over a STOP and a PLAY; the song and the arps as the computer's files |
+| `test/app_random_test.c` | random hands: players who press, hold and turn anything for twenty seconds, with MIDI, a computer, headphones and the power coming and going, then let go and stop. It fails on a hang, a sanitizer's finding, a sound or a note at the computer that does not end, a write to the flash while something sounds, or a song that does not come back as it was |
 | `test/view_shot.c` | the picture: plays a minute of music and writes the screen out along the way |
 | `test/script_run.c` | the simulator scripts in `app/tests/` against a stand-in FM-1 |
 
@@ -1184,6 +1207,22 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 ## Versions in brief
 
 Newest first; the sections after this one list each version's changes in full.
+
+Version 2.5.1, the release before 2.5.2: 2.5 in much less of the FM-1's time ("Changes in 2.5.1"). The code that
+makes every sample runs from RAM, out of the way of the small cache the FM-1 runs its flash through: on a real FM-1
+the band's worst block fell from 72.5 % of a block's time to 46.2 %, with the sound the same sample for sample. And a
+kept song brought back with a computer on USB no longer stops the FM-1 for five seconds.
+
+Version 2.5, the release before 2.5.1: a new room, a master that keeps the kick off the band, levels set again
+("Changes in 2.5"). FINGERPAINT's room of eight delay lines in place of the four that rang on a handful of notes;
+the bass and the drums each saturated on their own and a limiter that looks ahead, where one soft limit had bent
+the whole band under each kick; every sound, kit and drum set to its level again through both. On a real FM-1
+(22 December 2026) it ran silent with no late block, its worst block at 72.5 % of a block's time.
+
+Version 2.4, the release before 2.5: the Mega Drive chip's own SSG-EG envelopes and its LFO, as two effects in the
+FM-1's pool ("Changes in 2.4"). SSG-EG runs the YM2612's eight envelope shapes inside every note of the bass, the
+chords and the lead, at each sound's own pace or in time with the song; BAND LFO is the chip's one LFO on all of
+them at once. On a real FM-1 (16 December 2026) it passed a silent check of nineteen points with no late block.
 
 Version 2.3, not released on its own (its three things came out with 2.4): loop layers that fade like tape, an
 erase head, PICK A BAND ("Changes in 2.3"). With FADE on (the setup page), each layer you add pushes the older layers of its loop back a step until they
@@ -1271,6 +1310,115 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.5.2 (STOP is silence whatever is locked; a song that comes back leaves no effect on)
+
+22 December 2026, in the evening. Two faults that players who press anything at random ran into on the bench (15 of
+200 before, none of 400 now; `test/app_random_test.c`). No control has moved, and the sound and the time it takes are
+2.5.1's:
+
+- **STOP is silence, whatever is locked.** With REPEAT, BOUNCE, SCRATCH or FREEZE locked, the last moment of the band
+  played on for good after STOP, as loud as the band (a locked BUILD hissed by itself), and at the next PLAY the old
+  moment went on in place of the music; a locked TAPE STOP kept PLAY silent. Such a lock now rests while the song
+  stands and takes hold again when there is music to hold ("Effects"). It is what the VIBE FM edition does since 2.10.1.
+- **A song that takes another's place leaves no effect on.** With an effect locked, HOME held for the last song (or a
+  song from the computer) forgot the lock and left the effect sounding: nothing let it go but that effect pressed again.
+- **In the FM-1 emulator**, which runs the package itself: with REPEAT 4 locked and the band stopped, 2.5.1 plays the
+  last beat on at the band's own level (-15 dB) for as long as one listens; 2.5.2 is 90 dB down two seconds after
+  STOP and silent after four. Without a lock the band's sound is 2.5's, sample for sample (fourteen seconds, 1.2
+  million samples).
+- **On a real FM-1** (silent, the same evening, µs a block of 5,805): stopped 1,256 (2.5.1: 1,252); the first band
+  2,078 to 2,097 (2,070 to 2,088), its worst block 46.3 % of a block's time (46.2 %); the heaviest case we have
+  46.3 % (45.5 %). No block late, nothing crashed, all 19 feature checks. With REPEAT 4 locked, STOP leaves the FM-1
+  as it is when nothing is locked (no voice, 1,257 µs a block), PLAY is the band again, and the last song brought
+  back with HOME names no lock. A kept song comes back in an ordinary block, as in 2.5.1.
+
+## Changes in 2.5.1 (the sound's code runs from RAM: 2.5 in much less of the FM-1's time)
+
+22 December 2026, the same day as 2.5. Nothing to hear and nothing to learn: the sound is 2.5's sample for sample
+(fourteen seconds of the band out of the FM-1 emulator's converter, 2.5 against 2.5.1: every one of 1.2 million
+samples the same), no control moves, no song changes, and the VIBE FM edition is as released.
+
+- **Why**: each version since 2.2.1 took more of the FM-1's time than its new work explains. On a real FM-1 the
+  band's blocks took 2,719 µs in 2.2.1, 3,111 in 2.4 and 3,558 in 2.5, of the 5,805 a block has. The FM-1 runs its
+  program out of the flash through a cache of 32 KB, and the code that makes the sound had outgrown it: the FM-1
+  emulator, counting as the chip does, saw the first core go back to the flash about 930 times a block in 2.2.1,
+  1,480 in 2.4 and 1,860 in 2.5, each time for a thousandth of a millisecond and more. Half of those were in two
+  functions of 19 KB each, the voices and the mix with its effects, whose busy stretches fall on the same places
+  of the cache and push each other out. Where the code lands in the flash decides how badly, so a build could be a
+  tenth slower or faster than one with the same work in it (two builds of the SYNC work, 572 bytes apart, were 320 µs
+  apart on the same FM-1).
+- **What**: the eight functions that make every sample (the voices, the drums, the room's far half, the mix, the
+  effects, the limiter: 42 KB) are copied to RAM when the FM-1 starts and run there, on both cores, where nothing
+  pushes them out. The emulator's count falls from 1,860 to 168 a block on the first core and from 330 to 2 on the
+  second; what is left is the screen's drawing, which is not in a block's time, and about 60 a block in the player.
+- **Measured on a real FM-1** (silent, 22 December 2026, µs a block of 5,805, each after a fresh start): stopped
+  1,252 (2.5: 1,352); the first band 2,079 (3,558); its worst block 46.2 % of a block's time (72.5 %); with
+  layers, SSG-EG and BAND LFO locked and RATE CHIP, the heaviest case we have, 45.5 % (74.6 %). No block late.
+- **A fault mended that every version since 2.2 had**: with a computer listening on USB, bringing the last song
+  back (HOME held with nothing in the song) or sending a song from the computer stopped the FM-1 for five to six
+  seconds, and the computer lost its MIDI port to it. The song put in place starts its clock at nothing; MIDI out
+  took that for a clock gone all the way round and had 26 million ticks to send, inside the sound's own time. A
+  clock that steps further than it can in a chunk is now a new song's, and no tick is sent for it. Found in this
+  version's own run on a real FM-1 (the kept song brought back with the computer attached) and seen again in the
+  FM-1 emulator in 2.2.1, 2.4 and 2.5. The app's test now holds HOME with a computer listening and counts the
+  clock's ticks. Without a computer there was no fault.
+- **Where the memory came from**: fm1-base keeps a canvas of 240 by 144 pixels for an app to draw on (69 KB).
+  FMLOOP draws on its own and used that one for nothing but its name at the start and the system's lines of text,
+  64 rows at the most. It is 64 rows now, and the 38 KB given back hold the code. 19.8 KB of the FM-1's 475 KB are
+  free (2.5: 23.8), 8 KB of them kept spare as before.
+- **For whoever builds it**: `FL_SND_RAM`, `FL_SND_FAR` and `FL_SND_INL` in `app/fl_engine.h` mark what runs from RAM,
+  how the flash's code calls it, and the nine small helpers both sides use (part of each caller). `app/fm1.toml`
+  asks for them with `-DFL_SND_IN_RAM=1`; the simulator, the tests and the VIBE FM edition see none of it (their
+  sources are the same text after the preprocessor). fm1-base's own check reads the image's disassembly and stops
+  the build if code in RAM calls code in the flash. A new helper used by the sound's code needs one of the marks.
+
+## Changes in 2.5 (a new room, a master that keeps the kick off the band, levels set again)
+
+The third of the improvements kept for after the contest (22 December 2026). All of it is in the FM-1 edition's
+sound; no control moves, no song changes, and the VIBE FM edition is as released (built from this tree it makes the
+same code and data, byte for byte).
+
+- **The room**: FINGERPAINT's, eight delay lines through a Householder matrix where FMLOOP had four. The old room
+  rang on a few notes (A, C sharp, E, G sharp and C stood 8 to 12 dB over the rest), so how much room a band had
+  depended on its key: its share of the music swung 5 dB from one key to the next. The new one's swings 1.6 dB. It
+  is as loud as the old one where that can be said: its share of a whole band (chords, lead, bass and drums through
+  four chords) is the old room's within 0.1 dB as the mean of the twelve keys, and its answer to a click or to noise
+  within 0.6 dB in every octave from 125 Hz to 4 kHz, at every SIZE and TONE. Its tails are as long (0.9, 1.3 and
+  3.3 s to 30 dB down at SIZE 0, 5 and 10). It runs at half the rate on 16-bit lines scaled chunk by chunk: less
+  memory than before, and a quiet tail keeps all its length. SHIMMER, WASH and the eight spaces are as they were.
+- **The master**: until 2.4 the whole music went through one soft limit, so each kick bent the bass and the chord
+  under it. Now the bass and the drums are each saturated on their own, the chords and the lead are left clean, and
+  the sum ends in a limiter that sees 0.7 ms ahead: it turns the music down just before a peak and lets it back up
+  over 80 ms, with no clipping at all. Measured with a bass note and a chord held and a kick every half second, in
+  the tenth of a second after each kick: what the kick adds that is not the kick or the notes fell from 3.8 to
+  5.2 % of the held notes to 0.1 to 0.8 % (2.1 % under the loudest sampled kick); the price is that the notes dip
+  0.4 to 2.8 dB for that moment, as a pumping compressor would have them. The eighteen bands at full INTENSITY are
+  0.3 LU quieter than 2.4 (-11.1 LUFS for -10.9); the limiter takes at most 4 dB off the loudest of them and nothing
+  off two. Sound reaches the output 0.7 ms later than before (a key to its sound: 12.7 to 14.6 ms in the player's
+  model, for 12.0 to 13.9).
+- **The sounds' levels**: each chord and lead sound had been set to its part's loudness by one chord, A minor, or
+  one note, A: the very notes the old room rang on. A sound with much room in it read louder than it is anywhere
+  else, and a dry one a little quieter. Each is now set by the mean of the twelve keys, through the new room, and
+  the nineteen chord sounds and twenty-five leads are within 0.1 dB of their part's level (they were up to 1.5 dB
+  out: STRINGS, SPARK PAD, PULSE PAD and GLASS come up 0.9 to 1.5 dB, PLUCKS down 1.0).
+- **The kits**: matched again through the new room and the drums' own saturation: all thirteen within 0.3 LU of
+  CHIP KIT (DUST KIT had drifted 1.3 LU over).
+- **Twelve drums at the level they were meant to have**: the check that sets a drum's level played a kit's sixteen
+  drums one after another, and read each with the last one still ringing under it. Heard alone, twelve were out by
+  more than the check allows. The tabla's GONG, after its long TUN, was 8 dB too quiet; the cowbells of CHIP, SYNTH
+  and SEGA KIT and METAL KIT's BELL and SWEEP 3 to 4 dB; the tabla's SHAKER, GE BEND and CHIME 2 to 3 dB; CHIP
+  KIT's RIM and SEGA KIT's ZAP 2 dB; and SYNTH KIT's RISER was 1.6 dB too loud. Each is at its place now, and the
+  check plays every drum alone.
+- **BLEND** (the lead): its pulse is a fifth narrower, so the BLEND knob has further to go from the triangle (3.6 dB
+  end to end, where it did 3.0, the least that is heard). As made, nine parts triangle, it sounds as it did.
+- **The readout** (a computer asking over USB) ends its first line with `lim`, the lowest the limiter went since it
+  was last asked, in thousandths.
+- **Checks**: the sound's checks measure what they name. A sound's level is also read as the mean of the twelve
+  keys; the lead's vibrato and slides are read without the echo and the room (a room turns a vibrato into a swing of
+  level, and its tail pulls at the count of a note's pitch); each drum is played alone; and FAT, which pulls a Mega
+  Drive sound's four operators a few cents apart, is held to the floor of the jobs that move pitch (2 dB), as DETUNE
+  is: it had read over 3 dB on the plucked sounds only while the old room rang on the test's own chords.
 
 ## Changes in 2.4 (the chip's SSG-EG and its LFO)
 

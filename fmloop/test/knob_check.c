@@ -224,11 +224,13 @@ static double fdist(double a[NFRAME][NF], double b[NFRAME][NF])
 }
 static double S0[NFRAME][NB], S1[NFRAME][NB], SD[NFRAME][NB];
 /* jobs that move pitch or time (a vibrato, a slide, a wait): a spectrogram hears them less than an ear does, so their
- * floor is 2 dB; every other job's is 3 */
+ * floor is 2 dB; every other job's is 3. (2.5: FAT with them. It is DETUNE for a sound of four operators: they are
+ * pulled a few cents apart and beat. It had read over 3 dB on the plucked sounds only while the old room rang on the
+ * phrase's chords, C and F: 4.7 on VANIA HARP there, 0.5 with no room at all, 2.2 through a room that is even) */
 static double floor_of(const char *job)
 {
     static const char *const MOVE[] = {"VIBRATO", "VIB WAIT", "GLIDE", "SLIDE", "MOTION", "TREMOLO", "PWM",
-                                       "CHIP LFO", "PITCH", "SWEEP", "SPEED", "DETUNE"};
+                                       "CHIP LFO", "PITCH", "SWEEP", "SPEED", "DETUNE", "FAT"};
     unsigned i;
     for (i = 0; i < sizeof MOVE / sizeof MOVE[0]; i++)
         if (!strcmp(job, MOVE[i])) return 2.0;

@@ -5,6 +5,30 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/* (FM-1 2.5.1) The code that makes every sample runs from RAM on the FM-1, out of the way of the flash's 32 KB cache
+ * (2.5's no longer fitted it: about 1,860 misses a block of 256 frames, a quarter of the block's time). FL_SND_RAM
+ * marks such a function (fm1-base's section .app_ram: copied to RAM at the start; it may call only other RAM code,
+ * which the FM-1 build checks over the disassembly); FL_SND_FAR(fn) is how code in the flash calls one, through a
+ * pointer (a direct call does not reach from the flash to RAM). Every helper those functions use carries FL_SND_RAM
+ * too (should the compiler keep one out of line, it is in RAM with its callers), or FL_SND_INL when the flash's code
+ * uses it as well. app/fm1.toml asks for all three with -DFL_SND_IN_RAM=1.
+ * Everywhere else (the simulator, the tests, the VIBE) both are nothing: the same code as before. */
+#if defined(FL_SND_IN_RAM) && !defined(PLAT_HOST) && !defined(FL_VIBE)
+#define FL_SND_RAM __attribute__((section(".app_ram")))
+static inline __attribute__((always_inline)) void *fl_snd_far_ptr(void *fn)
+{
+    void *volatile held = fn;           /* read back from memory: the compiler no longer knows the target */
+    return held;
+}
+#define FL_SND_FAR(fn) ((__typeof__(&(fn)))fl_snd_far_ptr((void *)&(fn)))
+#define FL_SND_INL __attribute__((always_inline))   /* a small helper that code in RAM and code in the flash both
+                                                     * use: part of each caller, so neither calls across */
+#else
+#define FL_SND_RAM
+#define FL_SND_FAR(fn) fn
+#define FL_SND_INL
+#endif
+
 #define FL_SR 44100
 #define FL_NPART 4
 enum { FL_DRUMS, FL_BASS, FL_CHORDS, FL_LEAD };
@@ -94,6 +118,9 @@ int fl_eng_voice(int i, int *part, int *note, uint32_t *id, float *vel);   /* 1:
 unsigned fl_eng_drum_hits(int drum, float *vel); /* how many times the drum was struck (counting on), the last one's vel */
 void fl_eng_all_off(int part);                   /* -1: every part */
 void fl_eng_release(int part, int src);          /* the notes one player holds let go, as a key let go would (-1: every part) */
+#ifdef FL_VIBE
+void fl_eng_hush(void);                          /* (VIBE 2.10.2) the echo, the room, the chorus and the effects' lines emptied */
+#endif
 void fl_eng_click(int accent);
 void fl_eng_click_level(float v);
 const fl_fxdef *fl_eng_fx_def(int type);
@@ -113,6 +140,8 @@ int fl_eng_space_n(int k);              /* how many values */
 int fl_eng_space_home(int k);           /* as a new song has it: the echo and room of 1.8 */
 const char *fl_eng_space_val(int k, int v, char *buf);  /* buf: 4 bytes */
 void fl_eng_render(int32_t *lr, uint32_t n, float gain);   /* n stereo frames, interleaved, 24-bit */
+#define FL_ENG_LATE 32                  /* (2.5) frames from a sound made to the sound given out: the master's limiter holds
+                                           a chunk back to see the next one's peak */
 float fl_eng_peak(int part);                     /* how loud the part is now, 0..1 (for the picture) */
 int fl_eng_voices(void);                         /* voices sounding (for the load test) */
 /* (FM-1 2.0) The FM-1's second core. kick hands it fn(0) and returns 1, or 0 when it cannot take it; join waits for it
@@ -133,3 +162,7 @@ int fl_eng_voice_cap_now(void);
 /* how loud what was given out is now, 0..1 before the volume, the echo's repeats and the room's tail with it: the
  * loudest of the last block, let go over a few (the app writes the flash only when it has been under 0.001) */
 float fl_eng_loud(void);
+#ifndef FL_VIBE
+int fl_eng_limit(void);                 /* (FM-1 2.5) the lowest the master's limiter has turned the music since last
+                                           asked, in thousandths (1000: not at all) */
+#endif
