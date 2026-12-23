@@ -6,7 +6,15 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.5.2: STOP is silence, whatever is locked ("Changes in 2.5.2" at the end).** With REPEAT, BOUNCE,
+**Status: version 2.6: four more drum kits ("Changes in 2.6" at the end).** After the thirteen come 808 KIT (the
+rhythm box of early hip hop and electro), LATIN KIT (surdo, timbale, congas, clave, guiro, agogo), QUEST KIT (an
+orchestra's percussion: timpani, field snare, triangle, anvil, tam-tam) and SID KIT (a home computer's one chip, with
+a laser, a jump and a power-up). Each has sixteen drums and four knobs of its own, and all seventeen kits are as loud
+as one another. Four of the eighteen bands bring them: MARCH the QUEST KIT, BOSSA the LATIN KIT, ONE DROP the 808 KIT,
+THUNDER the SID KIT. No control has moved, your songs keep the kit they had, and the sound's code is 2.5.2's (on a
+real FM-1 the band's worst block takes 45.8 % of the time a block has, with any of the new kits no more).
+
+**What 2.5.2 brought: STOP is silence, whatever is locked ("Changes in 2.5.2").** With REPEAT, BOUNCE,
 SCRATCH or FREEZE locked, the last moment of the band played on for good after STOP; a locked BUILD hissed by itself,
 and a locked TAPE STOP kept the next PLAY silent. Such a lock now rests while the song stands and takes hold again
 when there is music to hold. And a song that comes back (HOME held, or from the computer) leaves no effect sounding.
@@ -72,7 +80,7 @@ give them a beat and a line, press **PLAY**, and solo over it on the LEAD.
 
 | Button | Part | Keys | Sounds (PRESETS) |
 | --- | --- | --- | --- |
-| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; sampled: SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT |
+| SEL | DRUMS | white keys: sixteen drums; a black key held: the last drum rolls | CHIP KIT, MICRO KIT, SYNTH KIT, DUST KIT, SEGA KIT, TABLA KIT, METAL KIT; sampled: SONIC KIT, RAGE KIT, GUNSTAR KIT, SHINOBI KIT, NINJA KIT, MOTAVIA KIT; from 2.6: 808 KIT, LATIN KIT, QUEST KIT, SID KIT |
 | ENV | BASS | notes, one at a time | TRI BASS, PULSE BASS, SUB, SAW BASS, RUBBER, FM BASS, OCTAVE, PLUCK, SLAP, SEGA BASS, ZAP BASS; Mega Drive FM: WILY BASS, VANIA PLUCK, X3 BASS, GUNSTAR BUZZ, MOTAVIA POP, THUNDER WAH, NINJA BASS, GOTHAM BASS, STREETS BASS, AQUATIC BASS, JOKER BASS, SHINOBI BASS, SPARK BASS, RISTAR BASS; 808 BOOM, REESE, SID BASS, DPCM BASS, WAVE BASS |
 | LFO | CHORDS | white keys: the chords of the key; black keys: change the chord | SOFT PAD, PULSE PAD, E PIANO, ORGAN, GLASS, CHIP CHORD, STRINGS, PLUCKS, FM STAB; Mega Drive FM: STREETS PAD, SHINOBI KEYS, GOTHAM SWELL, CASINO ORGAN, VANIA HARP, SPARK PAD, WING STRINGS, RISTAR KEYS, THUNDER BELL, WABI KOTO |
 | EDIT | LEAD | notes, one at a time, with a vibrato that waits and a slide of your choice | HERO, SWEEP, SQUARE, BLEND, TRIANGLE, FOUR BIT, ARPY, ECHOES, SAWTOOTH, BELL, WHISTLE, ZAPPER, FM BRASS, SEGA LEAD, SUPER; Mega Drive FM: GOTHAM LEAD, MOTAVIA HORN, NINJA BRASS, VANIA FLUTE, RISTAR LEAD, SONIC LEAD, STREETS LEAD, THUNDER LEAD, GUNSTAR WAH, SHINOBI LEAD |
@@ -133,6 +141,10 @@ games. Their BRIGHT knob turns the operators that bend the sound up or down, FEE
 | drums | SHINOBI KIT | PITCH | TONE | DRIVE | PUNCH |
 | drums | NINJA KIT | TONE | PITCH | CRUNCH | DRIVE |
 | drums | MOTAVIA KIT | PITCH | DRIVE | TONE | CRUNCH |
+| drums | 808 KIT | LENGTH | TONE | PITCH | DRIVE |
+| drums | LATIN KIT | PITCH | LENGTH | SNAP | TONE |
+| drums | QUEST KIT | TONE | LENGTH | PITCH | PUNCH |
+| drums | SID KIT | PITCH | LENGTH | BITS | CRUNCH |
 | bass | TRI BASS | PUNCH | GLIDE | DRIVE | BITS |
 | bass | PULSE BASS | WIDTH | LENGTH | PWM | DRIVE |
 | bass | SUB | BLEND | PUNCH | SLIDE | DRIVE |
@@ -457,12 +469,12 @@ held long enough for a NEW BAND first, SELECT goes on from the one dealt. REC he
 | RUSH | RUSH | EIGHTHS | ARP, UP DOWN | BLUE BOMBER | MOTAVIA KIT |
 | GALLOP | GALLOP | GALLOP | STAB, GALLOP | CREEPER | METAL KIT |
 | NEW JACK | NEW JACK | PUSH | STAB, POP | RIGHT PLACE | RAGE KIT |
-| MARCH | MARCH | ROOTS | STAB, QUARTERS | VICTORY | CHIP KIT |
+| MARCH | MARCH | ROOTS | STAB, QUARTERS | VICTORY | QUEST KIT |
 | TAIKO | TAIKO | PEDAL | SHAPES | STARSHIP | SHINOBI KIT |
 | BOSS FIGHT | BOSS FIGHT | GALLOP | CHIP, UP | BOSS FIGHT | NINJA KIT |
-| BOSSA | BOSSA | PUSH | PICK, TRAVIS | CIRCLE | SEGA KIT |
-| ONE DROP | ONE DROP | CLIMB | STAB, OFFBEAT | MINOR FOUR | DUST KIT |
-| THUNDER | THUNDER | CHIP ARP | PATTERN | DESCENT | NINJA KIT |
+| BOSSA | BOSSA | PUSH | PICK, TRAVIS | CIRCLE | LATIN KIT |
+| ONE DROP | ONE DROP | CLIMB | STAB, OFFBEAT | MINOR FOUR | 808 KIT |
+| THUNDER | THUNDER | CHIP ARP | PATTERN | DESCENT | SID KIT |
 
 **The chords.** BLOCK is the chord as it comes, all notes at once, held. The others:
 
@@ -1208,6 +1220,10 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
+Version 2.5.2, the release before 2.6: STOP is silence whatever is locked, and a song that comes back leaves no
+effect on ("Changes in 2.5.2"). Two faults that players who press anything at random found on the bench; the sound,
+the controls and the time it takes are 2.5.1's.
+
 Version 2.5.1, the release before 2.5.2: 2.5 in much less of the FM-1's time ("Changes in 2.5.1"). The code that
 makes every sample runs from RAM, out of the way of the small cache the FM-1 runs its flash through: on a real FM-1
 the band's worst block fell from 72.5 % of a block's time to 46.2 %, with the sound the same sample for sample. And a
@@ -1310,6 +1326,53 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Changes in 2.6 (four more drum kits)
+
+Four kits after the thirteen, on the FM-1 alone (the VIBE FM edition stays as it was entered). They are made by the
+chip voices the other kits use, no samples, so they cost no flash to speak of and no more of the FM-1's time than
+CHIP KIT does. No control has moved. A song keeps the kit it had: the new ones come after MOTAVIA KIT in the list
+(DRUMS chosen, PRESET turned to the right).
+
+| Kit | Its sixteen drums, on the white keys from the left | Knobs |
+| --- | --- | --- |
+| 808 KIT | KICK, LONG KICK, SNARE, CLAP, RIM, HAT, OPEN HAT, MARACAS, LOW TOM, MID TOM, HIGH TOM, CYMBAL, COWBELL, CLAVE, LOW CONGA, HI CONGA | LENGTH, TONE, PITCH, DRIVE |
+| LATIN KIT | KICK, SURDO, TIMBALE, CLAP, CLAVE, CABASA, GUIRO, MARACAS, LOW CONGA, MID CONGA, BONGO, CRASH, COWBELL, AGOGO HI, AGOGO LO, SLAP | PITCH, LENGTH, SNAP, TONE |
+| QUEST KIT | BASS DRUM, TIMPANI, SNARE, CASTANET, WOODBLOCK, TRIANGLE, TRI OPEN, TAMBOURIN, LOW TOM, MID TOM, HIGH TOM, CRASH, ANVIL, SWELL, CHIME, TAM TAM | TONE, LENGTH, PITCH, PUNCH |
+| SID KIT | KICK, THUD, SNARE, CRACK, TICK, HAT, OPEN HAT, FIZZ, LOW TOM, MID TOM, HIGH TOM, CRASH, BELL, LASER, POWER UP, JUMP | PITCH, LENGTH, BITS, CRUNCH |
+
+- **808 KIT**: a sine for a kick that goes on (LONG KICK: half a second), two detuned squares for the cowbell, the
+  hats two operators far from whole numbers with noise, as the box's six squares through a high-pass sound.
+- **LATIN KIT**: hands on skins and sticks on wood. A surdo under the kick, a timbale where the snare is, a cabasa
+  and a guiro where the hats are (the guiro's rasp is eight short bursts), congas and a bongo for toms, two agogo
+  bells and a conga's slap.
+- **QUEST KIT**: an orchestra's percussion, as a quest's overworld and its battles have it. A bass drum and a timpani
+  (in A, with its fifth as a kettle is tuned), a field snare, castanets, a triangle damped and let ring where the
+  hats are, a tambourine, an anvil, a chime, a tam-tam, and SWELL: a cymbal that swells for half a second before it
+  rings, so play it early.
+- **SID KIT**: every drum a pulse wave that falls, or noise, hard-edged; the kick and the toms square where CHIP
+  KIT's are triangles. Its extras are its games' own: a laser, a jump, a power-up of two notes.
+- **Each drum is where the beats expect it** (kick, second kick, snare, clap, rim, hat, open hat, shaker, three toms,
+  crash, cowbell), so every beat and every loop plays on any of them.
+- **As loud as the others**: all seventeen kits within 0.3 LU of CHIP KIT by the two standard beats (`eng_test`),
+  each drum set alone as in 2.5.
+- **Four bands bring them** (PLAY held, or PLAY held and SELECT turned): MARCH the QUEST KIT (it had CHIP KIT, which
+  CASTLE has), BOSSA the LATIN KIT (SEGA KIT, as SHUFFLE), ONE DROP the 808 KIT (DUST KIT, as BOOM BAP), THUNDER the
+  SID KIT (NINJA KIT, as BOSS FIGHT). Each took the place of a kit another band has too, so the eighteen bands now
+  play all seventeen kits.
+- **Checked**: `sh fmloop/build.sh check` passes (the player's checks are 1,389 with the new ones: seventeen kits,
+  MOTAVIA KIT still the thirteenth, each new kit's knobs and level, the four bands and their kits).
+- **In the FM-1 emulator**, which runs the package itself: the first band with CHIP KIT is 2.5's sound, sample for
+  sample (fourteen seconds, 1.2 million samples), so nothing that was there has moved. With each new kit in CHIP
+  KIT's place the band takes the same time within 2 % and is as loud within 0.7 dB.
+- **On a real FM-1** (silent, 22 December 2026, µs a block of 5,805; 2.5.2's in brackets): stopped 1,256 (1,256); the
+  first band 2,077 to 2,094 (2,078 to 2,097), its worst block 45.8 % of a block's time (46.3 %); the heaviest case we
+  have 46.2 % (46.3 %). No block late, nothing crashed, all 19 feature checks. PRESET turned to the right from CHIP
+  KIT names every kit up to SID KIT and stays there; the band with each new kit: 808 KIT 2,064 (worst 45.3 %), LATIN
+  KIT 2,104 (45.1 %), QUEST KIT 2,064 (44.3 %), SID KIT 2,069 (44.9 %). PICK A BAND brought BOSSA with the LATIN KIT,
+  ONE DROP with the 808 KIT and THUNDER with the SID KIT, and REC held the band before. The one longer block a band
+  change costs is as it was (63 to 67 % of a block's time; 2.5.2: 59 to 66 %). Nobody has listened to the kits on
+  the FM-1 yet.
 
 ## Changes in 2.5.2 (STOP is silence whatever is locked; a song that comes back leaves no effect on)
 
