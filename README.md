@@ -14,7 +14,7 @@ lead's sound.
 
 | Edition | Where | Manual |
 | --- | --- | --- |
-| **VIBE FM** 2.10.2: NEW BAND (click it, or hold PLAY), INTENSITY, the TAPE (a loop of a guitar or a voice from IN 1), MIDI out and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
+| **VIBE FM** 2.10.4: NEW BAND (click it, or hold PLAY), INTENSITY, the TAPE (a loop of a guitar or a voice from IN 1), MIDI out and the rear jacks (CV, GATE, CLK IN) | `fmloop/vibe/` | [fmloop/vibe/README.md](fmloop/vibe/README.md) |
 | **FM-1** 2.6 (native, on fm1-base: both cores, the sound's code in RAM, stereo in headphones, a room of eight lines and a look-ahead limiter, NEW BAND and PICK A BAND, layers that fade like tape, an erase head, the Mega Drive chip's SSG-EG and LFO as effects, USB MIDI out, a voice of its own for the built-in speaker) | `fmloop/` | [fmloop/README.md](fmloop/README.md) |
 
 Both are built from the same player, sounds and picture (`fmloop/app/`). The VIBE FM edition is a `.wasm` made

@@ -1682,7 +1682,7 @@ static void t_dice(void)
            notes, theirs, steps);
     ok(foreign == 0, "no note that is not in the loop", foreign, 0);
     ok(changed * 100 >= notes * 15 && changed * 100 <= notes * 75, "some notes change, not all", changed * 100 / notes, 40);
-    ok(theirs * 100 >= steps * 95, "two notes in a row: the player's (95 % or more)", theirs * 100 / (steps ? steps : 1), 100);
+    ok(theirs == steps, "two notes in a row: the player's, every time", theirs, steps);
     play_passes(len);                    /* the same dice again: the same music */
     collect(FL_LEAD, len);
     for (k = 0, n = 1; k < NPASS; k++)
@@ -1781,6 +1781,99 @@ static void t_dice(void)
         ok(back4 * 100 >= 2 * bars * 70, "the snare keeps two and four (70 % or more)", back4, 2 * bars);
         ok(moved > 0 && moved * 100 <= hits * 50, "some hits move, not most", moved, hits / 4);
     }
+}
+
+/* IMPROVISE plays the player's own steps: every two notes in a row are two the player played in a row, in a time round,
+ * from one into the next and back into the loop as played; over a progression, on a wide tune, and with a layer taken
+ * back too. (Until FM-1 2.6 and VIBE 2.10.2 one step in sixteen was not, at IMPROVISE 6, one in five at 10, and every
+ * other step into a new time round) */
+static uint32_t tune_r;
+static int tune_roll(int n) { tune_r ^= tune_r << 13; tune_r ^= tune_r >> 17; tune_r ^= tune_r << 5; return (int)(tune_r % (uint32_t)n); }
+static void put_tune(int part, int bars, int back)     /* a walk on the keys with leaps, on an uneven grid */
+{
+    static const int GAP[8] = {240, 480, 480, 480, 960, 720, 240, 480};
+    fl_track *T;
+    uint8_t none[1] = {60};
+    int n = 0, t = 0, note = 60 + tune_roll(12);
+    put_loop(part, none, 1, 480, bars);
+    T = &FL.tr[part];
+    while (t < bars * FL_BAR) {
+        int gap = GAP[tune_roll(8)], leap = tune_roll(7) ? 1 : 2;
+        note += (tune_roll(9) - 4) * leap;
+        note += note < 48 ? 12 : note > 76 ? -12 : 0;
+        T->ev[n] = T->ev[0];
+        T->ev[n].at = (uint16_t)t;
+        T->ev[n].len = (uint16_t)(gap / 2);
+        T->ev[n].note = (uint8_t)note;
+        if (back && n && !tune_roll(4)) {    /* (one of a second layer, which REC held took back) */
+            T->ev[n].take = 2;
+            T->ev[n].flags = FL_EV_HIDE;
+        }
+        t += gap;
+        n++;
+    }
+    T->n = (uint16_t)n;
+    if (back) {
+        T->takes = 1;
+        T->take = 2;
+        T->undo = 2;
+    }
+}
+static int tune_line(int part, int32_t to, uint8_t *note, int max)      /* the notes it played before tick `to` */
+{
+    int i, n = 0;
+    for (i = 0; i < nhd && n < max; i++)
+        if (hd[i].what == 0 && (hd[i].a >> 8) == part && hd[i].tick + 120 < to)
+            note[n++] = (uint8_t)(hd[i].a & 255);
+    return n;
+}
+static void t_dice_steps(void)
+{
+    static const int PART[2] = {FL_BASS, FL_LEAD};
+    static uint8_t own[2][64], line[64 * NPASS];
+    int tune, p, i, k, notes = 0, strange = 0, moved = 0, unlike = 0, held = 0;
+    for (tune = 1; tune <= 8; tune++) {
+        int bars = 2 + 2 * (tune & 1), m[2], hold2 = tune % 3 == 1;
+        int32_t len = bars * FL_BAR;
+        fresh();
+        tune_r = (uint32_t)tune * 2654435761u;
+        for (p = 0; p < 2; p++)
+            put_tune(PART[p], bars, tune > 4);
+        fl_eng_heard = hear_note;        /* the loop as played, once round */
+        nhd = 0;
+        tap(FL_B_PLAY);
+        run_to(len + 100);
+        tap(FL_B_PLAY);
+        for (p = 0; p < 2; p++) {
+            m[p] = tune_line(PART[p], len, own[p], 64);
+            FL.imp[PART[p]] = (uint8_t)(tune % 2 ? FL_IMP_MAX : 6);
+        }
+        FL.dice = (uint8_t)tune;
+        FL.hold = (uint8_t)hold2;
+        FL.ret = (uint8_t)(tune % 4);
+        play_passes(len);
+        for (p = 0; p < 2; p++) {
+            const uint8_t *o = own[p];
+            int n = tune_line(PART[p], NPASS * len, line, 64 * NPASS);
+            ok(m[p] > 4 && n == m[p] * NPASS, "a tune: every note at its place, sixteen times round", n, m[p] * NPASS);
+            for (i = 1; i < n; i++) {
+                for (k = 0; k < m[p] && !(o[k] == line[i - 1] && o[(k + 1) % m[p]] == line[i]); k++)
+                    ;
+                notes++;
+                strange += k == m[p];
+                moved += line[i] != o[i % m[p]];
+                if (hold2 && i / m[p] % 2) {     /* HOLD 2 TIMES ROUND: the second is the first again */
+                    held++;
+                    unlike += line[i] != line[i - m[p]];
+                }
+            }
+        }
+    }
+    printf("  IMPROVISE 6 and 10 on 8 tunes over chords, half with a layer taken back: %d of %d notes moved, %d steps not the player's\n",
+           moved, notes, strange);
+    ok(strange == 0, "every two notes in a row are two the player played in a row", strange, 0);
+    ok(moved * 100 >= notes * 20 && moved * 100 <= notes * 75, "and many a note is another one", moved * 100 / (notes ? notes : 1), 40);
+    ok(held > 0 && unlike == 0, "HOLD: the second time round is the first again", unlike, 0);
 }
 
 /* 1.8: the chords' and the lead's styles. The notes the engine is asked for, part CHORDS (or LEAD), from tick a to b */
@@ -3806,6 +3899,7 @@ int main(void)
     t_meter();
     t_monkey();
     t_dice();
+    t_dice_steps();
     t_wander();
     t_exp_harmony();
     t_exp_arps();

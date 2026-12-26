@@ -1,6 +1,6 @@
 # FMLOOP on one page
 
-A chip band in a loop pedal. Version 2.10.2 for the VIBE FM. The full manual: [README](README.md); the music in full
+A chip band in a loop pedal. Version 2.10.4 for the VIBE FM. The full manual: [README](README.md); the music in full
 (chords, styles, sections, every effect's values): [the FM-1 edition's manual](../README.md).
 
 ## The first minute

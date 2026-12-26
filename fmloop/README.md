@@ -41,7 +41,7 @@ arps as files on the computer. Built on fm1-base a62027d.
 Every earlier version in brief, and each version's full changes, are at the end of this manual:
 [Versions in brief](#versions-in-brief).
 
-**On the VIBE FM:** FMLOOP 2.10.2, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
+**On the VIBE FM:** FMLOOP 2.10.4, the same band with 2.5's sound, a TAPE that loops IN 1, INTENSITY (one control that
 builds the band up from the kick alone), the rear jacks (the bass on a modular from CV and GATE OUT, CLK IN leading the
 tempo) and a big picture that answers a click, with a button for a NEW BAND, is in [vibe/](vibe/README.md).
 
@@ -984,9 +984,10 @@ its loop exactly as you played it, note for note; that is how every song starts,
   you played the same ones, and goes on as you did after one of them, choosing one you played at the same place in
   the beat and, on the bass and the lead, one that belongs to the chord that sounds. It then goes on through your
   notes in your order until it chooses again. So it plays your own turns of phrase, joined in new ways: on the bench
-  (a lead loop of sixteen notes, IMPROVISE 6), every note it played was one of the loop's, and 191 of 192 pairs of
-  notes in a row were pairs you had played in a row. The knob sets how often it chooses (1: one note in a hundred,
-  5: a quarter, 10: every note) and how freely it joins your phrases.
+  (a lead loop of sixteen notes, IMPROVISE 6), every note it played was one of the loop's, and all 192 pairs of notes
+  in a row were pairs you had played in a row. That holds from one time round into the next as well: the part leaves
+  the loop only where it can come back to it, by steps of yours, before the loop starts over. The knob sets how often
+  it chooses (1: one note in a hundred, 5: a quarter, 10: every note) and how freely it joins your phrases.
 - **The drums** choose each hit on its own: a drum you put on that sixteenth of the bar. At 10, over 24 bars on the
   bench, the kick stayed on the one in every bar and the snare on two and four 46 times of 48; one hit in twenty
   moved.
@@ -1326,6 +1327,22 @@ click and the picture count long, short, short. Version 1.4 makes the lead sing 
 that arrives late, a quick slide into each note on by default, a tremolo past halfway on the vibrato knob (see "The
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
+
+## Since 2.6 (in the sources; no package yet)
+
+- **IMPROVISE plays the player's own steps, every one of them.** The manual says that every two notes in a row of a
+  part that improvises are two the player played in a row. That was not quite so: over a progression the bass and the
+  lead preferred a note of the chord to one the player had played next (on 96 made-up loops, 6 steps in a hundred at
+  IMPROVISE 6 and 20 at 10 were not the player's), a layer taken back was still listened to, and every other time a
+  loop started over, its first note came after one it had never followed. None is left now. The three reasons and what
+  mends them are in `app/fl_seq.c`: what fits worst weighs a quarter of what fits best (`imp_weigh`; the ear forgets
+  what came before when nothing after it fits a quarter as well), a note taken back is not there (`imp_next`,
+  `imp_prime`), and a part leaves the loop only where it is back on it, by the player's steps, before the time round is
+  over (`imp_home`). At 0 the loop is what it was, note for note; a song kept with IMPROVISE up improvises anew. The
+  drums choose as they did. The VIBE FM edition has it since 2.10.4.
+- **Checked**: `sh fmloop/build.sh check` passes; `test/seq_test.c` plays eight tunes over a progression, half with a
+  layer taken back, sixteen times round each: 5,392 steps, none that is not the player's (258 before). On an FM-1 it has
+  not run yet: a choice now walks the rest of the loop once more, so measure a dense loop at 10.
 
 ## Changes in 2.6 (four more drum kits)
 
