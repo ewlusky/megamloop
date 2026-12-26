@@ -2013,15 +2013,19 @@ static void fire(int part, fl_ev *e)
  * nothing to keep), and of those, one that was played at that place in the beat, and over BASS and LEAD, one that
  * belongs to the chord that sounds. The bass, the chords and the lead then go on from there, the player's notes in
  * the player's order, until the ear is asked again (as Pachet's Continuator does): so every two notes in a row are
- * two the player played in a row, and the rhythm is the loop's own. The drums ask for each hit on its own, a drum the
- * player put on that sixteenth. IMPROVISE sets how often the ear is asked (1 a note in a hundred, 5 a quarter of
- * them, 10 every one) and how freely it joins the player's phrases; at 0 it never is: the loop, note for note. Every choice is a roll of (ROLL, part, variation, note): the
+ * two the player played in a row, and the rhythm is the loop's own. That holds where the loop starts over too: a
+ * part only wanders off to a place from which it is back on the loop's own note before the time round is over
+ * (imp_home), so the first note of the next one follows the note it always followed. Notes taken back count as not
+ * there. The drums ask for each hit on its own, a drum the player put on that sixteenth. IMPROVISE sets how often the
+ * ear is asked (1 a note in a hundred, 5 a quarter of them, 10 every one) and how freely it joins the player's
+ * phrases; at 0 it never is: the loop, note for note. Every choice is a roll of (ROLL, part, variation, note): the
  * same song and dice play the same, every time. */
 static ear_hist imp_h[FL_NPART];        /* what each part has just sounded */
 static int32_t imp_pass[FL_NPART];      /* the time round that imp_v is for; -1: none yet */
 static uint8_t imp_v[FL_NPART];         /* its variation (folded into eight bits for the picture), 0 as played */
 static uint32_t imp_var_n[FL_NPART];
-static uint16_t imp_cur[FL_NPART];      /* the loop's note the part goes on from (not the drums) */
+static uint16_t imp_cur[FL_NPART];      /* the loop's note the part goes on to while it wanders (not the drums) */
+static int16_t imp_till[FL_NPART];      /* the loop's note at which it is back on the loop as played; -1: it is there */
 /* The ear reads the whole loop for each note it is asked about (a 512-note loop: a few microseconds on a computer,
  * perhaps a tenth of a millisecond on the FM-1). So that four dense loops at 10 can never take an audio block's time,
  * it is asked at most IMP_ASKS times in each eight steps of the clock (256 samples, the FM-1's block); a note past
@@ -2067,11 +2071,70 @@ static uint32_t imp_weigh(void *ctx, int place)
         return 0;
     if (q->part == FL_DRUMS)            /* a drum keeps to where the player put drums: the same sixteenth of the bar */
         return st == q->step ? 256u : 8u;
-    w = st % 4 == q->step % 4 ? 160u : 40u;          /* the same place in the beat */
-    if ((q->part == FL_BASS || q->part == FL_LEAD) && FL.chord_on &&
-        (FL.chord.pcs >> (map_key(e->note) % 12) & 1u))
+    if (q->part == FL_CHORDS)            /* the same place in the beat */
+        return st % 4 == q->step % 4 ? 160u : 40u;
+    w = st % 4 == q->step % 4 ? 160u : 64u;
+    if (FL.chord_on && (FL.chord.pcs >> (map_key(e->note) % 12) & 1u))
         w += 96u;                       /* in the chord that sounds */
+    /* (never under a quarter of the best, 256: where nothing the player played next fits that well, the ear forgets
+        what sounded before and takes any note that does, and the step is not the player's. It was 40 until FM-1 2.6
+        and VIBE 2.10.2: one step in sixteen at IMPROVISE 6, one in five at 10) */
     return w;
+}
+/* the loop's first note from place j on that is there (not taken back); after the loop's end comes its start */
+static int imp_there(const fl_track *T, int j)
+{
+    int k;
+    for (k = 0; k < T->n; k++, j++) {
+        if (j >= T->n)
+            j = 0;
+        if (!(T->ev[j].flags & FL_EV_HIDE))
+            break;
+    }
+    return j < T->n ? j : 0;
+}
+/* does place j come right after a note like the last one that sounded? (A note taken back between the two is not
+ * there; the ear itself still sees it, and may take what followed that one) */
+static int imp_next(const fl_track *T, const ear_hist *h, int j)
+{
+    int k;
+    for (k = 0; k < T->n; k++) {
+        j = j ? j - 1 : T->n - 1;
+        if (!(T->ev[j].flags & FL_EV_HIDE))
+            return T->ev[j].note == ear_heard(h, 0);
+    }
+    return 0;
+}
+/* A part that plays place j where the loop has note i, and goes on from there in the loop's order: the last note of
+ * this time round at which it plays what the loop has there itself, so that it can go over to the loop as played with
+ * a step the player played. -1: it would still be somewhere else when the loop starts over */
+static int imp_home(const fl_track *T, int i, int j)
+{
+    int home = -1;
+    for (; i < T->n; i++) {
+        if (T->ev[i].flags & FL_EV_HIDE)
+            continue;
+        j = imp_there(T, j);
+        if (T->ev[j].note == T->ev[i].note)
+            home = i;
+        j++;
+    }
+    return home;
+}
+/* what a line has in its ears that starts at note i of the loop: the notes before it, newest last (the loop's end
+ * comes before its start) */
+static void imp_prime(ear_hist *h, const fl_track *T, int i)
+{
+    uint8_t was[EAR_ORDER];
+    int k, n = 0;
+    for (k = 1; k < T->n && n < EAR_ORDER; k++) {
+        int j = i - k < 0 ? i - k + T->n : i - k;
+        if (!(T->ev[j].flags & FL_EV_HIDE))
+            was[n++] = T->ev[j].note;
+    }
+    ear_reset(h);
+    while (n)
+        ear_hear(h, was[--n]);
 }
 /* the note x (at its own place, its own length) becomes the loop's note y */
 static void imp_take(int part, fl_ev *x, const fl_ev *y)
@@ -2092,6 +2155,8 @@ static void fire_imp(int part, int i, int32_t pass)
     ear_corpus c;
     uint32_t v, amt;
     if (e->flags & (FL_EV_HIDE | FL_EV_SKIP)) {
+        if (e->flags & FL_EV_SKIP)       /* (the player's own hand has just played it: the part goes on from there) */
+            imp_till[part] = -1;
         fire(part, e);
         return;
     }
@@ -2109,20 +2174,17 @@ static void fire_imp(int part, int i, int32_t pass)
         imp_pass[part] = pass;
         imp_var_n[part] = v;
         imp_v[part] = (uint8_t)(v ? 1u + (v - 1u) % 255u : 0u);
-        ear_prime(&imp_h[part], &c, i);
-        imp_cur[part] = (uint16_t)i;
+        imp_prime(&imp_h[part], T, i);
+        imp_till[part] = -1;
     }
     v = imp_var_n[part];
     amt = FL.imp[part] > FL_IMP_MAX ? FL_IMP_MAX : FL.imp[part];
     x = *e;
-    if (v && part != FL_DRUMS) {         /* the note the part goes on to: the one after the last it took */
-        int j = imp_cur[part] % T->n, k;
-        for (k = 0; k < T->n && (T->ev[j].flags & FL_EV_HIDE); k++)
-            j = (j + 1) % T->n;
+    if (part != FL_DRUMS && imp_till[part] >= 0) {   /* away from the loop as played: the one after the last it took */
+        int j = imp_there(T, imp_cur[part]);
         imp_take(part, &x, &T->ev[j]);
         imp_cur[part] = (uint16_t)(j + 1);
-    } else
-        imp_cur[part] = (uint16_t)(i + 1);
+    }
     if (v && imp_asks && dice_hit(imp_lane(part) ^ 0x41534Bu, v, (uint32_t)i, amt * amt * 65536u / (FL_IMP_MAX * FL_IMP_MAX))) {
         imp_ctx q;
         ear_ask a;
@@ -2139,12 +2201,20 @@ static void fire_imp(int part, int i, int32_t pass)
         a.ctx = &q;
         imp_asks--;
         j = ear_pick(&c, &imp_h[part], &a);
-        if (j >= 0) {
-            imp_take(part, &x, &T->ev[j]);
-            if (part != FL_DRUMS)
+        if (part == FL_DRUMS) {
+            if (j >= 0)
+                imp_take(part, &x, &T->ev[j]);
+        } else if (j >= 0 && imp_next(T, &imp_h[part], j)) {
+            int home = imp_home(T, i, j);
+            if (home >= 0) {             /* (else it stays on its way: that one leads back) */
+                imp_take(part, &x, &T->ev[j]);
                 imp_cur[part] = (uint16_t)(j + 1);
+                imp_till[part] = (int16_t)home;
+            }
         }
     }
+    if (part != FL_DRUMS && imp_till[part] >= 0 && i >= imp_till[part])
+        imp_till[part] = -1;             /* the loop's own note: from the next on the loop as played, until it is asked */
     fire(part, &x);
     ear_hear(&imp_h[part], x.note);
 }

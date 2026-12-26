@@ -12,12 +12,14 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, played with the mouse): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, NEW BAND by a
 click and by a drag, a guitar into the TAPE (synthesised for the video), the effects, and a click on the lead's sound.
 
-**Status: version 2.10.2.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
+**Status: version 2.10.4.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
+**New in 2.10.4:** a part that improvises plays your own steps, every one of them: two notes in a row are always two you
+played in a row, also where the loop starts over and after a layer is taken back.
 **New in 2.10.2:** the quickest tap on a key or a pad is heard, also a laptop trackpad's; and STOP pressed again ends what
 still rings.
 **New in 2.10.1:** the TAPE stays on the band at every tempo, adds clean layers and takes the last one back (K3 held);
@@ -329,6 +331,16 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.10.4: IMPROVISE keeps its word.** The DICE page (K2 twice) lets a part play its own loop in another order, and
+its manual says that every two notes in a row are two you played in a row. That was not quite so. Over a progression the
+BASS and the LEAD preferred a note of the chord to one you had played next: on 96 made-up loops 6 steps in a hundred were
+none of yours at IMPROVISE 6, and 20 at 10. After a layer was taken back (REC held) it was more, for the part still
+listened to the notes that were gone. And half the times a loop started over, its first note came after one it had never
+followed. Now none of these is left, by the way it chooses: a part leaves the loop only where it can come back to it, by
+steps of yours, before the loop starts over. It still changes about half the notes at 6 and three in five at 10. At 0 (as
+every song starts) FMLOOP plays what 2.10.2 played, sample for sample; a song kept with IMPROVISE up improvises anew. (2.10.3
+was a release of the FM-1 edition; its VIBE was 2.10.2's.)
 
 **New in 2.10.2: the quickest tap is heard.** A tap on a laptop's trackpad lets a key go a millisecond or two after it was
 pressed. Both fell into one step of the sound: the BASS, the CHORDS and the LEAD said nothing, and an effect's pad did
