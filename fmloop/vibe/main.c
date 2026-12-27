@@ -1770,7 +1770,7 @@ void vibe_on_init(float sample_rate)
     vibe_clock_out(1);                   /* (silent while a DAW or a MIDI clock leads) */
     vf_mode(VF_ON_HOLD);                 /* DATA is the progression: ENTER held is FOCUS */
     vibe_extras_own(1);                  /* the encoders' pushes come here (knob_push), not as pads 1-4 */
-    vibe_stage(stage_fb, STW, STH, 0x0B1020u, 0);
+    vibe_stage(stage_fb, STW, STH, 0x0B1020u, VIBE_STAGE_REPLACES);   /* (the stage is its face: a host that can opens with it, the device one key away) */
     for (k = 0; k < 6; k++)
         vibe_label(VB_K1 + k, (const char *const[]){"KEEP", "SETUP", "TAPE", "STYLE", "FX", "SEQ"}[k]);
 }
