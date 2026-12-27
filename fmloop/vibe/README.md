@@ -12,12 +12,13 @@ Watch: [fmloop-in-60-seconds.mp4](fmloop-in-60-seconds.mp4) (58 s, sound and pic
 firmware, played with the mouse): PLAY, the lead on the keys, a loop, INTENSITY down to the kick and back, NEW BAND by a
 click and by a drag, a guitar into the TAPE (synthesised for the video), the effects, and a click on the lead's sound.
 
-**Status: version 2.10.4.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
+**Status: version 2.10.5.** This is FMLOOP 2.5 for the FM-1 (the folder above this one) on
 the VIBE FM SDK: the same player, sounds and picture, compiled from the same files, plus the TAPE, the pads, touch,
 the stage, INTENSITY, the rear jacks and VIBE FM Link. It passes the SDK's `vibe-check` and is in the VIBE FM
 Playground's list: [play it in your browser](https://play.thefirmwarehub.com/?fw=fmloop-vibe), in Chrome or Edge.
 There is no VIBE Box to try it on yet.
 
+**New in 2.10.5:** the web player opens it with the stage, the big picture, in place of the device.
 **New in 2.10.4:** a part that improvises plays your own steps, every one of them: two notes in a row are always two you
 played in a row, also where the loop starts over and after a layer is taken back.
 **New in 2.10.2:** the quickest tap on a key or a pad is heard, also a laptop trackpad's; and STOP pressed again ends what
@@ -331,6 +332,10 @@ What was checked for 2.0.0:
 ## Version history
 
 Newest first. The FM-1 edition's changes are at the end of [its manual](../README.md).
+
+**New in 2.10.5: it opens with the stage.** A host that can show the stage (the web player) starts with the big picture in
+place of the device; the device is one step away, under **View** in the top bar. Nothing else changed: over the same
+presses it gives 2.10.4's samples.
 
 **New in 2.10.4: IMPROVISE keeps its word.** The DICE page (K2 twice) lets a part play its own loop in another order, and
 its manual says that every two notes in a row are two you played in a row. That was not quite so. Over a progression the
