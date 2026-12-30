@@ -6,7 +6,15 @@ noodle over it.
 
 ![FMLOOP's screen at six moments](docs/screens.png)
 
-**Status: version 2.6: four more drum kits ("Changes in 2.6" at the end).** After the thirteen come 808 KIT (the
+**Status: version 2.6.1: IMPROVISE plays only steps you played ("Changes in 2.6.1" at the end).** A part that
+improvises on its loop (the DICE page) is meant to move only by steps the player played: every two notes in a row, two
+that the player played in a row. Until 2.6 that was not quite so: over a progression the bass and the lead now and then
+jumped to a note of the chord from a note it had never followed, a layer taken back was still listened to, and the
+first note of a time round could come after a note it had never followed. On 96 made-up loops 6 steps in a hundred
+were not the player's at IMPROVISE 6, and 20 at 10; none is now. At IMPROVISE 0 the loop is what it was, note for
+note, the drums choose as they did, and nothing else has changed. A song kept with IMPROVISE up improvises anew.
+
+**What 2.6 brought: four more drum kits ("Changes in 2.6").** After the thirteen come 808 KIT (the
 rhythm box of early hip hop and electro), LATIN KIT (surdo, timbale, congas, clave, guiro, agogo), QUEST KIT (an
 orchestra's percussion: timpani, field snare, triangle, anvil, tam-tam) and SID KIT (a home computer's one chip, with
 a laser, a jump and a power-up). Each has sixteen drums and four knobs of its own, and all seventeen kits are as loud
@@ -1221,6 +1229,9 @@ editions: their drums are the 8-bit samples the games play through the Mega Driv
 
 Newest first; the sections after this one list each version's changes in full.
 
+Version 2.6, the release before 2.6.1: four more drum kits ("Changes in 2.6"): 808 KIT, LATIN KIT, QUEST KIT and
+SID KIT, made by the chip voices with no samples, as loud as the thirteen before them, and four bands that bring them.
+
 Version 2.5.2, the release before 2.6: STOP is silence whatever is locked, and a song that comes back leaves no
 effect on ("Changes in 2.5.2"). Two faults that players who press anything at random found on the bench; the sound,
 the controls and the time it takes are 2.5.1's.
@@ -1328,7 +1339,7 @@ that arrives late, a quick slide into each note on by default, a tremolo past ha
 lead sings like a Mega Man lead" below). None of 1.1 to 1.4 has been on the hardware yet. The table
 under "Timing" says which numbers were measured on the hardware, on which version, and which are still the design's.
 
-## Since 2.6 (in the sources; no package yet)
+## Changes in 2.6.1 (IMPROVISE plays the player's own steps)
 
 - **IMPROVISE plays the player's own steps, every one of them.** The manual says that every two notes in a row of a
   part that improvises are two the player played in a row. That was not quite so: over a progression the bass and the
