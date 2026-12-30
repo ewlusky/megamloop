@@ -93,12 +93,14 @@ static volatile uint8_t fa_ms_radio, fa_ms_flip, fa_ms_strict;
 static uint8_t fa_ms_off;
 #if !(defined(PLAT_HOST) && !defined(FA_STANDIN))
 /* the patched fm1-base's (fmloop/patches, bt/ble/ble_time.h): what its Bluetooth clock made of the last message */
+#ifndef BLE_TIME_H                       /* (the FM-1's build has that header in this same unit already) */
 struct ble_time_seen {
     volatile uint32_t n;
     volatile int32_t d;
     volatile uint8_t cont;
     uint32_t quick, quick_cont, took, anew;
 };
+#endif
 #ifdef FA_STANDIN
 struct ble_time_seen ble_time_seen;      /* (the stand-in FM-1 has no fm1-base: the test writes them) */
 uint8_t ble_time_plain;
