@@ -5,6 +5,10 @@
 # LEADPASSES 1: 135, 90, 12 and 90 notes (as dense as hands could make a bar); 9 (as it comes): 450 in the lead,
 # near the 512 a loop holds. "Changes in 2.6.1" in ../README.md has the figures.
 #
+# LEADPASSES 9 with IMP 10 makes blocks run late, and that is what it is for. Run it in the emulator only. On an FM-1's
+# built-in speaker a late block is heard before MASTER is applied to it, at full level, so MASTER 0 does not make this
+# scenario silent (it was heard on 29 December 2026). LEADPASSES 1 ran on an FM-1 with no block late.
+#
 # It writes two scripts of the same gestures:
 #   OUT.emu.txt   "MS btn MASK", "MS keys MASK", "MS turn ROLE 1", "MS read", "MS say", "MS mark NAME": the lines the
 #                 remote panel of every fm1-base firmware takes over USB MIDI, for an emulator or a real FM-1
