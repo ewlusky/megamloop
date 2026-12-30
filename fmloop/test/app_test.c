@@ -1069,16 +1069,19 @@ int main(void)
     }
     printf("(SYNC, a measuring build) on a real FM-1 it makes no sound at all, whatever MASTER says\n");
     {
-        uint32_t m = st_master;
+        uint32_t m = st_master, blocks;
         double on, off;
         st_master = 4096u;
         st_keys = 1u << 3;                              /* a chord held, MASTER full */
         on = loudest(400);
         fa_mute = 1;                                    /* (what the FM-1's own build is, always) */
         run(50);
+        blocks = fa_bn.n;
         off = loudest(400);
         ok(on > -40.0 && off < -199.0, "a held chord at full MASTER: heard on a computer, not one sample on the FM-1",
            (long)off, -200);
+        ok(fa_bn.n >= blocks + 60u, "and its blocks are made and timed all the same (where nothing plays them)",
+           (long)(fa_bn.n - blocks), 68);
         if (on <= -40.0)
             printf("  (the chord was at %.1f dB)\n", on);
         fa_mute = 0;

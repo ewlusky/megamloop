@@ -284,13 +284,33 @@ void app_tick(void)                      /* timer interrupt, every millisecond *
 /* ----------------------------------------------------------------- the sound --- */
 #if FA_SY_MEASURE                        /* a measuring build on a real FM-1 makes NO sound, whatever MASTER says or
                                           * the knob is at: its runs are silent ones, and that is not left to a
-                                          * volume set from the computer. The block is made and timed as ever, then
-                                          * emptied (the speaker, the headphones and the USB recording all get it) */
+                                          * volume set from the computer. MASTER 0 is not enough: for the speaker the
+                                          * block is made at full level in the very half the chip plays next and
+                                          * MASTER comes after, so a block that is late is heard unfinished, at full
+                                          * level (FMLOOP 2.6.1's run, 29 Dec). So here the half the chip plays
+                                          * next gets nothing but zeros, first of all, and the block is made and
+                                          * timed as ever in a buffer nothing plays (app_render below) */
 #ifdef PLAT_HOST
 static uint8_t fa_mute;                  /* (on a computer the tests hear the sound; one of them sets this) */
 #else
 #define fa_mute 1
 #endif
+static void app_render_(int32_t *lr, uint32_t n, uint32_t master_q12);
+void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
+{
+    static int32_t aside[2u * FL_SPK_MAXN];
+    uint32_t i;
+    if (!fa_mute) {
+        app_render_(lr, n, master_q12);
+        return;
+    }
+    for (i = 0; i < 2u * n; i++)
+        lr[i] = 0;
+    if (n <= FL_SPK_MAXN)                /* (the FM-1's block: 256 frames) */
+        app_render_(aside, n, master_q12);
+}
+#define app_render app_render_
+static
 #endif
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
@@ -356,14 +376,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         fa_bn.n = fa_bn.sum32 = 0;
     fa_bn.sum32 += d >> 5;
     fa_bn.n++;
-#if FA_SY_MEASURE
-    if (fa_mute) {
-        uint32_t i;
-        for (i = 0; i < 2u * n; i++)
-            lr[i] = 0;
-    }
-#endif
 }
+#if FA_SY_MEASURE
+#undef app_render
+#endif
 
 /* the second core (fl_eng_cores): each chunk of the render hands it the chords' voices and the room */
 static int fa_kick(void (*fn)(uint32_t)) { return plat_cpu2_on() && plat_cpu2_run(fn, 0u); }
