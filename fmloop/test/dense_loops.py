@@ -17,7 +17,8 @@ import sys
 out, imp = sys.argv[1], int(sys.argv[2])
 lead_passes = int(sys.argv[3]) if len(sys.argv) > 3 else 9
 B = dict(FX=1, SEL=2, ENV=4, LFO=8, EDIT=16, GLO=32, HOME=64, SAVE=128, ARP=256, SEQ=512, PLAY=1024, REC=2048)
-W = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26]      # the sixteen white keys
+W = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24, 26]      # sixteen keys (on the FM-1 5 and 17 are black:
+                                        # a held drum rolls, a chord takes a change; the others are white keys)
 ev = []                                 # (ms, kind, a, b)
 def tap(t, name): ev.append((t, "tap", name, 0))
 def keys(t, ks): ev.append((t, "keys", tuple(sorted(set(ks))), 0))
