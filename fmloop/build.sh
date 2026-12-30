@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIN=a62027dd80f663e1bec8e22662c8343872d76cb8
 BSP_PIN=135fe4ba3ae1c7988a0c95e41eda4cf22d556844
-VERSION="${FMLOOP_FM1_VERSION:-2.6.90}"
+VERSION="${FMLOOP_FM1_VERSION:-2.6.94}"
 B="${FM1_BASE_DIR:-$HERE/work/fm1-base}"
 MODE="${1:-package}"
 
@@ -34,6 +34,11 @@ fetch_pin() {    # DIR URL COMMIT: that commit alone, checked
 prepare() {
     fetch_pin "$B" https://github.com/charlesvestal/fm1-base "$PIN"
     fetch_pin "$B/bsp" https://github.com/hugelton/felucca-bsp "$BSP_PIN"
+    for p in "$HERE"/patches/fm1-base-*.patch; do    # ours over the pin, once (each one's reason is at its top)
+        [ -f "$p" ] || continue
+        git -C "$B" apply --reverse --check "$p" 2>/dev/null || git -C "$B" apply "$p" ||
+            { echo "fmloop/build.sh: $p does not apply to fm1-base $PIN" >&2; exit 1; }
+    done
     echo "fmloop/build.sh: fm1-base $PIN with felucca-bsp $BSP_PIN in $B"
 }
 
@@ -129,6 +134,10 @@ prepare)
     prepare ;;
 host)
     prepare
+    echo "== fm1-base's Bluetooth clock test, with our patch (fmloop/patches)"
+    mkdir -p "$HERE/out"
+    ${CC:-cc} -Wextra -o "$HERE/out/ble_time_test" "$B/tests/bt/ble_time_test.c" && "$HERE/out/ble_time_test" ||
+        { echo "fmloop/build.sh: fm1-base's Bluetooth clock test failed with fmloop/patches" >&2; exit 1; }
     (cd "$HERE" && "$(py)" "$B/tools/build.py" app --host)
     OUT="$HERE/out/host"
     rm -rf "$OUT"
