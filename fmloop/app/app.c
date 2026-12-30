@@ -282,6 +282,16 @@ void app_tick(void)                      /* timer interrupt, every millisecond *
 }
 
 /* ----------------------------------------------------------------- the sound --- */
+#if FA_SY_MEASURE                        /* a measuring build on a real FM-1 makes NO sound, whatever MASTER says or
+                                          * the knob is at: its runs are silent ones, and that is not left to a
+                                          * volume set from the computer. The block is made and timed as ever, then
+                                          * emptied (the speaker, the headphones and the USB recording all get it) */
+#ifdef PLAT_HOST
+static uint8_t fa_mute;                  /* (on a computer the tests hear the sound; one of them sets this) */
+#else
+#define fa_mute 1
+#endif
+#endif
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t pkt, now = plat_ms(), t0 = plat_ticks24(), d;
@@ -346,6 +356,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         fa_bn.n = fa_bn.sum32 = 0;
     fa_bn.sum32 += d >> 5;
     fa_bn.n++;
+#if FA_SY_MEASURE
+    if (fa_mute) {
+        uint32_t i;
+        for (i = 0; i < 2u * n; i++)
+            lr[i] = 0;
+    }
+#endif
 }
 
 /* the second core (fl_eng_cores): each chunk of the render hands it the chords' voices and the room */

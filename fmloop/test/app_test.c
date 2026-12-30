@@ -1067,6 +1067,25 @@ int main(void)
         ok(fa_ms_flip == 0 && fa_ms_radio == 0 && fa_link_to == 0, "the lower ID again", fa_ms_flip, 0);
         fa_bl_idle = fa_bl_alone = fa_bl_t = st_ms;
     }
+    printf("(SYNC, a measuring build) on a real FM-1 it makes no sound at all, whatever MASTER says\n");
+    {
+        uint32_t m = st_master;
+        double on, off;
+        st_master = 4096u;
+        st_keys = 1u << 3;                              /* a chord held, MASTER full */
+        on = loudest(400);
+        fa_mute = 1;                                    /* (what the FM-1's own build is, always) */
+        run(50);
+        off = loudest(400);
+        ok(on > -40.0 && off < -199.0, "a held chord at full MASTER: heard on a computer, not one sample on the FM-1",
+           (long)off, -200);
+        if (on <= -40.0)
+            printf("  (the chord was at %.1f dB)\n", on);
+        fa_mute = 0;
+        st_keys = 0;
+        st_master = m;
+        run(1500);
+    }
 #endif
 
     printf("(SYNC) a START that came 30 ms late: the clock this FM-1 sends on loses no tick\n");
