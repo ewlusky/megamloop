@@ -46,18 +46,21 @@
 #endif
 /* A tick that came over Bluetooth carries the moment the other FM-1 handed it to its Bluetooth stack, put on this
  * FM-1's clock by the least delay any message had lately (fm1-base ble_in_time). So the stamps are even, but each is
- * late by that least delay, which is never nothing: a message waits for the connection event after the one it was
- * queued in (fm1-base hands MIDI to the link once an event; two FM-1s meet every 11.25 ms). Measured 14 Dec 2026 on two
- * FM-1s, each one's clock read over USB by the computer: the follower 11.98 ms behind when the unit that had connected
- * followed and 3.34 ms when the other did. Their sum, 15.3 ms, is the two directions together whatever the two USB
- * ports add; how it splits between them is not known until a run in which the two swap which one connects (a
- * measuring build, below: no cable has to be swapped), so each gets half for now.
- * Taken off a Bluetooth clock's stamps, in microseconds: */
+ * late by that least delay, which is never nothing (fm1-base hands MIDI to the link once a connection event, and two
+ * FM-1s meet every 11.25 ms): a message is packed at the end of the event it was queued in and loaded for the radio
+ * in the next one. The FM-1 that was connected to answers in that same event, so its clock comes one interval late;
+ * the one that connected has sent already and sends it in the event after, two intervals late. Measured 23 Dec 2026
+ * on two FM-1s whose clocks a computer read over USB, the two swapping which one connects (so that what the two USB
+ * ports add falls out; they differ by 0.1 ms): 12.25 ms when the follower had connected (120 and 100 BPM agree
+ * within 0.8 ms) and 23.2 ms when it was connected to. The second is the level the follower rests at: now and then a
+ * message there leaves one interval early (its connection event went on), which fm1-base's clock took for the least
+ * delay each time, and the follower's place wandered by 11 ms for most of a minute; fmloop/patches has the change to
+ * fm1-base that keeps it out. Taken off a Bluetooth clock's stamps, in microseconds: */
 #ifndef FA_SY_LAG_DEV_US
-#define FA_SY_LAG_DEV_US 7660u           /* the clock of the FM-1 this one connected to (TO_BLE_DEV) */
+#define FA_SY_LAG_DEV_US 12250u          /* the clock of the FM-1 this one connected to (TO_BLE_DEV) */
 #endif
 #ifndef FA_SY_LAG_HOST_US
-#define FA_SY_LAG_HOST_US 7660u          /* the clock of the one that connected to this FM-1 (TO_BLE_HOST) */
+#define FA_SY_LAG_HOST_US 23150u         /* the clock of the one that connected to this FM-1 (TO_BLE_HOST) */
 #endif
 /* FA_SY_MEASURE 1 (a measuring build only, never a release): the computer that reads the FM-1's clock can ask two
  * things of it, by controller 119 on channel 16 (BF 77 nn: no MIDI controller of that number is defined, and FMLOOP
@@ -67,26 +70,81 @@
  *   BF 77 02  it looks while the song plays too, and as often after two minutes (as the first SYNC build did)
  *   BF 77 03  Bluetooth off (a link ends)
  *   BF 77 10  the lower ID connects out (as released)        BF 77 11  the HIGHER ID connects out
+ *   BF 77 20  fm1-base's Bluetooth clock as patched           BF 77 21  it does not look at "later in its event"
+ *   BF 77 22  it follows every quicker message at once        BF 77 23  both: the clock as fm1-base has it
  * The first four tell what the radio costs a block of sound, and which of its jobs costs it (22 Dec 2026, one FM-1:
  * none of them anything that can be measured, 3,069 to 3,092 us a playing block in all four). The last swaps the two
  * directions of the link between the same two FM-1s on the same two USB ports, which tells each direction's delay
  * apart from what the two USB ports add when a computer reads both units' clocks (no cable has to be swapped; off and
  * on again ends the link so that the other one makes the next). Once either of the two was asked, only the one named
- * connects out (no "any after 10 s alone"), so the direction is the one asked for. The readout's last line says what
- * was asked. */
+ * connects out (no "any after 10 s alone"), so the direction is the one asked for. The readout's sixth line says what
+ * was asked. The third pair compares the patched clock with the one before on the same link. After the six lines the
+ * readout tells what fm1-base's clock made of the messages that came over Bluetooth (the patch counts them): "sync bt n
+ * .. quick .. cont .. took .. anew .. plain .." (messages; those more than 1.5 ms quicker than the offset, an event's
+ * first packets and later ones; the times the offset went down that far at once; the times it was taken anew; what
+ * was asked), then since the last readout each message's delay against the offset, counted in half milliseconds
+ * ("sync b-22 1 b0 480 b1 97": one message 11 ms quicker, 480 within half a millisecond over it), and the last eight
+ * quick ones ("sync q 5120 -1105 1": 5,120 ms after the last readout, 11.05 ms quicker, later in its event). */
 #ifndef FA_SY_MEASURE
 #define FA_SY_MEASURE 1
 #endif
 #if FA_SY_MEASURE
 static volatile uint8_t fa_ms_radio, fa_ms_flip, fa_ms_strict;
 static uint8_t fa_ms_off;
+#if !(defined(PLAT_HOST) && !defined(FA_STANDIN))
+/* the patched fm1-base's (fmloop/patches, bt/ble/ble_time.h): what its Bluetooth clock made of the last message */
+struct ble_time_seen {
+    volatile uint32_t n;
+    volatile int32_t d;
+    volatile uint8_t cont;
+    uint32_t quick, quick_cont, took, anew;
+};
+#ifdef FA_STANDIN
+struct ble_time_seen ble_time_seen;      /* (the stand-in FM-1 has no fm1-base: the test writes them) */
+uint8_t ble_time_plain;
+#else
+extern struct ble_time_seen ble_time_seen;
+extern uint8_t ble_time_plain;
+#endif
+#define FA_SY_BT 1
+#define FA_BT_BINS 80                    /* half milliseconds: from 13 ms quicker than the offset to 27 ms over it */
+static uint16_t fa_bt_h[FA_BT_BINS + 2]; /* (the first and the last: beyond those) */
+static struct { uint32_t ms; int16_t d; uint8_t cont; } fa_bt_q[8];   /* the last quick ones: when, by how much (10 us) */
+static uint32_t fa_bt_n, fa_bt_qn, fa_bt_ms;
+static void fa_bt_poll(void)             /* the 1 kHz tick, above the Bluetooth stack's interrupts: n is written last */
+{
+    uint32_t n = ble_time_seen.n;
+    int32_t us = ble_time_seen.d / 24;
+    uint8_t c = ble_time_seen.cont;
+    int b;
+    fa_bt_ms++;
+    if (n == fa_bt_n)
+        return;
+    fa_bt_n = n;
+    b = us < -13000 ? 0 : us >= 27000 ? FA_BT_BINS + 1 : 1 + (us + 13000) / 500;
+    if (fa_bt_h[b] < 65535u)
+        fa_bt_h[b]++;
+    if (us < -1500) {
+        fa_bt_q[fa_bt_qn & 7u].ms = fa_bt_ms;
+        fa_bt_q[fa_bt_qn & 7u].d = (int16_t)(us < -320000 ? -32000 : us / 10);
+        fa_bt_q[fa_bt_qn & 7u].cont = c;
+        fa_bt_qn++;
+    }
+}
+#endif
 #define FA_SY_RADIO() fa_ms_radio
 #define FA_SY_OUT(id, me) (fa_ms_flip ? (id) < (me) : (id) > (me))
 #else
 #define FA_SY_RADIO() 0u
 #define FA_SY_OUT(id, me) ((id) > (me))  /* the lower ID connects to the higher */
 #endif
-#define FA_SY_TOP_MS 50.0f               /* a START this close to the bar's top: the song plays from its top */
+#ifndef FA_SY_BT
+#define FA_SY_BT 0
+#endif
+#define FA_SY_TOP_MS 80.0f               /* a START this close to the bar's top: the song plays from its top (a
+                                            START over Bluetooth came 25 to 54 ms after the leader's, 23 Dec 2026; a
+                                            block more until it is heard). Under a sixteenth at any tempo: one step's
+                                            notes at once, never two */
 #define FA_SY_SETTLE 22059u              /* frames after a START before the song's place is measured (half a second:
                                             the clock's first ticks still set its line) */
 #define FA_SY_LOOK_MS 2000u              /* a look for the other FM-1 (a scan: it is not seen meanwhile) */
@@ -157,6 +215,10 @@ static int fa_sy_in(uint32_t pkt)
             fa_ms_flip = (uint8_t)(a & 1u);
             fa_ms_strict = 1;
         }
+#if FA_SY_BT
+        else if ((a & 0x7Cu) == 0x20u)
+            ble_time_plain = (uint8_t)(a & 3u);
+#endif
         return 1;
     }
 #endif
@@ -224,9 +286,12 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
             fa_fol = 1;
             fa_fol_top = 1;
             fa_sy.follows++;
-        } else if (FL.run && !fa_sy_was_run) {      /* PLAY pressed while it plays: joins it */
+        } else if (FL.run && !fa_sy_was_run) {      /* PLAY pressed while it plays: joins it, at its place at once
+                                                     * (under a sixteenth off, the song closed the gap over a
+                                                     * second instead: 143 ms at first, two FM-1s, 23 Dec 2026) */
             fa_fol = 1;
             fa_sy.joins++;
+            fl_seq_follow_join();
         }
         fa_fol_want = 0;
     }
@@ -249,6 +314,8 @@ static void fa_sy_block(uint32_t t0, uint32_t n)
                  * chord. Within FA_SY_TOP_MS of the top, what stands between the top and that place is played now,
                  * at once, and the song goes on from the leader's place (fl_seq_follow_top) */
                 int32_t top = (int32_t)(bpm * (FA_SY_TOP_MS * (float)FL_PPQ / 60000.0f));
+                if (top > FL_PPQ / 4 - 1)
+                    top = FL_PPQ / 4 - 1;
                 fa_fol_top = 0;
                 if (pos <= top) {
                     fa_sy.tops++;
@@ -333,6 +400,9 @@ static void fa_sy_chunk(uint32_t off)
 static void fa_sy_tick(void)
 {
     uint32_t now = FA_SY_NOW24(), to = fa_link_to;
+#if FA_SY_BT
+    fa_bt_poll();
+#endif
     while (fa_lq_r != fa_lq_w) {
         uint32_t r = fa_lq_r;
         FA_PUBLISH();
@@ -530,6 +600,41 @@ static void fa_sy_log(void (*line)(const char *t))
 #if FA_SY_MEASURE
     fa_sy_add(line, "radio", fa_ms_radio, 0);
     fa_sy_add(line, "flip", fa_ms_flip, 0);
+#endif
+#if FA_SY_BT
+    {
+        uint32_t i, k;
+        fa_sy_nl(line);                  /* "sync bt n 5210 quick 3 cont 2 took 0" / "sync anew 1 plain 0" */
+        fa_sy_add(line, "bt n", (long)(ble_time_seen.n % 1000000u), 0);
+        fa_sy_add(line, "quick", fa_sy_cap(ble_time_seen.quick, 9999u), 0);
+        fa_sy_add(line, "cont", fa_sy_cap(ble_time_seen.quick_cont, 9999u), 0);
+        fa_sy_add(line, "took", fa_sy_cap(ble_time_seen.took, 999u), 0);
+        fa_sy_add(line, "anew", fa_sy_cap(ble_time_seen.anew, 999u), 0);
+        fa_sy_add(line, "plain", ble_time_plain, 0);
+        fa_sy_nl(line);                  /* "sync b-22 1 b0 480 b1 97 ..." */
+        for (i = 0; i < FA_BT_BINS + 2u; i++)
+            if (fa_bt_h[i]) {
+                char key[8], *d = key;
+                int v = (int)i - 27, a = v < 0 ? -v : v;   /* (bin 27: the offset to half a millisecond over it) */
+                *d++ = 'b';
+                if (v < 0)
+                    *d++ = '-';
+                if (a >= 10)
+                    *d++ = (char)('0' + a / 10);
+                *d++ = (char)('0' + a % 10);
+                *d = 0;
+                fa_sy_add(line, key, fa_bt_h[i], 0);
+                fa_bt_h[i] = 0;
+            }
+        for (k = fa_bt_qn > 8u ? fa_bt_qn - 8u : 0u; k < fa_bt_qn; k++) {
+            fa_sy_nl(line);              /* "sync q 5120 -1105 1" */
+            fa_sy_add(line, "q", (long)(fa_bt_q[k & 7u].ms % 10000000u), 0);
+            fa_sy_add(line, "", fa_bt_q[k & 7u].d, 0);
+            fa_sy_add(line, "", fa_bt_q[k & 7u].cont, 0);
+        }
+        fa_bt_qn = 0;
+        fa_bt_ms = 0;
+    }
 #endif
     line(fa_sy_t);
     fa_sy.err_max = fa_sy.err_sum = 0.0f;

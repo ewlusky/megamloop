@@ -1,0 +1,355 @@
+fm1-base (github.com/charlesvestal/fm1-base, at the pin in fmloop/build.sh): the Bluetooth MIDI clock's times.
+fmloop/build.sh prepare applies this over the pinned checkout. The files it changes are fm1-base's, under their own
+licence (SPDX: GPL-3.0-only OR MPL-2.0; (C) Henri David, Optimist; Charles Vestal), and so is this patch.
+
+Why (two FM-1s, 23 Dec 2026): ble_in_time followed any message that came through quicker than the least delay seen,
+at once, and then took up to 46 s to come back. On the FM-1 that was connected TO (the central sends to it), a
+message now and then leaves one connection interval (11.25 ms) early, so the follower's clock wandered by up to
+11 ms. Now: the first three messages after a start set the offset by the most delayed of them; a quicker message
+is followed at once only within 1.5 ms; a larger step down needs three quicker messages within 48; a message that
+was not its connection event's first packet (cont, from the driver) never moves the offset. ble_time_seen counts
+what came (a measuring build reads it); ble_time_plain brings the old behaviour back for a comparison.
+Proven on a simulated link only (tests/bt/ble_time_test.c, 15 checks); NOT yet on two real FM-1s.
+
+diff --git a/bt/ble/ble_hw_wl82.c b/bt/ble/ble_hw_wl82.c
+index b51d3cd..af2ed9c 100644
+--- a/bt/ble/ble_hw_wl82.c
++++ b/bt/ble/ble_hw_wl82.c
+@@ -929,6 +929,11 @@ static void hw_rx_adv_late(void)
+     }
+ }
+ 
++/* receptions in this connection event so far (the event service starts the count again): a packet after the event's
++ * first came in an event that went on, and what it carries may have left an interval early (ble_time.c) */
++static uint8_t hw_rx_in_evt;
++uint8_t ble_hw_rx_later;                                   /* the packet being handed up is not its event's first */
++
+ /* new packets in the RX buffers, in the engine's order (HW §8 IRQ 29 steps 2-4) */
+ static void hw_rx_service(void)
+ {
+@@ -941,6 +946,9 @@ static void hw_rx_service(void)
+     while (drv.state == HW_CONN && (CB->rxbufcntl[drv.rx_next] & 1u)) {
+         uint32_t b = drv.rx_next;
+         uint16_t dh, st;
++        ble_hw_rx_later = hw_rx_in_evt != 0;
++        if (hw_rx_in_evt < 255u)
++            hw_rx_in_evt++;
+         RING_PUBLISH();
+         dh = CB->rxdhdr[b];
+         st = CB->rxstat[b];
+@@ -1071,6 +1079,7 @@ static void hw_event_service(void)
+         ble_diag_ev(BDE_FIRST_EVT, counter);
+     }
+     drv.last_evt = counter;
++    hw_rx_in_evt = 0;
+     ble_hw_stat.events++;
+     BLE_DG(ble_dg.conn_events++);
+     BLE_DG(ble_dg.last_evt = counter);
+diff --git a/bt/ble/ble_time.c b/bt/ble/ble_time.c
+index 4d2821b..9d26ac9 100644
+--- a/bt/ble/ble_time.c
++++ b/bt/ble/ble_time.c
+@@ -9,7 +9,21 @@
+  * (2026-10-25, on an FM-1 following a Mac: one message 40 ms late did, and at 30 ms events that moved the clock every
+  * few ticks). A time more than BLE_TIME_FAR_MS from the arrival (one odd ts or last_ts: issue 54, one F8 1.3 s old) is
+  * no use to a clock: that message gets its arrival and leaves the state as it was; it counts as late, so a sender
+- * whose clock really jumped is followed after BLE_TIME_LATE_N of them. From Optimist's io/midi/midi_ble.c. */
++ * whose clock really jumped is followed after BLE_TIME_LATE_N of them. From Optimist's io/midi/midi_ble.c.
++ *
++ * A quicker message is not always the link's least delay (2026-12-23, two FM-1s 11.25 ms apart, the one that had
++ * connected sending its clock): a connection event that goes on after its first packet pair (either side had more
++ * queued) takes a message loaded in it one interval early, a few times in two minutes and oftener while both sides
++ * send. The offset followed each at once, as far as an interval down, and needed 46 s to be back: the follower's place
++ * wandered by 11 ms. So:
++ *   - a message the caller marks as coming later in its connection event than the event's first packet (cont) is
++ *     timed and leaves the offset alone;
++ *   - a message more than BLE_TIME_STEP_US quicker than the offset waits: the offset goes down only with the third
++ *     such in BLE_TIME_QUICK_N messages, to the least quick of the three (a link whose delay really fell has all its
++ *     messages quicker: three in a row). A little quicker is followed at once, as before;
++ *   - the offset taken anew (the first message, a gap, a beat of late ones) is the most delayed of the first three
++ *     messages, the other two waiting as quicker ones: one early message at the start does not set it.
++ * A quicker message's time is its sender's like the others': after its arrival, by as much as it was quick. */
+ #include "ble_time.h"
+ 
+ #define BLE_TIME_LATE_MS 100u
+@@ -18,25 +32,107 @@
+ #define BLE_TIME_FAR_MS 500u                      /* a time this far from the arrival: an odd stamp, the arrival taken */
+ #endif
+ #define BLE_TIME_STILL_MS 20u                     /* the same stamp again this much later: a sender whose times do not move */
++#ifndef BLE_TIME_STEP_US
++#define BLE_TIME_STEP_US 1500u                    /* quicker than the offset by more: not followed at once */
++#endif
++#define BLE_TIME_AHEAD_MS 32u                     /* a time this long after its arrival: no event that went on explains
++                                                   * it (connection intervals: 7.5 .. 30 ms), the offset from this one */
++
++struct ble_time_seen ble_time_seen;
++uint8_t ble_time_plain;
++
++static void bt_quick_add(struct ble_in_clock *c, uint32_t t)   /* one more waiting (room for it: the caller's) */
++{
++    if (c->qn[0] && (int32_t)(t - c->q[0]) >= 0) {
++        c->q[1] = t;
++        c->qn[1] = (uint8_t)BLE_TIME_QUICK_N;
++        return;
++    }
++    c->q[1] = c->q[0];
++    c->qn[1] = c->qn[0];
++    c->q[0] = t;
++    c->qn[0] = (uint8_t)BLE_TIME_QUICK_N;
++}
++
++static void bt_anew(struct ble_in_clock *c, uint32_t arr)
++{
++    c->s = 0;
++    c->o = arr;
++    c->ok = 1;
++    c->boot = 1;
++    c->qn[0] = c->qn[1] = 0;
++    ble_time_seen.anew++;
++}
+ 
+ BLE_API uint32_t ble_in_time(struct ble_in_clock *c, uint32_t now, uint32_t tick_ms, uint16_t ts, uint16_t last_ts)
+ {
+     struct ble_in_clock was = *c;                 /* (kept for an odd stamp) */
+-    uint32_t arr, t, rise;
++    uint32_t arr, t, rise, k, step = BLE_TIME_STEP_US * (tick_ms / 1000u);
+     uint32_t back = (uint32_t)(uint16_t)(last_ts - ts) & 0x1FFFu;   /* ms older than the packet's newest */
++    uint8_t cont = c->cont && !(ble_time_plain & 1u), anew = 0;
++    int32_t d;
+     arr = now - back * tick_ms;                   /* (its arrival, less that) */
+     if (c->ok && now - c->at < 4000u * tick_ms && (ts != c->ts || now - c->at < BLE_TIME_STILL_MS * tick_ms))
+         c->s += (uint32_t)(uint16_t)(ts - c->ts) & 0x1FFFu;
+     else
+-        c->s = 0, c->o = arr, c->ok = 1;
+-    rise = (now - c->at) >> 12;
++        bt_anew(c, arr), anew = 1;
++    rise = anew ? 0u : (now - c->at) >> 12;
+     c->ts = ts;
+     c->at = now;
+     t = arr - c->s * tick_ms;                     /* the offset this message gives */
+-    if ((int32_t)(t - (c->o + rise)) < 0)
+-        c->o = t;                                 /* less delayed: the offset */
+-    else
+-        c->o += rise;
++    c->o += rise;
++    for (k = 0; k < 2u; k++)                      /* the waiting ones rise with it; one whose wait is over, or that the
++                                                   * offset has come down to, goes */
++        if (c->qn[k]) {
++            c->q[k] += rise;
++            if (!--c->qn[k] || (int32_t)(c->q[k] - c->o) >= 0)
++                c->qn[k] = 0;
++        }
++    if (!c->qn[0] && c->qn[1]) {
++        c->q[0] = c->q[1];
++        c->qn[0] = c->qn[1];
++        c->qn[1] = 0;
++    }
++    d = (int32_t)(t - c->o);                      /* under 0: less delayed than the offset */
++    if (d < -(int32_t)step) {
++        if (c->cont)
++            ble_time_seen.quick_cont++;
++        else
++            ble_time_seen.quick++;
++    }
++    ble_time_seen.d = d;
++    ble_time_seen.cont = c->cont;
++    ble_time_seen.n++;
++    if (anew)
++        ;
++    else if (ble_time_plain & 2u) {
++        if (d < 0)
++            c->o = t;                             /* (as before: less delayed, the offset) */
++    } else if (cont)
++        ;                                         /* its event went on: quicker than the link's least delay can be */
++    else if (c->boot < 3u) {                      /* the offset anew: the most delayed of the first three */
++        c->boot++;
++        if (d > 0) {
++            bt_quick_add(c, c->o);
++            c->o = t;
++        } else if (d < 0)
++            bt_quick_add(c, t);
++    } else if (d < 0) {
++        if (d >= -(int32_t)step)
++            c->o = t;                             /* a little less delayed: the offset */
++        else if (!c->qn[1])
++            bt_quick_add(c, t);                   /* the first or the second such: it waits */
++        else {                                    /* the third lately: the least quick of the three */
++            ble_time_seen.took++;
++            if ((int32_t)(t - c->q[1]) >= 0)
++                c->o = t;
++            else {
++                c->o = c->q[1];
++                c->qn[1] = 0;
++                bt_quick_add(c, t);
++            }
++        }
++    }
+     t = c->o + c->s * tick_ms;
+     if ((uint32_t)((int32_t)(now - t) < 0 ? t - now : now - t) > BLE_TIME_FAR_MS * tick_ms &&
+         was.late + 1u < BLE_TIME_LATE_N) {
+@@ -45,9 +141,8 @@ BLE_API uint32_t ble_in_time(struct ble_in_clock *c, uint32_t now, uint32_t tick
+         return now;
+     }
+     c->late = (int32_t)(now - t) > (int32_t)(BLE_TIME_LATE_MS * tick_ms) ? (uint8_t)(c->late + 1u) : 0u;
+-    if (c->late >= BLE_TIME_LATE_N || (int32_t)(t - now) > 0) {
+-        c->s = 0;                                 /* late a beat long, or ahead of now: from this one */
+-        c->o = arr;
++    if (c->late >= BLE_TIME_LATE_N || (int32_t)(t - now) > (int32_t)(BLE_TIME_AHEAD_MS * tick_ms)) {
++        bt_anew(c, arr);                          /* late a beat long, or far ahead of now: from this one */
+         c->late = 0;
+         t = arr;
+     }
+diff --git a/bt/ble/ble_time.h b/bt/ble/ble_time.h
+index 27502c3..394cd5d 100644
+--- a/bt/ble/ble_time.h
++++ b/bt/ble/ble_time.h
+@@ -7,12 +7,36 @@
+ #include <stdint.h>
+ #include "ble_cfg.h"
+ 
++#ifndef BLE_TIME_QUICK_N
++#define BLE_TIME_QUICK_N 48u             /* messages a quicker one waits for two more like it */
++#endif
+ struct ble_in_clock {
+     uint32_t s, o, at;                   /* the sender's time unwrapped, ms; the offset, ticks; our last arrival, ticks */
+     uint16_t ts;
+     uint8_t ok, late;                    /* late: messages in a row more than BLE_TIME_LATE_MS late */
++    uint32_t q[2];                       /* quicker messages the offset has not followed: their offsets, the lower first */
++    uint8_t qn[2];                       /* ... and how many more messages each waits (0: none) */
++    uint8_t boot;                        /* messages since the offset was taken anew, 3 at most: the offset is the most
++                                          * delayed of them */
++    uint8_t cont;                        /* the caller's, before each message: it came later in its connection event
++                                          * than the event's first packet (the event went on) */
+ };
+ /* a message stamped ts (ms, 13 bits) in a packet whose newest stamp is last_ts, arriving at now (ticks, tick_ms of
+- * them a millisecond) -> the time it was sent, on that clock (now at the latest) */
++ * them a millisecond) -> the time it was sent, on that clock: now at the latest, but for a message quicker than the
++ * link's least delay (below), whose time is after its arrival by as much, BLE_TIME_AHEAD_MS at most */
+ BLE_API uint32_t ble_in_time(struct ble_in_clock *c, uint32_t now, uint32_t tick_ms, uint16_t ts, uint16_t last_ts);
++/* what the last message was to the offset, for a build that measures a link (read from an interrupt above the
++ * stack's: n last): d its delay less the offset's, ticks (under 0: quicker), cont as given, and the counts of the
++ * quicker ones (more than BLE_TIME_STEP_US quicker): first packets, later ones, and how often the offset went down
++ * that far at once */
++struct ble_time_seen {
++    volatile uint32_t n;
++    volatile int32_t d;
++    volatile uint8_t cont;
++    uint32_t quick, quick_cont, took, anew;
++};
++extern struct ble_time_seen ble_time_seen;
++/* 0 as it should be. Bit 0: cont is not looked at. Bit 1: every quicker message is followed at once, as before
++ * (a measuring build compares them on one link) */
++extern uint8_t ble_time_plain;
+ #endif
+diff --git a/device/bt_own.c b/device/bt_own.c
+index 9d9d8cc..9b9e4f7 100644
+--- a/device/bt_own.c
++++ b/device/bt_own.c
+@@ -153,6 +153,7 @@ BLE_API void ble_app_midi_in(uint32_t pkt, uint16_t ts, uint16_t last_ts)
+     }
+     own_in[oi_w % IQ].pkt = own_role == 2u ? (pkt & ~0xF0u) | 0x10u : pkt & ~0xF0u;   /* a device's: cable 1 */
+ #if FM1B_BLE_MIDI_TIME
++    own_clk.cont = ble_hw_rx_later;               /* (ble_hw_wl82.c: not its connection event's first packet) */
+     own_in[oi_w % IQ].t24 = ble_in_time(&own_clk, fm1_ticks(), 1000u * FM1_TICKS_PER_US, ts, last_ts);
+ #else
+     own_in[oi_w % IQ].ts = ts;
+diff --git a/tests/bt/ble_time_test.c b/tests/bt/ble_time_test.c
+index 64eb870..f7eb161 100644
+--- a/tests/bt/ble_time_test.c
++++ b/tests/bt/ble_time_test.c
+@@ -9,6 +9,11 @@
+  *   late beat  24 in a row more than 100 ms late: the offset taken again from them (the times move up)
+  *   still      a sender whose stamps do not move (some send 0): each message's time its arrival
+  *   wrap       the 13-bit stamps wrapping (8.192 s) leave the spacing as sent
++ *   quick      two FM-1s 11.25 ms apart, a message leaving two intervals after it was packed: one that leaves an
++ *              interval early (its connection event went on) does not move the others' times, marked by the caller
++ *              (cont) or not; nor does one at the very start; the link's delay really an interval less is followed
++ *              with the third message; and ble_time_plain 3 is the clock as it was (the early one moves every time
++ *              after it by milliseconds)
+  * Exit status: the number of failed checks. */
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -38,12 +43,12 @@ int main(void)
+             last_i++;                             /* (the newest tick in this packet) */
+         now = base + ev_us * 24u;
+         t = ble_in_time(&c, now, TMS, (uint16_t)((sent_us / 1000u) & 0x1FFFu), (uint16_t)(((last_i * 20833u) / 1000u) & 0x1FFFu));
+-        if ((int32_t)(t - now) > 0)
++        if ((int32_t)(t - now) > (int32_t)(30u * TMS))
+             after++;
+         d = t - (base + sent_us * 24u);           /* the offset: constant, a few ms */
+-        if (i == 50u)
++        if (i == 150u)
+             off0 = d;
+-        if (i > 50u) {
++        if (i > 150u) {
+             uint32_t e = (uint32_t)((int32_t)(d - off0) < 0 ? -(int32_t)(d - off0) : (int32_t)(d - off0));
+             if (e > worst)
+                 worst = e;
+@@ -52,7 +57,7 @@ int main(void)
+         }
+     }
+     printf("ble_time: bunching: offset %u us, worst change %u us\n", off0 / 24u, worst / 24u);
+-    check(!after, "bunching: never a time after the arrival");
++    check(!after, "bunching: never a time an interval after the arrival (a quicker message's is after it, by as much)");
+     check(!bad && worst <= TMS + TMS / 2u, "bunching: the sent spacing kept within 1.5 ms (connection events 30 ms apart)");
+     /* one late: the next tick arrives 60 ms late */
+     {
+@@ -144,6 +149,58 @@ int main(void)
+         }
+         check(ok && (int32_t)(now - t) <= (int32_t)(10u * TMS), "a sender's clock 2 s back: never a time far old, then followed");
+     }
++    /* quick: two FM-1s. Tick i is sent at i * 20.825 ms (120 BPM on the FM-1's rate), packed at the next connection
++     * event's end (11.25 ms apart) and leaves two events later; a third of the arrivals are read up to 2.5 ms late
++     * (the audio's interrupt first). One message leaves one interval early: the first after message 700 that waited
++     * under a millisecond for its event (the quickest the link has, an interval quicker still). */
++    {
++        static const struct { uint8_t plain, mark, first, real; const char *what; } q[] = {
++            {0, 0, 0, 0, "one message an interval early: the others' times as without it, its own its sender's"},
++            {0, 1, 0, 0, "the same, marked as later in its connection event"},
++            {0, 0, 1, 0, "the first message an interval early: the times as without it once both have settled"},
++            {0, 0, 0, 1, "the link's delay an interval less from one message on: followed with the third (the least quick of three), then all of it"},
++            {3, 0, 0, 0, "ble_time_plain 3, the clock as it was: one early message moves the times after it"},
++        };
++        uint32_t m;
++        for (m = 0; m < sizeof q / sizeof q[0]; m++) {
++            struct ble_in_clock a = {0}, b = {0};
++            uint32_t k, dmax = 0, own = 0, late3 = 0, last = 0, ke = 700u, prev_b = 0;
++            rnd_s = 777u;
++            while ((((5000u + ke * 20825u + 400u) / 11250u + 1u) * 11250u) - (5000u + ke * 20825u + 400u) > 1000u)
++                ke++;
++            for (k = 0; k < 1400u; k++) {
++                uint32_t sent_us = 5000u + k * 20825u, ev = ((sent_us + 400u) / 11250u + 1u) * 11250u;
++                uint32_t jit = rnd(3u) ? rnd(60u) : rnd(2500u), early = q[m].first ? k == 0u : q[m].real ? k >= ke : k == ke;
++                uint32_t now_a = base + (ev + 22500u + 400u + jit) * 24u, now_b = now_a - (early ? 10550u * 24u : 0u);   /* (the event's second packet pair, 0.7 ms after its first) */
++                uint16_t ts = (uint16_t)((sent_us / 1000u) & 0x1FFFu);
++                uint32_t xa, xb;
++                if (k && (int32_t)(now_b - prev_b) < (int32_t)(300u * 24u))
++                    now_b = prev_b + 300u * 24u;              /* (a link keeps its order) */
++                prev_b = now_b;
++                ble_time_plain = q[m].plain;
++                b.cont = (uint8_t)(early && q[m].mark);
++                xa = ble_in_time(&a, now_a, TMS, ts, ts);     /* (the same link with no early message) */
++                xb = ble_in_time(&b, now_b, TMS, ts, ts);
++                if (early && !q[m].real)
++                    own = xa > xb ? xa - xb : xb - xa;
++                else if (k >= 100u && !(q[m].real && k >= ke) && (xa > xb ? xa - xb : xb - xa) > dmax)
++                    dmax = xa > xb ? xa - xb : xb - xa;
++                if (q[m].real && k == ke + 2u)
++                    late3 = xa - xb;                          /* (followed: b's times an interval before a's) */
++                last = xa - xb;
++            }
++            ble_time_plain = 0;
++            printf("ble_time: quick %u: the others at most %u us from the times without it, its own %u us%s", m, dmax / 24u, own / 24u, q[m].real ? "" : "\n");
++            if (q[m].real)
++                printf("; with the third %u us earlier, at the end %u us\n", late3 / 24u, last / 24u);
++            if (q[m].plain)
++                check(dmax > 4u * TMS, q[m].what);
++            else if (q[m].real)
++                check(dmax <= TMS / 2u && late3 > 5u * TMS && late3 < 11u * TMS && last > 10u * TMS && last < 11u * TMS, q[m].what);
++            else
++                check(dmax <= TMS / 2u && (q[m].first || own <= TMS / 2u), q[m].what);
++        }
++    }
+     printf("ble_time: %d failed\n", fails);
+     return fails;
+ }

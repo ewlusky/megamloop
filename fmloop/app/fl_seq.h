@@ -300,6 +300,8 @@ void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar);
 #ifndef FL_VIBE
 void fl_seq_follow_top(int32_t ticks);  /* (FM-1 SYNC) the start that fl_seq_follow makes next: a host at most this far
                                            into its bar has the span from the top played at once (0: straight there) */
+void fl_seq_follow_join(void);          /* (FM-1 SYNC) the follow that fl_seq_follow begins next is PLAY pressed while
+                                           the host plays: the song goes to the host's place at once, however close */
 #endif
 void fl_seq_party(void);                /* the picture: all four wear their hats (the player sounds the fanfare) */
 /* the rows of the setup page (0..FL_NSET-1), then of the DICE page (FL_NSET + FL_DICE_*), then SPACE's settings

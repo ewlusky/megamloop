@@ -334,7 +334,14 @@ int main(void)
     bn_n = 0;
     run(1000);                           /* a second of blocks: 172 or 173 of them, each 700 us by the stand-in's timer */
     app_log(bn_line);
+#if FA_SY_MEASURE                        /* (a measuring build adds the Bluetooth clock's: what came early, and where) */
+    ok(bn_n == 15 && !bn_long, "fifteen lines (six, SYNC's six, the Bluetooth clock's three), none over 40 characters",
+       bn_n, 15);
+    ok(strstr(bn_lines[12], "sync bt n 0 quick 0 cont 0 took 0") == bn_lines[12], "the Bluetooth clock's, nothing come",
+       0, 0);
+#else
     ok(bn_n == 12 && !bn_long, "twelve lines (six, and SYNC's six), none over 40 characters", bn_n, 12);
+#endif
     ok(strstr(bn_lines[0], "fmloop") == bn_lines[0] && strstr(bn_lines[0], " load 31 peak 31") != 0, "the load", 0, 0);
     ok(strstr(bn_lines[1], "block us avg 700 max 700 n 17") == bn_lines[1], "a block's making", 0, 0);
     ok(!strcmp(bn_lines[2], "gap us min 5000 max 6000"), "from block to block (whole milliseconds here)", 0, 0);

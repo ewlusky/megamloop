@@ -3405,6 +3405,9 @@ static uint16_t own_tempo;
  * much late, and nothing after it is late at all) and the song goes on from the host's place. For that one start. */
 static int32_t host_top;
 void fl_seq_follow_top(int32_t ticks) { host_top = ticks > 0 ? ticks : 0; }
+static uint8_t host_join;               /* the follow that begins now is PLAY pressed while the host plays: its place
+                                         * taken at once, however close (FMLOOP for the FM-1's SYNC) */
+void fl_seq_follow_join(void) { host_join = 1; }
 #endif
 void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
 {
@@ -3446,6 +3449,10 @@ void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
             e -= per;
         else if (e < -per / 2)
             e += per;
+#ifndef FL_VIBE
+        if (host_join)
+            host_run = 2, host_join = 0;
+#endif
         if (host_run == 2 || e > FL_PPQ / 4 || e < -FL_PPQ / 4) {   /* just started, or the host jumped: go there */
             if (e < 0)
                 e += per;                /* (always forward: back would play the same notes again) */
@@ -3469,6 +3476,8 @@ void fl_seq_follow(int playing, float bpm, int32_t pos, int32_t bar)
         clk_adj = 0;
 #ifndef FL_VIBE
     host_top = 0;
+    if (!playing)
+        host_join = 0;
 #endif
 }
 /* KEEP: what was just played without REC becomes a layer, as if REC had been on */
